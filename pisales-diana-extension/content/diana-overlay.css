@@ -1,0 +1,498 @@
+/* Diana - Calculator Overlay Styles - PiSales Brand */
+
+#diana-panel {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  z-index: 999999;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+#diana-panel.minimized .diana-body,
+#diana-panel.minimized .diana-footer {
+  display: none;
+}
+
+.diana-container {
+  width: 380px;
+  max-height: 85vh;
+  background: white;
+  border-radius: 16px;
+  box-shadow: 0 8px 32px rgba(249, 115, 22, 0.2), 0 2px 8px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.diana-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+  color: white;
+  cursor: move;
+  user-select: none;
+}
+
+.diana-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.diana-icon {
+  font-size: 20px;
+}
+
+.diana-controls {
+  display: flex;
+  gap: 4px;
+}
+
+.diana-controls button {
+  background: rgba(255, 255, 255, 0.2);
+  border: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: white;
+  cursor: pointer;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s;
+}
+
+.diana-controls button:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.diana-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  max-height: 65vh;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.diana-service-name {
+  text-align: center;
+  padding: 8px;
+  background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%);
+  border-radius: 8px;
+  font-size: 14px;
+  color: #c2410c;
+  border: 1px solid #fed7aa;
+}
+
+.diana-prompt-section {
+  background: #f8fafc;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+}
+
+.diana-prompt-section label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+  margin-bottom: 6px;
+}
+
+.diana-prompt-input {
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  font-size: 12px;
+  resize: vertical;
+  font-family: inherit;
+}
+
+.diana-prompt-input:focus {
+  outline: none;
+  border-color: #f97316;
+  box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.1);
+}
+
+.diana-btn-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.diana-save-prompt,
+.diana-recommend-btn {
+  flex: 1;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.diana-save-prompt {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #e2e8f0;
+}
+
+.diana-save-prompt:hover {
+  background: #e2e8f0;
+}
+
+.diana-recommend-btn {
+  background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+  color: white;
+}
+
+.diana-recommend-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 2px 8px rgba(249, 115, 22, 0.3);
+}
+
+.diana-recommend-btn:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.diana-service-rec {
+  padding: 10px 12px;
+  background: white;
+  border-radius: 8px;
+  margin-bottom: 8px;
+  border-left: 3px solid #f97316;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+}
+
+.diana-service-name-rec {
+  color: #0f172a;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.diana-service-purpose {
+  font-size: 11px;
+  color: #475569;
+}
+
+.diana-service-search {
+  font-size: 10px;
+  color: #f97316;
+  margin-top: 4px;
+  font-style: italic;
+}
+
+.diana-exact-settings {
+  margin-top: 8px;
+  padding: 8px;
+  background: #f0fdf4;
+  border-radius: 6px;
+  border: 1px solid #bbf7d0;
+}
+
+.diana-exact-settings strong {
+  font-size: 10px;
+  color: #166534;
+  display: block;
+  margin-bottom: 4px;
+}
+
+.diana-setting {
+  font-size: 11px;
+  color: #475569;
+  padding: 2px 0;
+}
+
+.diana-value {
+  font-weight: 700;
+  color: #059669;
+}
+
+.diana-inputs h4 {
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+  margin-bottom: 8px;
+}
+
+.diana-inputs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.diana-input-item {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 10px;
+  background: #f1f5f9;
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+.diana-input-key {
+  color: #64748b;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diana-input-value {
+  color: #0f172a;
+  font-weight: 600;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diana-empty {
+  font-size: 12px;
+  color: #94a3b8;
+  text-align: center;
+  padding: 8px;
+}
+
+.diana-more {
+  font-size: 11px;
+  color: #64748b;
+  text-align: center;
+  margin-top: 4px;
+}
+
+.diana-analyze-btn {
+  width: 100%;
+  padding: 12px 16px;
+  background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+  color: white;
+  border: none;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.diana-analyze-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(249, 115, 22, 0.4);
+}
+
+.diana-analyze-btn:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.diana-results {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.diana-loading {
+  text-align: center;
+  padding: 20px;
+  color: #f97316;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.diana-error {
+  padding: 12px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  color: #dc2626;
+  font-size: 12px;
+  text-align: center;
+}
+
+.diana-section {
+  padding: 12px;
+  background: #f8fafc;
+  border-radius: 10px;
+}
+
+.diana-section h4 {
+  font-size: 12px;
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 8px;
+}
+
+.diana-section p {
+  font-size: 12px;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.diana-rec {
+  padding: 10px 12px;
+  background: white;
+  border-radius: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  border-left: 3px solid #f97316;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+}
+
+.diana-rec-field {
+  color: #0f172a;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.diana-rec-change {
+  color: #f97316;
+  font-weight: 500;
+  padding: 4px 0;
+}
+
+.diana-rec-reason {
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.diana-assessment {
+  background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%);
+  border: 1px solid #fed7aa;
+}
+
+.diana-assessment p {
+  color: #c2410c;
+  font-weight: 500;
+}
+
+.diana-cache-hit {
+  text-align: center;
+  padding: 6px 12px;
+  background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+  border: 1px solid #6ee7b7;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #059669;
+  margin-bottom: 10px;
+}
+
+.diana-field-count {
+  text-align: center;
+  padding: 4px 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 4px;
+  font-size: 10px;
+  color: #64748b;
+  margin-bottom: 10px;
+}
+
+.diana-questions {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+}
+
+.diana-questions h4 {
+  color: #2563eb;
+}
+
+.diana-questions ul {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 11px;
+  color: #1d4ed8;
+}
+
+.diana-questions li {
+  margin-bottom: 4px;
+}
+
+.diana-tips {
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+}
+
+.diana-tips h4 {
+  color: #c2410c;
+}
+
+.diana-tips ul {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 11px;
+  color: #ea580c;
+}
+
+.diana-tips li {
+  margin-bottom: 4px;
+}
+
+.diana-warnings {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+}
+
+.diana-warnings h4 {
+  color: #dc2626;
+}
+
+.diana-warnings ul {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 11px;
+  color: #dc2626;
+}
+
+.diana-warnings li {
+  margin-bottom: 4px;
+}
+
+.diana-footer {
+  padding: 10px 16px;
+  background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%);
+  border-top: 1px solid #fed7aa;
+}
+
+.diana-status {
+  font-size: 11px;
+  color: #c2410c;
+  font-weight: 500;
+}
+
+/* Scrollbar */
+.diana-body::-webkit-scrollbar,
+.diana-inputs-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.diana-body::-webkit-scrollbar-track,
+.diana-inputs-list::-webkit-scrollbar-track {
+  background: #f1f5f9;
+}
+
+.diana-body::-webkit-scrollbar-thumb,
+.diana-inputs-list::-webkit-scrollbar-thumb {
+  background: #f97316;
+  border-radius: 3px;
+}
+
+.diana-body::-webkit-scrollbar-thumb:hover,
+.diana-inputs-list::-webkit-scrollbar-thumb:hover {
+  background: #ea580c;
+}

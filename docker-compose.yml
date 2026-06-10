@@ -1,0 +1,235 @@
+services:
+  pisales:
+    build:
+      context: ./PiSales
+      dockerfile: Dockerfile
+      cache_from:
+        - pisales-platform:latest
+    image: pisales-platform:latest
+    container_name: pisales-backup-platform
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+      - NEXT_PUBLIC_BACKEND_URL=
+      # Secrets are supplied via the gitignored .env file (see .env.example).
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
+      - GOOGLE_REDIRECT_URI=${GOOGLE_REDIRECT_URI:-https://psales.me/api/auth/google/callback}
+      - SMTP_HOST=${SMTP_HOST:-smtp.hostinger.com}
+      - SMTP_PORT=${SMTP_PORT:-465}
+      - SMTP_SECURE=${SMTP_SECURE:-true}
+      - SMTP_USER=${SMTP_USER}
+      - SMTP_PASSWORD=${SMTP_PASSWORD}
+      - SMTP_FROM=${SMTP_FROM:-info@psales.me}
+      - SMTP_FROM_NAME=${SMTP_FROM_NAME:-PiSales}
+      # Bootstrap admin account (replaces hardcoded CEO credentials in lib/db.ts)
+      - ADMIN_BOOTSTRAP_EMAIL=${ADMIN_BOOTSTRAP_EMAIL}
+      - ADMIN_BOOTSTRAP_PASSWORD=${ADMIN_BOOTSTRAP_PASSWORD}
+      - ADMIN_BOOTSTRAP_NAME=${ADMIN_BOOTSTRAP_NAME:-Platform Admin}
+      - DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/platform_db
+      - PLATFORM_DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/platform_db
+      - ENTERPRISE_DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/enterprise_db
+      - REDIS_URL=redis://redis:6379/1
+      - GCS_BUCKET_NAME=custom_platform
+      - GCS_PLATFORM_BUCKET=custom_platform
+      - GCS_ENTERPRISE_BUCKET=enterprise_platform
+      - GCS_SERVICE_ACCOUNT_PATH=/app/mistio-account.json
+      - USE_LOCAL_STORAGE=true
+      - LOCAL_STORAGE_PATH=/app/uploads
+      - IAP_ENABLED=false
+      - COOKIE_SECURE=false
+      - NEO4J_URI=bolt://neo4j:7687
+      - NEO4J_USERNAME=neo4j
+      - NEO4J_PASSWORD=${NEO4J_PASSWORD:?NEO4J_PASSWORD must be set in .env}
+      # Claude API key (only AI provider used)
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - CLAUDE_MODEL=${CLAUDE_MODEL:-claude-opus-4-5-20251101}
+      - DEEPGRAM_API_KEY=${DEEPGRAM_API_KEY}
+      - SKRIBBY_API_KEY=${SKRIBBY_API_KEY}
+      - RECALL_API_KEY=${RECALL_API_KEY}
+      - RECALL_WEBHOOK_URL=${RECALL_WEBHOOK_URL}
+    volumes:
+      - pisales_uploads:/app/uploads
+      - ./PiSales/mistio-account.json:/app/mistio-account.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"require('http').get('http://localhost:3000', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})\""]
+      interval: 30s
+      timeout: 30s
+      start_period: 120s
+      retries: 5
+
+  backend:
+    build:
+      context: ./claude_chatbot
+      dockerfile: Dockerfile
+      args:
+        # Set to "cognitive" (or pass via env:
+        # BUILD_EXTRAS=cognitive docker compose build backend) to install the
+        # Diana Cognitive Core ML libs (XGBoost / DoWhy). Default = empty -> slim
+        # image; the /diana/{query,plan,improve} endpoints still work but their
+        # ML-backed predictions fall back to heuristics.
+        BUILD_EXTRAS: ${BUILD_EXTRAS:-}
+      cache_from:
+        - pisales-backend:latest
+    image: pisales-backend:latest
+    container_name: pisales-backup-backend
+    restart: unless-stopped
+    environment:
+      - PORT=8000
+      - DATABASE_URL=postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/platform_db
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=platform_db
+      - DB_USER=postgres
+      - DB_PASSWORD=${POSTGRES_PASSWORD:-postgres}
+      # Enterprise database (separate from platform)
+      - ENTERPRISE_DB_HOST=postgres
+      - ENTERPRISE_DB_PORT=5432
+      - ENTERPRISE_DB_NAME=enterprise_db
+      - ENTERPRISE_DB_USER=postgres
+      - ENTERPRISE_DB_PASSWORD=${POSTGRES_PASSWORD:-postgres}
+      - REDIS_URL=redis://redis:6379/0
+      - GCS_BUCKET_NAME=custom_platform
+      - GCS_PLATFORM_BUCKET=custom_platform
+      - GCS_ENTERPRISE_BUCKET=enterprise_platform
+      - GCS_SERVICE_ACCOUNT_PATH=/app/mistio-account.json
+      # Claude API key (only AI provider used)
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - JINA_API_KEY=${JINA_API_KEY}
+      # Diana AI model configuration
+      - DIANA_CHAT_MODEL=${DIANA_CHAT_MODEL:-claude-sonnet-4-20250514}
+      - DIANA_AGENT_MODEL=${DIANA_AGENT_MODEL:-claude-sonnet-4-20250514}
+      - DIANA_AGENT_MAX_TOKENS=8192
+      - DIANA_FAST_MODEL=${DIANA_FAST_MODEL:-claude-3-haiku-20240307}
+      - DIANA_PROMPT_DEBUG=1
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set in .env}
+      - NEO4J_URI=bolt://neo4j:7687
+      - NEO4J_USERNAME=neo4j
+      - NEO4J_PASSWORD=${NEO4J_PASSWORD:?NEO4J_PASSWORD must be set in .env}
+    volumes:
+      - backend_states:/app/architecture_states
+      - backend_static:/app/static
+      - ./claude_chatbot/main.py:/app/main.py
+      - ./claude_chatbot/architecture_enhancements.py:/app/architecture_enhancements.py
+      - ./claude_chatbot/RAG/data:/app/RAG/data
+      - ./claude_chatbot/RAG/backups:/app/RAG/backups
+      - ./PiSales/mistio-account.json:/app/mistio-account.json:ro
+      - backend_versions:/app/architecture_versions
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+    networks:
+      - app-network
+    healthcheck:
+      # Use python (always present in the image) instead of curl, which is not
+      # installed in the slim runtime image.
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health').status==200 else 1)\" || exit 1"]
+      interval: 30s
+      timeout: 10s
+      start_period: 40s
+      retries: 3
+
+  nginx:
+    image: nginx:alpine
+    container_name: pisales-backup-nginx
+    restart: unless-stopped
+    ports:
+      - "8088:80"
+      - "8444:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - pisales
+      - backend
+    networks:
+      - app-network
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: pisales-backup-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
+      - POSTGRES_DB=platform_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: pisales-backup-redis
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  neo4j:
+    build:
+      context: ./neo4j-init
+      dockerfile: Dockerfile
+    container_name: pisales-neo4j
+    restart: unless-stopped
+    environment:
+      - NEO4J_AUTH=neo4j/${NEO4J_PASSWORD:?NEO4J_PASSWORD must be set in .env}
+      - NEO4JLABS_PLUGINS=["apoc"]
+      # Memory caps tuned for a small-footprint Colima VM. The dataset is
+      # tiny so 256m pagecache + 512m heap is more than enough and frees
+      # ~2 GB previously reserved by the JVM.
+      - NEO4J_server_memory_pagecache_size=256m
+      - NEO4J_server_memory_heap_initial__size=256m
+      - NEO4J_server_memory_heap_max__size=512m
+      - NEO4J_dbms_security_procedures_unrestricted=apoc.*
+      - NEO4J_dbms_security_procedures_allowlist=apoc.*
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    volumes:
+      - neo4j_data:/data
+      - ./claude_chatbot/RAG/backups:/backups:ro
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:7474 || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
+
+networks:
+  app-network:
+    driver: bridge
+
+volumes:
+  pisales_uploads:
+  backend_states:
+  backend_static:
+  backend_versions:
+  postgres_data:
+  redis_data:
+  neo4j_data:
