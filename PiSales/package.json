@@ -31,6 +31,7 @@
     "db:migrate": "npx ts-node scripts/init-databases.ts"
   },
   "dependencies": {
+    "@monaco-editor/react": "^4.7.0",
     "@popperjs/core": "^2.11.8",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/papaparse": "^5.5.2",
@@ -54,6 +55,7 @@
     "libreoffice-convert": "^1.7.0",
     "lucide-react": "^0.544.0",
     "mammoth": "^1.11.0",
+    "monaco-editor": "^0.55.1",
     "next": "15.1.6",
     "nodemailer": "^7.0.10",
     "papaparse": "^5.5.3",

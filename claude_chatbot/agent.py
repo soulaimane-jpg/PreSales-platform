@@ -7,10 +7,11 @@ import time
 import requests
 
 from graphrag.embeddings_jina import get_jina_client_from_env
-from neo4j import GraphDatabase
 
 from tools.perplexity_search import perplexity_search
 from graphrag.retrieval import get_vector_retriever_from_env
+from config.models import model_work
+from repositories.architecture_state import get_architecture_state_repository
 
 
 def _truncate_text(text: Any, max_chars: int) -> str:
@@ -24,11 +25,11 @@ def _truncate_text(text: Any, max_chars: int) -> str:
     return s[: max_chars - 1] + "…"
 
 
-class Neo4jGraphRAGKnowledgeBase:
+class GraphRAGKnowledgeBase:
     def __init__(self):
         retriever = get_vector_retriever_from_env()
         if retriever is None:
-            raise ValueError("Neo4j/Jina configuration missing for vector retriever")
+            raise ValueError("Qdrant/Jina configuration missing for vector retriever")
         self._retriever = retriever
 
     def get_context(
@@ -105,12 +106,15 @@ class ResponseCache:
 class CloudArchitectureAgent:
     def __init__(self):
         self.client = Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
-        self.model = str(os.getenv("DIANA_AGENT_MODEL") or "claude-sonnet-4-20250514")
+        self.model = model_work()
         self.max_tokens = int(os.getenv("DIANA_AGENT_MAX_TOKENS") or "16384")
         
         # Directory for storing architecture states
         self.architecture_dir = os.path.join(os.path.dirname(__file__), "architecture_states")
         os.makedirs(self.architecture_dir, exist_ok=True)
+        # Per-session architecture state behind a swappable repository so the
+        # backend (filesystem | postgres) is multi-replica configurable (WS0.1).
+        self.architecture_state_repo = get_architecture_state_repository(self.architecture_dir)
         
         # Response cache for repeated questions (1 hour TTL)
         self.response_cache = ResponseCache(
@@ -125,9 +129,9 @@ class CloudArchitectureAgent:
         
         # Initialize RAG system with Jina embeddings
         try:
-            self.knowledge_base = Neo4jGraphRAGKnowledgeBase()
+            self.knowledge_base = GraphRAGKnowledgeBase()
             self.rag_enabled = True
-            print("✅ RAG system initialized with Neo4j Vector + Jina")
+            print("✅ RAG system initialized with Qdrant Vector + Jina")
         except Exception as e:
             print(f"⚠️ RAG system disabled: {e}")
             self.knowledge_base = None
@@ -660,49 +664,36 @@ Key response rules:
         )
 
     def _get_world_model_snapshot(self, query: str, max_entities: int = 12, max_chars: int = 2400) -> str:
+        """Compact snapshot of the in-memory NetworkX graph (Neo4j removed).
+
+        Best-effort: returns an empty string when nothing relevant has been
+        ingested into the graph store in this server process.
+        """
         try:
-            jina = get_jina_client_from_env()
-            if jina is None:
+            from graphrag.api import _get_graph_store
+
+            graph = _get_graph_store()
+            found = graph.search_entities(query, limit=max_entities)
+            if not found:
                 return ""
-
-            uri = os.getenv("NEO4J_URI")
-            username = os.getenv("NEO4J_USERNAME")
-            password = os.getenv("NEO4J_PASSWORD")
-            if not uri or not username or not password:
-                return ""
-
-            embedding = jina.embed_query(query)
-
-            cypher = """
-            CALL db.index.vector.queryNodes('chunk_embedding', 10, $embedding)
-            YIELD node AS chunk, score
-            WITH chunk
-            OPTIONAL MATCH (chunk)-[:MENTIONS]->(e:Entity)
-            WITH collect(DISTINCT e)[0..$max_entities] AS entities
-            UNWIND entities AS e
-            OPTIONAL MATCH (e)-[r]->(e2:Entity)
-            WHERE e2 IS NOT NULL
-            RETURN collect(DISTINCT e) AS entities,
-                   collect(DISTINCT {type:type(r), from_id:e.id, to_id:e2.id}) AS rels
-            """
 
             entities_out = []
+            for e in found:
+                ent_type = str(e.type or "Entity")
+                name = str(e.name or e.id or "")
+                if name:
+                    entities_out.append(f"- {ent_type}: {name}")
+
             rels_out = []
-            with GraphDatabase.driver(uri, auth=(username, password)) as drv:
-                with drv.session() as s:
-                    rec = s.run(cypher, embedding=embedding, max_entities=max_entities).single()
-                    if not rec:
-                        return ""
-                    for n in rec.get("entities") or []:
-                        props = dict(n)
-                        ent_type = str(props.get("type") or "Entity")
-                        name = str(props.get("name") or props.get("id") or "")
-                        if name:
-                            entities_out.append(f"- {ent_type}: {name}")
-                    for r in rec.get("rels") or []:
-                        if not r:
+            seen = set()
+            for i in range(len(found) - 1):
+                for pth in graph.paths_between(found[i].id, found[i + 1].id, max_hops=2, limit=2):
+                    for r in pth.relationships:
+                        key = (r.from_id, r.type, r.to_id)
+                        if key in seen:
                             continue
-                        rels_out.append(f"- ({r.get('from_id')}) -[{r.get('type')}]-> ({r.get('to_id')})")
+                        seen.add(key)
+                        rels_out.append(f"- ({r.from_id}) -[{r.type}]-> ({r.to_id})")
 
             if not entities_out and not rels_out:
                 return ""
@@ -720,16 +711,11 @@ Key response rules:
         return os.path.join(self.architecture_dir, f"{safe_id}.json")
     
     def _load_architecture(self, session_id: str) -> dict:
-        """Load architecture state for a session"""
-        path = self._get_architecture_path(session_id)
-        if os.path.exists(path):
-            with open(path, 'r') as f:
-                return json.load(f)
-        return {"services": [], "connections": [], "description": "", "history": []}
+        """Load architecture state for a session (via the state repository)."""
+        return self.architecture_state_repo.load(session_id)
     
     def _save_architecture(self, session_id: str, arch: dict):
-        """Save architecture state for a session"""
-        path = self._get_architecture_path(session_id)
+        """Save architecture state for a session (via the state repository)."""
         # Add timestamp to history
         if arch.get("services"):
             history_entry = {
@@ -742,10 +728,8 @@ Key response rules:
                 arch["history"] = []
             # Keep last 10 versions
             arch["history"] = arch["history"][-9:] + [history_entry]
-        
-        with open(path, 'w') as f:
-            json.dump(arch, f, indent=2)
-        print(f"💾 Architecture saved to {path}")
+
+        self.architecture_state_repo.save(session_id, arch)
     
     def _execute_tool(self, tool_name: str, tool_input: Dict[str, Any], session_id: str = None) -> str:
         """Execute a tool and return the result"""
@@ -771,7 +755,7 @@ Key response rules:
                 if parts:
                     return "\n\n".join(parts)
 
-                return "Knowledge base not available. Please configure JINA_API_KEY and Neo4j."
+                return "Knowledge base not available. Please configure JINA_API_KEY and QDRANT_URL."
 
             elif tool_name == "query_cloud_icons":
                 provider = (tool_input.get("provider") or "").strip().lower()
@@ -963,11 +947,11 @@ Key response rules:
         # Base system prompt is large and should stay stable for caching.
         base_system = self.system_message
         
-        # AUTOMATIC GraphRAG: Always query Neo4j for relevant presales/architecture context
+        # AUTOMATIC GraphRAG: Always query the vector store for relevant presales/architecture context
         graphrag_context = ""
         if self.rag_enabled and self.knowledge_base:
             try:
-                # Query Neo4j for context relevant to user's message
+                # Query the vector store (Qdrant) for context relevant to user's message
                 graphrag_context = self.knowledge_base.get_context(
                     message,
                     k=4,
@@ -975,10 +959,10 @@ Key response rules:
                     max_chunk_chars=int(os.getenv("DIANA_AGENT_GRAPHRAG_MAX_CHUNK_CHARS") or "600"),
                 )
                 if graphrag_context and len(graphrag_context) > 50:
-                    print(f"🧠 GraphRAG: Retrieved {len(graphrag_context)} chars of relevant context from Neo4j")
+                    print(f"🧠 GraphRAG: Retrieved {len(graphrag_context)} chars of relevant context from Qdrant")
                     steps.append({
                         "step": "Knowledge Retrieval",
-                        "description": "Retrieved relevant presales and architecture knowledge from Neo4j GraphRAG",
+                        "description": "Retrieved relevant presales and architecture knowledge from Qdrant GraphRAG",
                         "status": "completed"
                     })
             except Exception as e:

@@ -2,16 +2,17 @@ from __future__ import annotations
 
 from typing import Iterable, List, Optional
 
-from neo4j import GraphDatabase
-
 from .models import GraphEntity, GraphPath, GraphRelationship
 from .graph_store import GraphStore
 
 
 class Neo4jGraphStore(GraphStore):
-    def __init__(self, uri: str, username: str, password: str):
-        self._driver = GraphDatabase.driver(uri, auth=(username, password))
-        self._ensure_constraints()
+    """Deprecated stub: Neo4j removed (Qdrant handles vectors; NetworkX handles
+    the graph). Retained only so any stale import does not crash at module load.
+    Instantiating it is an error \u2014 use ``NetworkXGraphStore`` instead."""
+
+    def __init__(self, *args, **kwargs):
+        raise RuntimeError("Neo4j removed — use NetworkXGraphStore (graphrag.networkx_store) instead")
 
     def _ensure_constraints(self) -> None:
         cypher = """

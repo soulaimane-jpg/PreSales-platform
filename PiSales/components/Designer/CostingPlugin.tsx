@@ -132,7 +132,7 @@ function SpecFieldInput({
             min={field.min}
             max={field.max}
             step={field.step}
-            onChange={(e) => onChange(field.key, parseFloat(e.target.value) || 0)}
+            onChange={(e) => onChange(field.key, Number.parseFloat(e.target.value) || 0)}
             className="w-full px-2.5 py-1.5 text-sm border border-gray-200 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
           />
           {field.description && (

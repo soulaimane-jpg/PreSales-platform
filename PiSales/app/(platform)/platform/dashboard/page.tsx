@@ -158,7 +158,7 @@ export default function ProjectDashboard() {
       // response landing.
       setIsLoading(true);
 
-      const projectId = parseInt(projectIdStr, 10);
+      const projectId = Number.parseInt(projectIdStr, 10);
       try {
         const projectRes = await fetch(`${API_BASE_URL}/api/projects/${projectId}?user_email=${encodeURIComponent(user.email)}`);
         if (cancelled) return;
@@ -660,7 +660,10 @@ export default function ProjectDashboard() {
                 <div 
                   key={alert.id} 
                   className={`p-3 rounded-lg cursor-pointer hover:bg-white/20 transition-colors ${alert.is_read ? 'bg-white/5' : 'bg-white/10'}`}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => handleAlertClick(alert)}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleAlertClick(alert); } }}
                 >
                   <div className="flex items-start gap-2">
                     <AlertCircle className={`w-4 h-4 mt-0.5 ${alert.is_read ? 'text-slate-400' : 'text-amber-400'}`} />

@@ -252,60 +252,39 @@ def _get_graphrag_context(query: str, top_k: int = 5, max_chars: int = 2400) -> 
 
 
 def _get_world_model_snapshot(query: str, max_entities: int = 12, max_chars: int = 2400) -> str:
-    """Return a compact snapshot of the Neo4j graph neighborhood relevant to the query.
+    """Return a compact snapshot of the in-memory NetworkX graph neighborhood.
 
-    This is intentionally best-effort and returns an empty string if Neo4j/Jina aren't configured.
+    Neo4j has been removed (Qdrant handles vector retrieval); the graph +
+    world-model features run on the process-local NetworkX store populated via
+    graphrag ingestion. Best-effort: returns an empty string if nothing relevant
+    has been ingested in this server process.
     """
 
     try:
-        jina = get_jina_client_from_env()
-        if jina is None:
-            return ""
+        from graphrag.api import _get_graph_store
 
-        uri = os.getenv("NEO4J_URI")
-        username = os.getenv("NEO4J_USERNAME")
-        password = os.getenv("NEO4J_PASSWORD")
-        if not uri or not username or not password:
-            return ""
-
-        embedding = jina.embed_query(query)
-
-        # 1) Vector search over Chunk, 2) expand to Entity neighborhood.
-        cypher = """
-        CALL db.index.vector.queryNodes('chunk_embedding', 10, $embedding)
-        YIELD node AS chunk, score
-        WITH chunk
-        OPTIONAL MATCH (chunk)-[:MENTIONS]->(e:Entity)
-        WITH collect(DISTINCT e)[0..$max_entities] AS entities
-        UNWIND entities AS e
-        OPTIONAL MATCH (e)-[r]->(e2:Entity)
-        WHERE e2 IS NOT NULL
-        RETURN collect(DISTINCT e) AS entities,
-               collect(DISTINCT {type:type(r), from_id:e.id, to_id:e2.id}) AS rels
-        """
-
-        try:
-            from neo4j import GraphDatabase
-        except Exception:
+        graph = _get_graph_store()
+        found = graph.search_entities(query, limit=max_entities)
+        if not found:
             return ""
 
         entities_out = []
+        for e in found:
+            ent_type = str(e.type or "Entity")
+            name = str(e.name or e.id or "")
+            if name:
+                entities_out.append(f"- {ent_type}: {name}")
+
         rels_out = []
-        with GraphDatabase.driver(uri, auth=(username, password)) as drv:
-            with drv.session() as s:
-                rec = s.run(cypher, embedding=embedding, max_entities=max_entities).single()
-                if not rec:
-                    return ""
-                for n in rec.get("entities") or []:
-                    props = dict(n)
-                    ent_type = str(props.get("type") or "Entity")
-                    name = str(props.get("name") or props.get("id") or "")
-                    if name:
-                        entities_out.append(f"- {ent_type}: {name}")
-                for r in rec.get("rels") or []:
-                    if not r:
+        seen = set()
+        for i in range(len(found) - 1):
+            for pth in graph.paths_between(found[i].id, found[i + 1].id, max_hops=2, limit=2):
+                for r in pth.relationships:
+                    key = (r.from_id, r.type, r.to_id)
+                    if key in seen:
                         continue
-                    rels_out.append(f"- ({r.get('from_id')}) -[{r.get('type')}]-> ({r.get('to_id')})")
+                    seen.add(key)
+                    rels_out.append(f"- ({r.from_id}) -[{r.type}]-> ({r.to_id})")
 
         if not entities_out and not rels_out:
             return ""

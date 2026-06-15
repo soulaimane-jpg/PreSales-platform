@@ -258,7 +258,7 @@ export const NumberInput: React.FC<{
     <input
       type="number"
       value={value}
-      onChange={(e) => onChange(parseFloat(e.target.value) || 0)}
+      onChange={(e) => onChange(Number.parseFloat(e.target.value) || 0)}
       min={min}
       max={max}
       step={step}
@@ -275,7 +275,11 @@ export const ToggleInput: React.FC<{
 }> = ({ value, onChange, label }) => (
   <label className="flex items-center gap-2 cursor-pointer">
     <div
+      role="switch"
+      aria-checked={value}
+      tabIndex={0}
       onClick={() => onChange(!value)}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onChange(!value); } }}
       className={`relative w-11 h-6 rounded-full transition-colors ${
         value ? 'bg-purple-600' : 'bg-gray-300 dark:bg-gray-600'
       }`}

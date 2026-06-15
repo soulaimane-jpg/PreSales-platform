@@ -105,13 +105,13 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
       
       const row = classicPricing.rows[0];
       const pricing: ClassicPricing = {
-        vcpu_per_hour: parseFloat(row.vcpu_price_per_hour),
-        memory_per_gb_hour: parseFloat(row.memory_price_per_gb_hour),
-        hdd_per_gb_hour: parseFloat(row.storage_price_per_gb_hour),
-        ssd_per_gb_hour: parseFloat(row.storage_price_per_gb_hour) * 5.5, // SSD is ~5.5x HDD
-        streaming_engine_per_vcpu_hour: row.streaming_engine_price_per_hour ? parseFloat(row.streaming_engine_price_per_hour) : 0.018,
+        vcpu_per_hour: Number.parseFloat(row.vcpu_price_per_hour),
+        memory_per_gb_hour: Number.parseFloat(row.memory_price_per_gb_hour),
+        hdd_per_gb_hour: Number.parseFloat(row.storage_price_per_gb_hour),
+        ssd_per_gb_hour: Number.parseFloat(row.storage_price_per_gb_hour) * 5.5, // SSD is ~5.5x HDD
+        streaming_engine_per_vcpu_hour: row.streaming_engine_price_per_hour ? Number.parseFloat(row.streaming_engine_price_per_hour) : 0.018,
         streaming_engine_data_per_gib: 0.0011,
-        gpu_t4_per_hour: row.gpu_price_per_hour ? parseFloat(row.gpu_price_per_hour) : 0.35,
+        gpu_t4_per_hour: row.gpu_price_per_hour ? Number.parseFloat(row.gpu_price_per_hour) : 0.35,
         gpu_v100_per_hour: 2.48,
         gpu_p100_per_hour: 1.46,
         gpu_a100_per_hour: 3.67,
@@ -242,9 +242,9 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
       
       const primeRow = primePricingResult.rows[0];
       const pricing: PrimePricing = {
-        compute_unit_per_hour: parseFloat(primeRow.compute_unit_price_per_hour),
-        hdd_per_gb_hour: parseFloat(primeRow.storage_price_per_gb_hour),
-        ssd_per_gb_hour: parseFloat(primeRow.storage_price_per_gb_hour) * 5.5, // SSD is ~5.5x HDD
+        compute_unit_per_hour: Number.parseFloat(primeRow.compute_unit_price_per_hour),
+        hdd_per_gb_hour: Number.parseFloat(primeRow.storage_price_per_gb_hour),
+        ssd_per_gb_hour: Number.parseFloat(primeRow.storage_price_per_gb_hour) * 5.5, // SSD is ~5.5x HDD
       };
 
       const jobHours = body.job_hours_per_month || 30;

@@ -60,10 +60,10 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
     
     const freeTier: FreeTier = freeTierResult.rows.length > 0 
       ? {
-          free_storage_gib: parseFloat(freeTierResult.rows[0].free_storage_gib) || 0,
-          free_class_a_ops: parseInt(freeTierResult.rows[0].free_class_a_ops) || 0,
-          free_class_b_ops: parseInt(freeTierResult.rows[0].free_class_b_ops) || 0,
-          free_egress_gib: parseFloat(freeTierResult.rows[0].free_egress_gib) || 0,
+          free_storage_gib: Number.parseFloat(freeTierResult.rows[0].free_storage_gib) || 0,
+          free_class_a_ops: Number.parseInt(freeTierResult.rows[0].free_class_a_ops) || 0,
+          free_class_b_ops: Number.parseInt(freeTierResult.rows[0].free_class_b_ops) || 0,
+          free_egress_gib: Number.parseFloat(freeTierResult.rows[0].free_egress_gib) || 0,
         }
       : { free_storage_gib: 0, free_class_a_ops: 0, free_class_b_ops: 0, free_egress_gib: 0 };
     
@@ -85,7 +85,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
     }
     
     if (storagePricing.rows.length > 0) {
-      const price = parseFloat(storagePricing.rows[0].price_per_gib_month);
+      const price = Number.parseFloat(storagePricing.rows[0].price_per_gib_month);
       let billableStorage = body.storage_size_gib;
       let freeStorageApplied = 0;
       
@@ -119,7 +119,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
       );
       
       if (opsPricing.rows.length > 0) {
-        const pricePer10k = parseFloat(opsPricing.rows[0].price_per_10k_ops);
+        const pricePer10k = Number.parseFloat(opsPricing.rows[0].price_per_10k_ops);
         const totalOps = body.class_a_operations_millions * 1_000_000;
         
         let billableOps = totalOps;
@@ -155,7 +155,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
       );
       
       if (opsPricing.rows.length > 0) {
-        const pricePer10k = parseFloat(opsPricing.rows[0].price_per_10k_ops);
+        const pricePer10k = Number.parseFloat(opsPricing.rows[0].price_per_10k_ops);
         const totalOps = body.class_b_operations_millions * 1_000_000;
         
         let billableOps = totalOps;
@@ -198,7 +198,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
       );
       
       if (transferPricing.rows.length > 0) {
-        const price = parseFloat(transferPricing.rows[0].price_per_gib);
+        const price = Number.parseFloat(transferPricing.rows[0].price_per_gib);
         
         // Note: Free tier (100 GB) only applies to egress to INTERNET, not to data transfer within GCP
         // Data transfer within Google Cloud is always charged at the full rate

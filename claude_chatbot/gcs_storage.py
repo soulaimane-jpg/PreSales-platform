@@ -17,7 +17,6 @@ bucket/
           images/    <- Project image files
 """
 
-from google.cloud import storage
 import os
 import re
 
@@ -33,17 +32,17 @@ _enterprise_bucket = None
 
 
 def _get_storage_client():
-    """Get or create storage client"""
+    """Get or create the GCS client via the central credential resolver (WS0.2).
+
+    Prefers Workload Identity / ADC (no key at rest); falls back to a local key
+    file only when ENV is local/dev. See ``config/gcp_credentials.py``.
+    """
     global _storage_client
     if _storage_client is None:
-        # Check if service account file exists
-        key_file_path = SERVICE_ACCOUNT_PATH if os.path.exists(SERVICE_ACCOUNT_PATH) else os.path.join(os.getcwd(), 'mistio-account.json')
-        
-        if not os.path.exists(key_file_path):
-            print(f"⚠️ GCS service account file not found: {key_file_path}")
-            return None
-        
-        _storage_client = storage.Client.from_service_account_json(key_file_path)
+        from config.gcp_credentials import get_storage_client as _resolve
+        _storage_client = _resolve()
+        if _storage_client is None:
+            print("⚠️ GCS storage client unavailable (no credentials resolved)")
     return _storage_client
 
 

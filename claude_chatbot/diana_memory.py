@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 from anthropic import Anthropic
 
 from cache import cache
+from config.models import model_work
 from graphrag.embeddings_jina import get_jina_client_from_env
 
 try:
@@ -17,10 +18,7 @@ except Exception:
     ANONYMIZATION_PATTERNS = []
 
 
-DIANA_CHAT_MODEL = (
-    (os.getenv("DIANA_CHAT_MODEL") or "claude-sonnet-4-5-20250929").strip()
-    or "claude-sonnet-4-5-20250929"
-)
+DIANA_CHAT_MODEL = model_work()
 
 
 def normalize_user_email(user_email: Optional[str]) -> Optional[str]:
@@ -113,85 +111,69 @@ def redact_sensitive(text: str) -> str:
 
 
 class DianaMemoryStore:
-    def __init__(self, uri: str, username: str, password: str, dimensions: int):
-        from neo4j import GraphDatabase
+    """Per-user durable memory backed by a Qdrant collection (Neo4j removed).
 
-        self._driver = GraphDatabase.driver(uri, auth=(username, password))
-        self._dimensions = dimensions
-        self._ensure_schema()
+    Memories are filtered by ``user_email`` at query time.
+    """
 
-    def _ensure_schema(self) -> None:
-        try:
-            with self._driver.session() as s:
-                s.run("CREATE CONSTRAINT diana_memory_id IF NOT EXISTS FOR (m:DianaMemory) REQUIRE m.id IS UNIQUE")
-                s.run(
-                    f"""
-                    CREATE VECTOR INDEX diana_memory_embedding IF NOT EXISTS
-                    FOR (m:DianaMemory)
-                    ON m.embedding
-                    OPTIONS {{indexConfig: {{`vector.dimensions`: {int(self._dimensions)}, `vector.similarity_function`: 'cosine'}}}}
-                    """
-                )
-        except Exception:
-            return
+    def __init__(self, client, collection: str, dimensions: int):
+        from graphrag.qdrant_store import ensure_collection
+
+        self._client = client
+        self._collection = collection
+        self._dimensions = int(dimensions)
+        ensure_collection(self._client, self._collection, self._dimensions)
 
     def upsert(self, *, user_email: str, content: str, category: str, tags: List[str], embedding: List[float], source: str, session_id: Optional[str]) -> None:
+        from graphrag.qdrant_store import upsert_points
+
         now = datetime.now().isoformat()
         mem_id = hashlib.sha256(f"{user_email}:{category}:{content}".encode("utf-8")).hexdigest()[:24]
-        cypher = """
-        MERGE (m:DianaMemory {id: $id})
-        SET m.user_email = $user_email,
-            m.content = $content,
-            m.category = $category,
-            m.tags = $tags,
-            m.embedding = $embedding,
-            m.source = $source,
-            m.session_id = $session_id,
-            m.updated_at = $now
-        ON CREATE SET m.created_at = $now
-        """
-        try:
-            with self._driver.session() as s:
-                s.run(
-                    cypher,
-                    id=mem_id,
-                    user_email=user_email,
-                    content=content,
-                    category=category,
-                    tags=tags,
-                    embedding=embedding,
-                    source=source,
-                    session_id=session_id,
-                    now=now,
-                )
-        except Exception:
-            return
+        upsert_points(
+            self._client,
+            self._collection,
+            [
+                {
+                    "id": mem_id,
+                    "vector": embedding,
+                    "payload": {
+                        "id": mem_id,
+                        "user_email": user_email,
+                        "content": content,
+                        "category": category,
+                        "tags": tags,
+                        "source": source,
+                        "session_id": session_id,
+                        "updated_at": now,
+                    },
+                }
+            ],
+        )
 
     def search(self, *, user_email: str, embedding: List[float], top_k: int) -> List[Dict[str, Any]]:
-        cypher = """
-        CALL db.index.vector.queryNodes('diana_memory_embedding', $top_k, $embedding)
-        YIELD node, score
-        WHERE node.user_email = $user_email
-        RETURN node.id AS id, node.content AS content, node.category AS category, node.tags AS tags, score
-        ORDER BY score DESC
-        """
+        from graphrag.qdrant_store import search_points
+
+        query_filter = None
         try:
-            with self._driver.session() as s:
-                rows = s.run(cypher, top_k=int(top_k), embedding=embedding, user_email=user_email)
-                out: List[Dict[str, Any]] = []
-                for r in rows:
-                    out.append(
-                        {
-                            "id": r.get("id"),
-                            "content": r.get("content"),
-                            "category": r.get("category"),
-                            "tags": r.get("tags") or [],
-                            "score": r.get("score"),
-                        }
-                    )
-                return out
+            from qdrant_client.models import FieldCondition, Filter, MatchValue
+
+            query_filter = Filter(must=[FieldCondition(key="user_email", match=MatchValue(value=user_email))])
         except Exception:
-            return []
+            query_filter = None
+
+        out: List[Dict[str, Any]] = []
+        for p in search_points(self._client, self._collection, embedding, top_k, query_filter=query_filter):
+            payload = getattr(p, "payload", None) or {}
+            out.append(
+                {
+                    "id": payload.get("id"),
+                    "content": payload.get("content"),
+                    "category": payload.get("category"),
+                    "tags": payload.get("tags") or [],
+                    "score": float(getattr(p, "score", 0.0) or 0.0),
+                }
+            )
+        return out
 
 
 _memory_store: Optional[DianaMemoryStore] = None
@@ -207,16 +189,17 @@ def get_memory_store() -> Optional[DianaMemoryStore]:
         _memory_store = None
         return None
 
-    uri = str((os.getenv("NEO4J_URI") or "")).strip()
-    username = str((os.getenv("NEO4J_USERNAME") or "")).strip()
-    password = str((os.getenv("NEO4J_PASSWORD") or "")).strip()
-    if not uri or not username or not password:
+    from graphrag.qdrant_store import get_qdrant_client_from_env
+
+    client = get_qdrant_client_from_env()
+    if client is None:
         _memory_store = None
         return None
 
     try:
         dims = int(getattr(jina, "dimensions", 2048))
-        _memory_store = DianaMemoryStore(uri=uri, username=username, password=password, dimensions=dims)
+        collection = (os.getenv("QDRANT_MEMORY_COLLECTION") or "diana_memory").strip()
+        _memory_store = DianaMemoryStore(client=client, collection=collection, dimensions=dims)
         return _memory_store
     except Exception:
         _memory_store = None

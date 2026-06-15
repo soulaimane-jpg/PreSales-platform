@@ -312,7 +312,10 @@ export default function DianaGraphRAGPanel({ isOpen, onClose, platform }: DianaG
                   >
                     <div
                       className="flex items-center justify-between p-3 cursor-pointer"
+                      role="button"
+                      tabIndex={0}
                       onClick={() => setExpandedProposal(expandedProposal === proposal.proposal_id ? null : proposal.proposal_id)}
+                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }}
                     >
                       <div className="flex items-center gap-2">
                         {proposal.status === 'approved' ? (

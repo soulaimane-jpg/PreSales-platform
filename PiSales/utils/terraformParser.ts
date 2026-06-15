@@ -98,7 +98,7 @@ export function parseTerraformFile(content: string): { resources: TerraformResou
     .join('\n');
   
   // Extract resource blocks using regex
-  const resourceRegex = /resource\s+"([^"]+)"\s+"([^"]+)"\s*\{([^}]*(?:\{[^}]*\}[^}]*)*)\}/gs;
+  const resourceRegex = /resource\s+"([^"]+)"\s+"([^"]+)"\s*\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/gs;
   let match;
   
   while ((match = resourceRegex.exec(cleanContent)) !== null) {
@@ -248,7 +248,7 @@ function parseResourceConfig(body: string): Record<string, any> {
   const numericRegex = /(\w+)\s*=\s*(\d+)/g;
   while ((match = numericRegex.exec(body)) !== null) {
     if (match[1] && match[2]) {
-      config[match[1]] = parseInt(match[2]);
+      config[match[1]] = Number.parseInt(match[2]);
     }
   }
   

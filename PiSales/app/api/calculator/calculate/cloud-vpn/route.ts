@@ -53,7 +53,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
       }, { status: 400 });
     }
     
-    const tunnelPricePerHour = parseFloat(vpnPricing.rows[0].tunnel_price_per_hour);
+    const tunnelPricePerHour = Number.parseFloat(vpnPricing.rows[0].tunnel_price_per_hour);
 
     // Calculate VPN tunnel cost
     const numberOfTunnels = body.number_of_tunnels || 1;

@@ -54,7 +54,7 @@ export async function GET(
     const effectiveEmail = auth.email;
     const effectiveEmailNormalized = auth.email.toLowerCase();
 
-    const projectId = parseInt(id, 10);
+    const projectId = Number.parseInt(id, 10);
     if (isNaN(projectId)) {
       return NextResponse.json({ error: 'Invalid project ID' }, { status: 400 });
     }
@@ -136,7 +136,7 @@ export async function PUT(
 
     const effectiveEmail = auth.email;
 
-    const projectId = parseInt(id, 10);
+    const projectId = Number.parseInt(id, 10);
     if (isNaN(projectId)) {
       return NextResponse.json({ error: 'Invalid project ID' }, { status: 400 });
     }
@@ -252,7 +252,7 @@ export async function DELETE(
       return NextResponse.json({ error: 'user_email is required' }, { status: 400 });
     }
 
-    const projectId = parseInt(id, 10);
+    const projectId = Number.parseInt(id, 10);
     if (isNaN(projectId)) {
       return NextResponse.json({ error: 'Invalid project ID' }, { status: 400 });
     }

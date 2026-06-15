@@ -534,7 +534,7 @@ export default function UpgradePage() {
                       {editingOrgId === org.id ? (
                         <input type="text" value={org.name} onChange={(e) => updateOrgName(org.id, e.target.value)} onBlur={() => setEditingOrgId(null)} onKeyDown={(e) => e.key === "Enter" && setEditingOrgId(null)} autoFocus className="bg-stone-700 px-2 py-1 rounded text-white text-sm focus:outline-none focus:ring-2 focus:ring-amber-400" />
                       ) : (
-                        <span onClick={() => setEditingOrgId(org.id)} className="cursor-pointer hover:text-amber-300 transition-colors">{org.name}</span>
+                        <span role="button" tabIndex={0} onClick={() => setEditingOrgId(org.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setEditingOrgId(org.id); } }} className="cursor-pointer hover:text-amber-300 transition-colors">{org.name}</span>
                       )}
                       <span className={`text-xs px-2 py-0.5 rounded-full ${organizations.indexOf(org) < FREE_ORGS ? 'bg-green-600' : 'bg-amber-600'}`}>
                         {organizations.indexOf(org) < FREE_ORGS ? 'Free' : `$${EXTRA_ORG_PRICE}/mo`}
@@ -561,7 +561,7 @@ export default function UpgradePage() {
                                 {editingProjectId === project.id ? (
                                   <input type="text" value={project.name} onChange={(e) => updateProjectName(org.id, project.id, e.target.value)} onBlur={() => setEditingProjectId(null)} onKeyDown={(e) => e.key === "Enter" && setEditingProjectId(null)} onClick={(e) => e.stopPropagation()} autoFocus className="bg-white px-2 py-0.5 rounded text-sm border focus:outline-none focus:ring-2 focus:ring-amber-400" />
                                 ) : (
-                                  <span onClick={(e) => { e.stopPropagation(); setEditingProjectId(project.id); }} className="text-sm font-medium text-slate-700 hover:text-amber-600">{project.name}</span>
+                                  <span role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); setEditingProjectId(project.id); }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); setEditingProjectId(project.id); } }} className="text-sm font-medium text-slate-700 hover:text-amber-600">{project.name}</span>
                                 )}
                               </div>
                               <button onClick={(e) => { e.stopPropagation(); deleteProject(org.id, project.id); }} className="p-1 hover:bg-red-100 rounded text-red-500"><X className="w-3 h-3" /></button>

@@ -159,7 +159,7 @@ const ComputeEngineCalculator: React.FC<ComputeEngineCalculatorProps> = ({ onCal
     if (!pricing?.vm_types) return ['us-central1', 'us-east1', 'us-west1', 'europe-west1', 'asia-east1'];
     
     const regionSet = new Set(pricing.vm_types.map((vm) => vm.region));
-    return Array.from(regionSet).sort();
+    return Array.from(regionSet).sort((a, b) => String(a).localeCompare(String(b)));
   }, [pricing]);
 
   const updateConfig = (updates: Partial<ComputeConfig>) => {
@@ -221,7 +221,7 @@ const ComputeEngineCalculator: React.FC<ComputeEngineCalculatorProps> = ({ onCal
             type="number"
             min="1"
             value={config.instance_count}
-            onChange={(e) => updateConfig({ instance_count: parseInt(e.target.value) || 1 })}
+            onChange={(e) => updateConfig({ instance_count: Number.parseInt(e.target.value) || 1 })}
             className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 dark:bg-gray-700 dark:text-white"
           />
         </div>
@@ -291,7 +291,7 @@ const ComputeEngineCalculator: React.FC<ComputeEngineCalculatorProps> = ({ onCal
                 type="number"
                 min="1"
                 value={config.custom_vcpus}
-                onChange={(e) => updateConfig({ custom_vcpus: parseInt(e.target.value) || 1 })}
+                onChange={(e) => updateConfig({ custom_vcpus: Number.parseInt(e.target.value) || 1 })}
                 className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white"
               />
             </div>
@@ -303,7 +303,7 @@ const ComputeEngineCalculator: React.FC<ComputeEngineCalculatorProps> = ({ onCal
                 type="number"
                 min="1"
                 value={config.custom_memory_gb}
-                onChange={(e) => updateConfig({ custom_memory_gb: parseInt(e.target.value) || 1 })}
+                onChange={(e) => updateConfig({ custom_memory_gb: Number.parseInt(e.target.value) || 1 })}
                 className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white"
               />
             </div>
@@ -388,7 +388,7 @@ const ComputeEngineCalculator: React.FC<ComputeEngineCalculatorProps> = ({ onCal
               type="number"
               min="10"
               value={config.boot_disk_size_gb}
-              onChange={(e) => updateConfig({ boot_disk_size_gb: parseInt(e.target.value) || 10 })}
+              onChange={(e) => updateConfig({ boot_disk_size_gb: Number.parseInt(e.target.value) || 10 })}
               className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white"
             />
           </div>
@@ -440,7 +440,7 @@ const ComputeEngineCalculator: React.FC<ComputeEngineCalculatorProps> = ({ onCal
                 </label>
                 <select
                   value={config.gpu_count}
-                  onChange={(e) => updateConfig({ gpu_count: parseInt(e.target.value) })}
+                  onChange={(e) => updateConfig({ gpu_count: Number.parseInt(e.target.value) })}
                   className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white"
                 >
                   {[1, 2, 4, 8].map((count) => (
@@ -462,7 +462,7 @@ const ComputeEngineCalculator: React.FC<ComputeEngineCalculatorProps> = ({ onCal
             min="1"
             max="730"
             value={config.hours_per_month}
-            onChange={(e) => updateConfig({ hours_per_month: parseInt(e.target.value) || 730 })}
+            onChange={(e) => updateConfig({ hours_per_month: Number.parseInt(e.target.value) || 730 })}
             className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white"
           />
           <p className="text-xs text-gray-500 mt-1">730 hours = 24/7 usage for a month</p>

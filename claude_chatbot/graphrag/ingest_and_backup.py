@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
-Neo4j Knowledge Graph Ingestion + Automatic Backup Script
+Qdrant GraphRAG Ingestion Script
 
-Ingests files into Neo4j with entity/relationship extraction and creates a local backup.
+Ingests files and stores chunk embeddings in Qdrant (Neo4j removed). Qdrant
+persists to its own Docker volume, so no application-level backup step is run.
 
 Features:
 - Knowledge graph construction (entities + relationships)
@@ -305,22 +306,15 @@ def main():
         success = restore_neo4j_backup(args.restore, args.container)
         sys.exit(0 if success else 1)
     
-    # Ingest files
+    # Ingest files (vectors -> Qdrant). Qdrant persists to its own Docker volume,
+    # so no application-level Neo4j dump/backup step is needed any more.
     processed_count = ingest_folder(args.folder, args.force)
-    
-    # Create backup if files were processed
-    if not args.skip_backup:
-        if processed_count > 0:
-            print(f"\n{'='*60}")
-            backup_success = create_neo4j_backup(args.backup_dir, args.container)
-            if backup_success:
-                print(f"\n🎉 Ingestion and backup complete!")
-            else:
-                print(f"\n⚠️  Ingestion complete but backup failed")
-                sys.exit(1)
-        else:
-            print(f"\n✅ No new files to process, skipping backup")
-    
+
+    if processed_count > 0:
+        print(f"\n🎉 Ingestion complete! ({processed_count} file(s) embedded into Qdrant)")
+    else:
+        print(f"\n✅ No new files to process")
+
     sys.exit(0)
 
 

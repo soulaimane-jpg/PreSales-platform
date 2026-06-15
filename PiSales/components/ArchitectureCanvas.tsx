@@ -692,9 +692,13 @@ const CustomEdgeWithTooltip = ({
       >
         <div
           className="w-5 h-5 bg-blue-500 rounded-full flex items-center justify-center cursor-pointer hover:bg-blue-600 transition-colors shadow-md"
+          role="button"
+          tabIndex={0}
+          aria-label="Service information"
           onMouseEnter={handleMouseEnter}
           onMouseLeave={handleMouseLeave}
           onClick={handleIconClick}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }}
         >
           <span className="text-white text-[10px] font-bold">i</span>
         </div>
@@ -882,8 +886,8 @@ export default function ArchitectureCanvas({
   // Only update when nodes/edges actually change (by content, not reference)
   // Debounced to prevent flickering during rapid updates
   useEffect(() => {
-    const nodesKey = JSON.stringify(initialNodes.map(n => n.id).sort());
-    const edgesKey = JSON.stringify(initialEdges.map(e => `${e.source}-${e.target}`).sort());
+    const nodesKey = JSON.stringify(initialNodes.map(n => n.id).sort((a, b) => String(a).localeCompare(String(b))));
+    const edgesKey = JSON.stringify(initialEdges.map(e => `${e.source}-${e.target}`).sort((a, b) => a.localeCompare(b)));
     
     if (nodesKey === prevNodesRef.current && edgesKey === prevEdgesRef.current) {
       return; // No actual change

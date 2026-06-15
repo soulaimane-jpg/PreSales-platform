@@ -260,7 +260,7 @@ export default function RFPAnalysisPage() {
 
   const addFiles = (files: File[]) => {
     const projectIdStr = localStorage.getItem('selectedProjectId');
-    const projectId = projectIdStr ? parseInt(projectIdStr) : undefined;
+    const projectId = projectIdStr ? Number.parseInt(projectIdStr) : undefined;
 
     const newFiles: UploadedFile[] = files.map(file => ({
       id: `file-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
@@ -584,7 +584,7 @@ export default function RFPAnalysisPage() {
     if (!item.pageRef || !selectedFile) return;
     const match = item.pageRef.match(/(\d+)/);
     if (!match) return;
-    const pageNum = parseInt(match[1], 10);
+    const pageNum = Number.parseInt(match[1], 10);
     if (!Number.isFinite(pageNum)) return;
     
     // Navigate to the page in the PDF viewer (keep original view)
@@ -1403,7 +1403,10 @@ Start DIRECTLY with "# Proposal Outline" - no greetings or preamble.`,
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}
+              role="button"
+              tabIndex={0}
               onClick={() => fileInputRef.current?.click()}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInputRef.current?.click(); } }}
               className={`max-w-2xl w-full border-2 border-dashed rounded-xl p-12 text-center cursor-pointer transition-all duration-300 ${
                 isDragging ? 'border-indigo-500 bg-indigo-50 scale-[1.02] shadow-lg' : 'border-gray-300 bg-white hover:border-indigo-400 hover:bg-indigo-50/50'
               }`}
@@ -1508,7 +1511,7 @@ Start DIRECTLY with "# Proposal Outline" - no greetings or preamble.`,
 
                   {getFileKind(selectedFile) === 'pdf' && (
                     <select
-                      value={typeof viewMode === 'number' ? viewMode : viewMode}
+                      value={viewMode}
                       onChange={(e) => {
                         const val = e.target.value;
                         if (val === 'fit-width' || val === 'fit-page' || val === 'actual-size') {
@@ -1546,7 +1549,6 @@ Start DIRECTLY with "# Proposal Outline" - no greetings or preamble.`,
                   className={`relative bg-white shadow-lg rounded-lg overflow-hidden ${
                     viewMode === 'fit-width' ? 'w-full max-w-4xl' :
                     viewMode === 'fit-page' ? 'max-h-full' :
-                    viewMode === 'actual-size' ? '' :
                     ''
                   }`}
                   style={{
@@ -1845,7 +1847,10 @@ Start DIRECTLY with "# Proposal Outline" - no greetings or preamble.`,
                                 {providerRecs.map(rec => (
                                   <div
                                     key={rec.id}
+                                    role="button"
+                                    tabIndex={0}
                                     onClick={() => openItemInDocument({ ...rec, id: rec.id, title: rec.title, description: rec.description })}
+                                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openItemInDocument({ ...rec, id: rec.id, title: rec.title, description: rec.description }); } }}
                                     className="p-3 border border-gray-200 rounded hover:border-indigo-300 hover:bg-indigo-50 cursor-pointer"
                                   >
                                     <div className="flex items-start justify-between mb-1">

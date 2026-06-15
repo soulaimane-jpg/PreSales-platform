@@ -31,7 +31,8 @@ python-dotenv==1.2.1
 # --- Databases ----------------------------------------------------------------
 psycopg2-binary==2.9.11
 redis==5.0.1
-neo4j==5.28.2
+# Vector store (replaces Neo4j for RAG; graph features run on in-memory networkx)
+qdrant-client==1.12.1
 
 # --- File processing ----------------------------------------------------------
 pypdf==6.4.0

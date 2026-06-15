@@ -63,6 +63,6 @@ if (!existsSync(appDir)) {
 
 walk(appDir, []);
 
-const sorted = [...routes].sort();
+const sorted = [...routes].sort((a, b) => a.localeCompare(b));
 for (const r of sorted) console.log(r);
 console.error(`TOTAL ${sorted.length}`);

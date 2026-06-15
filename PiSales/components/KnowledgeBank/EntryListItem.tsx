@@ -14,7 +14,10 @@ export default function EntryListItem({ entry, isSelected = false, onClick }: En
 
   return (
     <div
+      role="button"
+      tabIndex={0}
       onClick={onClick}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick?.(); } }}
       className={`bg-white rounded-xl border p-4 cursor-pointer transition-colors ${
         isSelected ? 'border-amber-400 ring-2 ring-amber-100' : 'border-slate-200 hover:border-amber-200'
       }`}

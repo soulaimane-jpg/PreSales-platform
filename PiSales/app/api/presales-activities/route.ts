@@ -12,8 +12,8 @@ export async function GET(request: NextRequest) {
     const activityType = searchParams.get('activity_type');
     const dateFrom = searchParams.get('date_from');
     const dateTo = searchParams.get('date_to');
-    const limit = parseInt(searchParams.get('limit') || '50', 10);
-    const offset = parseInt(searchParams.get('offset') || '0', 10);
+    const limit = Number.parseInt(searchParams.get('limit') || '50', 10);
+    const offset = Number.parseInt(searchParams.get('offset') || '0', 10);
 
     if (!tenantId || !userEmail) {
       return NextResponse.json({ error: 'tenant_id and user_email are required' }, { status: 400 });
@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
 
     if (projectId) {
       query += ` AND pa.project_id = $${paramIdx}`;
-      params.push(parseInt(projectId, 10));
+      params.push(Number.parseInt(projectId, 10));
       paramIdx++;
     }
     if (activityType) {
@@ -93,13 +93,13 @@ export async function GET(request: NextRequest) {
     }
     if (projectId) {
       countQuery += ` AND pa.project_id = $${countIdx}`;
-      countParams.push(parseInt(projectId, 10));
+      countParams.push(Number.parseInt(projectId, 10));
     }
     const countResult = await pool.query(countQuery, countParams);
 
     return NextResponse.json({
       activities: result.rows,
-      total: parseInt(countResult.rows[0].count, 10),
+      total: Number.parseInt(countResult.rows[0].count, 10),
       limit,
       offset,
       caller_role: callerRole,
@@ -261,7 +261,7 @@ export async function DELETE(request: NextRequest) {
     // Check ownership
     const activity = await pool.query(
       `SELECT user_email FROM presales_activities WHERE id = $1 AND tenant_id = $2`,
-      [parseInt(id, 10), tenantId]
+      [Number.parseInt(id, 10), tenantId]
     );
     if (activity.rows.length === 0) {
       return NextResponse.json({ error: 'Activity not found' }, { status: 404 });
@@ -270,7 +270,7 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: 'Can only delete your own activities' }, { status: 403 });
     }
 
-    await pool.query(`DELETE FROM presales_activities WHERE id = $1 AND tenant_id = $2`, [parseInt(id, 10), tenantId]);
+    await pool.query(`DELETE FROM presales_activities WHERE id = $1 AND tenant_id = $2`, [Number.parseInt(id, 10), tenantId]);
     return NextResponse.json({ success: true });
   } catch (error: any) {
     console.error('Error deleting presales activity:', error);

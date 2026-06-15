@@ -106,7 +106,7 @@ const EstimationPanel = ({
         quantity,
         usage,
         region,
-        estimatedCost: parseFloat(calculateEstimate())
+        estimatedCost: Number.parseFloat(calculateEstimate())
       };
       onAddToCart(newItem);
       onClearSelectedProduct();
@@ -123,6 +123,7 @@ const EstimationPanel = ({
       <div 
         className="absolute inset-0 bg-black/30 transition-opacity"
         onClick={onClose}
+        onKeyDown={(e) => { if (e.key === "Escape" || e.key === "Enter") onClose(); }}
       />
 
       {/* Service Configuration Panel - Slide-out from Right */}
@@ -191,7 +192,7 @@ const EstimationPanel = ({
                         type="number"
                         min="1"
                         value={quantity}
-                        onChange={(e) => setQuantity(parseInt(e.target.value) || 1)}
+                        onChange={(e) => setQuantity(Number.parseInt(e.target.value) || 1)}
                         className="w-20 h-10 rounded-lg border border-gray-300 text-center focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none"
                       />
                       <button

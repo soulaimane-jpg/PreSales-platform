@@ -195,8 +195,8 @@ class RedisCache {
 
       return {
         connected: true,
-        hits: parseInt(statsInfo.keyspace_hits || '0'),
-        misses: parseInt(statsInfo.keyspace_misses || '0'),
+        hits: Number.parseInt(statsInfo.keyspace_hits || '0'),
+        misses: Number.parseInt(statsInfo.keyspace_misses || '0'),
         usedMemory: memoryInfo.used_memory_human || '0B',
         keys: dbSize
       };

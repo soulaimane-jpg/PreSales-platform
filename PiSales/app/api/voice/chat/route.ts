@@ -4,6 +4,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { modelWork } from '@/lib/ai/models';
 
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
 
@@ -75,7 +76,7 @@ export async function POST(request: NextRequest) {
         'anthropic-version': '2023-06-01',
       },
       body: JSON.stringify({
-        model: 'claude-sonnet-4-20250514',
+        model: modelWork(),
         max_tokens: 300, // Keep responses short for voice
         system: DIANA_SYSTEM_PROMPT,
         messages: messages,

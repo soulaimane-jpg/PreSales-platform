@@ -75,7 +75,7 @@ export async function PUT(
 
     return NextResponse.json({
       ...result.rows[0],
-      project_count: parseInt(countResult.rows[0].project_count)
+      project_count: Number.parseInt(countResult.rows[0].project_count)
     });
   } catch (error) {
     console.error('Error updating organization:', error);

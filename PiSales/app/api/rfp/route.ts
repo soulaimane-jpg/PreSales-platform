@@ -24,8 +24,8 @@ export async function GET(request: NextRequest) {
   const tenantId = url.searchParams.get('tenant_id');
   const projectId = url.searchParams.get('project_id');
   const status = url.searchParams.get('status');
-  const limit = parseInt(url.searchParams.get('limit') || '50');
-  const offset = parseInt(url.searchParams.get('offset') || '0');
+  const limit = Number.parseInt(url.searchParams.get('limit') || '50');
+  const offset = Number.parseInt(url.searchParams.get('offset') || '0');
   
   if (!userEmail) {
     return NextResponse.json({ error: 'User not authenticated' }, { status: 401 });
@@ -70,7 +70,7 @@ export async function GET(request: NextRequest) {
         `SELECT COUNT(*) FROM (${query}) as filtered`,
         values
       );
-      const total = parseInt(countResult.rows[0].count);
+      const total = Number.parseInt(countResult.rows[0].count);
 
       // Add pagination
       query += ` ORDER BY r.deadline ASC NULLS LAST, r.updated_at DESC LIMIT $${paramIndex++} OFFSET $${paramIndex++}`;

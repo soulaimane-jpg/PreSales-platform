@@ -6,6 +6,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { platformPool } from '@/lib/database/platform-db';
 import { getAuthFromRequest } from '@/lib/auth/middleware';
+import { modelFast } from '@/lib/ai/models';
 
 interface AnswerSuggestion {
   knowledge_bank_id: number;
@@ -66,8 +67,8 @@ export async function POST(request: NextRequest) {
           question: row.question,
           answer: row.answer,
           category: row.category,
-          confidence_score: parseFloat(row.confidence_score),
-          similarity_score: parseFloat(row.similarity_score),
+          confidence_score: Number.parseFloat(row.confidence_score),
+          similarity_score: Number.parseFloat(row.similarity_score),
           source: 'knowledge_bank',
           tags: row.tags || [],
         });
@@ -110,8 +111,8 @@ export async function POST(request: NextRequest) {
               question: row.question,
               answer: row.answer,
               category: row.category,
-              confidence_score: parseFloat(row.confidence_score),
-              similarity_score: parseFloat(row.similarity_score),
+              confidence_score: Number.parseFloat(row.confidence_score),
+              similarity_score: Number.parseFloat(row.similarity_score),
               source: 'knowledge_bank',
               tags: row.tags || [],
             });
@@ -136,7 +137,7 @@ export async function POST(request: NextRequest) {
               'anthropic-version': '2023-06-01',
             },
             body: JSON.stringify({
-              model: 'claude-3-haiku-20240307',
+              model: modelFast(),
               max_tokens: 500,
               messages: [
                 {

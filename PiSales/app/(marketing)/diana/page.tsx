@@ -289,7 +289,7 @@ function DianaPageLegacy() {
       setSessionIdState(storedSessionId);
     }
     if (storedConvId) {
-      const convId = parseInt(storedConvId, 10);
+      const convId = Number.parseInt(storedConvId, 10);
       if (!isNaN(convId)) {
         conversationIdRef.current = convId;
         setCurrentConversationIdState(convId);
@@ -1357,7 +1357,20 @@ function DianaPageLegacy() {
                                               throw new Error('Failed to create architecture');
                                             }
 
-                                            router.push(`/diana/designer?archId=${created.id}`);
+                                            // Stage the exact snapshot so the canvas workspace
+                                            // (rendered on ?load=diana) reproduces the presales
+                                            // banded layout 100%. The DB row above keeps it in
+                                            // "My Architectures"; session continuity comes from the
+                                            // diana_public_* localStorage keys the chat maintains.
+                                            localStorage.setItem(
+                                              'dianaArchitecture',
+                                              JSON.stringify({
+                                                nodes: snapshot.nodes,
+                                                edges: snapshot.edges,
+                                                name: snapshot.name,
+                                              })
+                                            );
+                                            router.push('/diana/designer?load=diana');
                                           } catch (err) {
                                             console.error('Failed to move architecture to designer:', err);
                                             alert('Failed to open canvas. Please try again.');
@@ -1756,6 +1769,7 @@ function DianaPageLegacy() {
             className="fixed z-[100] bg-[#1a1a2e] rounded-xl shadow-xl border border-white/10 py-1 min-w-[160px] animate-in fade-in zoom-in-95 duration-100"
             style={{ left: contextMenu.x, top: contextMenu.y }}
             onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
           >
             <div className="px-3 py-2 border-b border-white/10">
               <p className="text-xs text-gray-400 truncate">{contextMenu.title}</p>

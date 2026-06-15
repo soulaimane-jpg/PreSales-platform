@@ -70,7 +70,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
       );
       
       if (editionsPricing.rows.length > 0) {
-        const slotPrice = parseFloat(editionsPricing.rows[0].price_per_slot_hour);
+        const slotPrice = Number.parseFloat(editionsPricing.rows[0].price_per_slot_hour);
         const slotCost = slotPrice * body.baseline_slots * hoursPerMonth;
         
         breakdown.push({
@@ -95,7 +95,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
         );
         
         if (autoscalePricing.rows.length > 0) {
-          const autoscalePrice = parseFloat(autoscalePricing.rows[0].price_per_slot_hour);
+          const autoscalePrice = Number.parseFloat(autoscalePricing.rows[0].price_per_slot_hour);
           // Estimate 30% utilization of autoscale capacity
           const estimatedAutoscaleSlots = (body.autoscale_max_slots - body.baseline_slots) * 0.3;
           const autoscaleCost = autoscalePrice * estimatedAutoscaleSlots * hoursPerMonth;
@@ -121,7 +121,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
       );
       
       if (queryPricing.rows.length > 0) {
-        const pricePerTib = parseFloat(queryPricing.rows[0].price_per_tib);
+        const pricePerTib = Number.parseFloat(queryPricing.rows[0].price_per_tib);
         // First 1 TiB free per month
         const billableTib = Math.max(0, body.query_data_processed_tib - 1);
         const queryCost = pricePerTib * billableTib;
@@ -157,7 +157,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
         );
         
         if (storagePricing.rows.length > 0) {
-          const price = parseFloat(storagePricing.rows[0].price_per_gib_month);
+          const price = Number.parseFloat(storagePricing.rows[0].price_per_gib_month);
           // First 10 GiB free
           const billableGib = Math.max(0, amount - 10);
           const cost = price * billableGib;
@@ -185,7 +185,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
       );
       
       if (streamingPricing.rows.length > 0) {
-        const price = parseFloat(streamingPricing.rows[0].price_per_gib);
+        const price = Number.parseFloat(streamingPricing.rows[0].price_per_gib);
         const cost = price * body.streaming_inserts_gib;
         
         breakdown.push({
@@ -209,7 +209,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
       );
       
       if (biEnginePricing.rows.length > 0) {
-        const price = parseFloat(biEnginePricing.rows[0].price_per_gib_hour);
+        const price = Number.parseFloat(biEnginePricing.rows[0].price_per_gib_hour);
         const cost = price * body.bi_engine_memory_gib * hoursPerMonth;
         
         breakdown.push({

@@ -341,7 +341,10 @@ export default function ProjectMappingPage() {
             {/* Group Header */}
             <div 
               className="p-4 hover:bg-slate-50 transition-colors cursor-pointer bg-slate-50/50"
+              role="button"
+              tabIndex={0}
               onClick={() => toggleGroup(groupName)}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleGroup(groupName); } }}
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
@@ -370,7 +373,7 @@ export default function ProjectMappingPage() {
                 >
                   {groupServices.map((service) => (
                     <div key={service.id} className="border-t border-slate-100">
-                      <div className="p-4 pl-8 hover:bg-slate-50 transition-colors cursor-pointer" onClick={() => toggleService(service.id)}>
+                      <div className="p-4 pl-8 hover:bg-slate-50 transition-colors cursor-pointer" role="button" tabIndex={0} onClick={() => toggleService(service.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleService(service.id); } }}>
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-3">
                             <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${service.status === 'proposed' ? 'bg-amber-100' : 'bg-slate-100'}`}>

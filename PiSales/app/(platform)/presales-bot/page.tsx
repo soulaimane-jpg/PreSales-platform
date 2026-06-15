@@ -266,7 +266,7 @@ function PreSalesBotContent() {
   const getSelectedProjectId = useCallback(() => {
     try {
       const projectIdStr = localStorage.getItem('selectedProjectId');
-      return projectIdStr ? parseInt(projectIdStr, 10) : null;
+      return projectIdStr ? Number.parseInt(projectIdStr, 10) : null;
     } catch {
       return null;
     }
@@ -1899,6 +1899,19 @@ function PreSalesBotContent() {
                                             loadArchitectureFromState(snapshot.nodes, snapshot.edges);
                                             setShowCanvas(true);
                                           }}
+                                          onOpenDiana={() => {
+                                            // Redirect to the Diana canvas (?load=diana) with the
+                                            // EXACT snapshot staged so it renders as-is.
+                                            try {
+                                              localStorage.setItem('dianaArchitecture', JSON.stringify({
+                                                nodes: snapshot.nodes,
+                                                edges: snapshot.edges,
+                                              }));
+                                            } catch (e) {
+                                              console.warn('Failed to stage architecture for Diana canvas:', e);
+                                            }
+                                            router.push('/design-architecture/designer?load=diana');
+                                          }}
                                           onMoveToCanvas={() => {
                                             // Hand the EXACT snapshot to the designer (same positions,
                                             // same connections) via the ?load=diana localStorage path.
@@ -1956,6 +1969,16 @@ function PreSalesBotContent() {
                                       timestamp={message.timestamp}
                                       isLatest={true}
                                       onView={() => setShowCanvas(true)}
+                                      onOpenDiana={() => {
+                                        // Redirect to the Diana canvas (?load=diana) with the live
+                                        // architecture staged so it renders as-is.
+                                        try {
+                                          localStorage.setItem('dianaArchitecture', JSON.stringify({ nodes, edges }));
+                                        } catch (e) {
+                                          console.warn('Failed to stage architecture for Diana canvas:', e);
+                                        }
+                                        router.push('/design-architecture/designer?load=diana');
+                                      }}
                                       onMoveToCanvas={() => {
                                         // Hand the EXACT live canvas to the designer (same positions,
                                         // same connections) via the ?load=diana localStorage path.

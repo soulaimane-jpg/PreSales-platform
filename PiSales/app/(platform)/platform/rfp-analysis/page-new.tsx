@@ -304,7 +304,7 @@ export default function RFPAnalysisPage() {
     if (!item.pageRef || !selectedFile?.analysis?.documentPages) return;
     const match = item.pageRef.match(/(\d+)/);
     if (!match) return;
-    const pageNum = parseInt(match[1], 10);
+    const pageNum = Number.parseInt(match[1], 10);
     if (!Number.isFinite(pageNum)) return;
     
     setActivePage(pageNum);
@@ -355,7 +355,7 @@ export default function RFPAnalysisPage() {
 
   const highlightTextInDocument = (text: string) => {
     if (!highlightedText) return text;
-    const parts = text.split(new RegExp(`(${highlightedText})`, 'gi'));
+    const parts = text.split(new RegExp(`(${highlightedText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'));
     return parts.map((part, i) => 
       part.toLowerCase() === highlightedText.toLowerCase() ? 
         <mark key={i} className="bg-yellow-200">{part}</mark> : part
@@ -402,7 +402,10 @@ export default function RFPAnalysisPage() {
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
                 onDrop={handleDrop}
+                role="button"
+                tabIndex={0}
                 onClick={() => fileInputRef.current?.click()}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInputRef.current?.click(); } }}
                 className={`border-2 border-dashed rounded-xl p-12 text-center cursor-pointer transition-all ${
                   isDragging 
                     ? 'border-violet-400 bg-violet-50' 
@@ -495,7 +498,10 @@ export default function RFPAnalysisPage() {
                 {uploadedFiles.map(file => (
                   <div
                     key={file.id}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => setSelectedFileId(file.id)}
+                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSelectedFileId(file.id); } }}
                     className={`p-2 rounded-lg cursor-pointer mb-1 transition-all ${
                       selectedFileId === file.id
                         ? 'bg-violet-50 border border-violet-200'
@@ -573,7 +579,7 @@ export default function RFPAnalysisPage() {
                         type="number"
                         min={1}
                         value={activePage}
-                        onChange={(e) => setActivePage(parseInt(e.target.value || '1', 10))}
+                        onChange={(e) => setActivePage(Number.parseInt(e.target.value || '1', 10))}
                         className="w-16 px-2 py-1 border border-slate-200 rounded text-xs"
                       />
                     </div>
@@ -675,7 +681,10 @@ export default function RFPAnalysisPage() {
                                   {section.items.map(item => (
                                     <div
                                       key={item.id}
+                                      role="button"
+                                      tabIndex={0}
                                       onClick={() => openItemInDocument(item)}
+                                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openItemInDocument(item); } }}
                                       className={`p-2 rounded-lg border cursor-pointer transition-all ${
                                         selectedItem?.id === item.id
                                           ? 'border-violet-300 bg-violet-50'
@@ -730,7 +739,10 @@ export default function RFPAnalysisPage() {
                           {selectedFile.analysis.toolRecommendations.map((rec) => (
                             <div
                               key={rec.id}
+                              role="button"
+                              tabIndex={0}
                               onClick={() => openItemInDocument({ ...rec, id: rec.id, title: rec.title, description: rec.description })}
+                              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openItemInDocument({ ...rec, id: rec.id, title: rec.title, description: rec.description }); } }}
                               className="p-2 rounded-lg border border-blue-200 bg-white hover:border-blue-300 hover:bg-blue-50/50 cursor-pointer transition-all"
                             >
                               <div className="flex items-start justify-between mb-0.5">

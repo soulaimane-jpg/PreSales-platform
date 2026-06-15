@@ -171,8 +171,6 @@ const SERVICE_ICON_MAP: Record<string, string> = {
   'cloud_dataproc': 'dataproc',
   'cloud_dataflow': 'dataflow',
   'cloud_endpoints': 'cloud_endpoints',
-  'cloud_scheduler': 'cloud_scheduler',
-  'cloud_tasks': 'cloud_tasks',
   'container_optimized_os': 'container_optimized_os',
   'anthos': 'anthos',
   'gke_on_prem': 'gke_on-prem',
@@ -510,49 +508,50 @@ const getServiceIconPath = (serviceKey: string, provider?: string): string => {
   const baseKey = extractBaseServiceKey(serviceKey);
   const lowerKey = baseKey.toLowerCase().replace(/-/g, '_');
   const providerLower = (provider || '').toLowerCase();
-  
-  // 1. Check if this is an Azure service
-  const isAzureService = providerLower === 'azure' || 
-    lowerKey.startsWith('azure_') ||
-    AZURE_ICON_MAP[lowerKey] !== undefined;
-  
-  if (isAzureService) {
-    const azureIcon = AZURE_ICON_MAP[lowerKey];
-    if (azureIcon) {
-      return `/logo-cloud/azure/${azureIcon}.svg`;
-    }
-    const generalLogo = findLogo(baseKey);
-    if (generalLogo) return generalLogo;
-    return `/logo-cloud/azure/00001-icon-service-Monitor.svg`;
+
+  // Per-provider resolvers (return null when the key is not in that provider's map).
+  const gcpIcon = (): string | null => {
+    const k = SERVICE_ICON_MAP[lowerKey];
+    return k ? `/logo-cloud/gcp_svg/${k}.svg` : null;
+  };
+  const awsIcon = (): string | null => {
+    const k = AWS_ICON_MAP[lowerKey] || AWS_ICON_MAP[baseKey.toLowerCase()] || AWS_ICON_MAP[baseKey];
+    return k ? `/logo-cloud/aws/${k}.svg` : null;
+  };
+  const azureIcon = (): string | null => {
+    const k = AZURE_ICON_MAP[lowerKey];
+    return k ? `/logo-cloud/azure/${k}.svg` : null;
+  };
+
+  // 1. Provider is AUTHORITATIVE when explicitly set. A node tagged provider="gcp"
+  //    must never resolve to an AWS/Azure icon just because its service key collides
+  //    with an AWS/Azure map entry (iam, kms, redis, vpc, api_gateway, postgres…).
+  if (providerLower === 'gcp' || providerLower === 'google') {
+    return gcpIcon() || findLogo(serviceKey) || `/logo-cloud/gcp_svg/${serviceKey}.svg`;
   }
-  
-  // 2. Check if this is an AWS service
-  const isAwsService = providerLower === 'aws' || 
-    AWS_ICON_MAP[lowerKey] !== undefined ||
-    AWS_ICON_MAP[baseKey.toLowerCase()] !== undefined;
-  
-  if (isAwsService) {
-    const awsIcon = AWS_ICON_MAP[lowerKey] || AWS_ICON_MAP[baseKey.toLowerCase()] || AWS_ICON_MAP[baseKey];
-    if (awsIcon) {
-      return `/logo-cloud/aws/${awsIcon}.svg`;
-    }
-    return `/logo-cloud/aws/${serviceKey}.svg`;
+  if (providerLower === 'aws') {
+    return awsIcon() || findLogo(serviceKey) || `/logo-cloud/aws/${serviceKey}.svg`;
   }
-  
-  // 3. Check GCP service icon map
-  const gcpMappedKey = SERVICE_ICON_MAP[lowerKey];
-  if (gcpMappedKey) {
-    return `/logo-cloud/gcp_svg/${gcpMappedKey}.svg`;
+  if (providerLower === 'azure') {
+    return azureIcon() || findLogo(baseKey) || `/logo-cloud/azure/00001-icon-service-Monitor.svg`;
   }
-  
-  // 4. Try the general logo registry (SAP, Oracle, etc.)
-  const generalLogo = findLogo(serviceKey);
-  if (generalLogo) {
-    return generalLogo;
+
+  // 2. Provider unknown — this is the GCP-first presales/Diana canvas, so prefer a
+  //    GCP icon when the key is a known GCP service, then fall back to Azure/AWS for
+  //    provider-specific keys (ec2, lambda, cosmos_db…). This keeps multi-cloud
+  //    designs working while never mislabeling a known GCP service as AWS/Azure.
+  const gcp = gcpIcon();
+  if (gcp) return gcp;
+  if (lowerKey.startsWith('azure_')) {
+    return azureIcon() || `/logo-cloud/azure/00001-icon-service-Monitor.svg`;
   }
-  
-  // 5. Fallback to GCP SVG path with original key
-  return `/logo-cloud/gcp_svg/${serviceKey}.svg`;
+  const azure = azureIcon();
+  if (azure) return azure;
+  const aws = awsIcon();
+  if (aws) return aws;
+
+  // 3. General logo registry (SAP, Oracle, etc.), then GCP fallback path.
+  return findLogo(serviceKey) || `/logo-cloud/gcp_svg/${serviceKey}.svg`;
 };
 
 // Category colors for the node background

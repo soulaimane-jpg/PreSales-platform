@@ -260,7 +260,7 @@ export default function ProjectMappingPage() {
       <div className="divide-y divide-slate-100">
         {services.map((service) => (
           <div key={service.id}>
-            <div className="p-4 hover:bg-slate-50 transition-colors cursor-pointer" onClick={() => toggleService(service.id)}>
+            <div className="p-4 hover:bg-slate-50 transition-colors cursor-pointer" role="button" tabIndex={0} onClick={() => toggleService(service.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleService(service.id); } }}>
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${service.status === 'proposed' ? 'bg-amber-100' : 'bg-slate-100'}`}>

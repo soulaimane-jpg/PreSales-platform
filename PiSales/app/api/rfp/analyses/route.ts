@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
 
     if (projectId) {
       query += ` AND project_id = $2`;
-      values.push(parseInt(projectId));
+      values.push(Number.parseInt(projectId));
     }
 
     query += ` ORDER BY updated_at DESC`;
@@ -158,7 +158,7 @@ export async function DELETE(request: NextRequest) {
   }
 
   try {
-    await platformPool.query(`DELETE FROM rfp_analyses WHERE id = $1`, [parseInt(id)]);
+    await platformPool.query(`DELETE FROM rfp_analyses WHERE id = $1`, [Number.parseInt(id)]);
     return NextResponse.json({ success: true });
   } catch (error: any) {
     console.error('Error deleting RFP analysis:', error);

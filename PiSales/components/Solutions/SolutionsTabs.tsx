@@ -61,7 +61,7 @@ const SolutionsTabs = () => {
         body: JSON.stringify({
           id: id,
           name: name,
-          project_id: parseInt(projectId),
+          project_id: Number.parseInt(projectId),
           services: items,
           total_cost: totalCost,
         }),
@@ -92,7 +92,7 @@ const SolutionsTabs = () => {
       const res = await fetch(`/api/cost-calculations?user_email=${encodeURIComponent(user.email)}`);
       if (res.ok) {
         const calculations = await res.json();
-        const calc = calculations.find((c: any) => c.id === parseInt(id));
+        const calc = calculations.find((c: any) => c.id === Number.parseInt(id));
         if (calc) {
           setCalculationId(calc.id);
           setCalculationName(calc.name || 'Untitled Calculation');

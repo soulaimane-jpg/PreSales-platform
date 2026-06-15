@@ -85,7 +85,7 @@ export async function POST(request: NextRequest) {
         userEmail,
         name,
         clientName || projectClientName || 'Client',
-        value ? parseFloat(value) : 0,
+        value ? Number.parseFloat(value) : 0,
         stageUpper,
         description || '',
         dueDate || null,

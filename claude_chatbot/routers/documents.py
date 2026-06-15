@@ -14,6 +14,8 @@ from datetime import datetime
 from anthropic import Anthropic
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
+from config.models import model_work, model_frontier
+
 router = APIRouter(tags=["documents"])
 
 
@@ -254,7 +256,7 @@ async def analyze_rfp_document(file: UploadFile = File(...), user_email: str = N
             file_text = file_text[:max_chars] + "\n\n[... content truncated ...]"
 
         client = Anthropic(api_key=api_key)
-        model = os.getenv("DIANA_CHAT_MODEL", "claude-sonnet-4-20250514")
+        model = os.getenv("DIANA_CHAT_MODEL") or model_work()
 
         prompt = f"""You are an expert document analyst specialized in RFPs, contracts, CVs, and procurement documents.
 
@@ -448,7 +450,7 @@ async def chat_about_rfp(request: dict):
         raise HTTPException(status_code=400, detail="message is required")
 
     client = Anthropic(api_key=api_key)
-    model = os.getenv("DIANA_CHAT_MODEL", "claude-sonnet-4-20250514")
+    model = os.getenv("DIANA_CHAT_MODEL") or model_work()
 
     # Keep context bounded
     analysis_json = json.dumps(analysis, ensure_ascii=False)[:20000]
@@ -511,7 +513,7 @@ async def analyze_document_with_diana(file: UploadFile = File(...)):
         client = Anthropic()
 
         response = client.messages.create(
-            model="claude-opus-4-5-20251101",
+            model=model_frontier(),
             max_tokens=2000,
             messages=[{
                 "role": "user",
@@ -578,7 +580,7 @@ async def generate_diana_report(request: dict):
         client = Anthropic()
 
         response = client.messages.create(
-            model="claude-opus-4-5-20251101",
+            model=model_frontier(),
             max_tokens=4000,
             messages=[{
                 "role": "user",

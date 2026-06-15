@@ -218,7 +218,7 @@ export default function OrganizationProjectsPage() {
           description: newProject.description,
           icon_url: newProject.icon_url,
           architects: newProject.architects,
-          organization_id: parseInt(orgId),
+          organization_id: Number.parseInt(orgId),
         }),
       });
 

@@ -75,7 +75,11 @@ const FileTreeItem: React.FC<{
             isSelected ? 'bg-blue-50' : ''
           }`}
           style={{ paddingLeft: `${depth * 12 + 8}px` }}
+          role="button"
+          tabIndex={0}
+          aria-expanded={isExpanded}
           onClick={() => onToggleFolder(node.path)}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onToggleFolder(node.path); } }}
         >
           {isExpanded ? (
             <ChevronDown className="w-4 h-4 text-gray-500" />
@@ -114,7 +118,10 @@ const FileTreeItem: React.FC<{
         isSelected ? 'bg-blue-100 border-l-2 border-blue-500' : ''
       }`}
       style={{ paddingLeft: `${depth * 12 + 24}px` }}
+      role="button"
+      tabIndex={0}
       onClick={() => onSelect(node.path)}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(node.path); } }}
     >
       {getFileIcon(node.name)}
       <span className={`text-sm truncate ${isSelected ? 'text-blue-700 font-medium' : 'text-gray-700'}`}>
@@ -410,7 +417,10 @@ const TerraformIDE: React.FC<TerraformIDEProps> = ({
                   className={`flex items-center gap-2 px-3 py-1.5 cursor-pointer hover:bg-gray-100 ${
                     selectedFile === file.path ? 'bg-blue-100 border-l-2 border-blue-500' : ''
                   }`}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => handleSelectFile(file.path)}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleSelectFile(file.path); } }}
                 >
                   {getFileIcon(file.name)}
                   <span className="text-sm text-gray-700 truncate">{file.name}</span>

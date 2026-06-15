@@ -123,7 +123,7 @@ export default function PresalesReferences({ userEmail, projectId }: PresalesRef
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...similarForm,
-          budget_range: similarForm.budget_range ? parseFloat(similarForm.budget_range) : undefined,
+          budget_range: similarForm.budget_range ? Number.parseFloat(similarForm.budget_range) : undefined,
         }),
       });
       if (res.ok) {
@@ -152,8 +152,8 @@ export default function PresalesReferences({ userEmail, projectId }: PresalesRef
         body: JSON.stringify({
           ...newRefForm,
           project_id: projectId,
-          monthly_cost: newRefForm.monthly_cost ? parseFloat(newRefForm.monthly_cost) : null,
-          deal_value: newRefForm.deal_value ? parseFloat(newRefForm.deal_value) : null,
+          monthly_cost: newRefForm.monthly_cost ? Number.parseFloat(newRefForm.monthly_cost) : null,
+          deal_value: newRefForm.deal_value ? Number.parseFloat(newRefForm.deal_value) : null,
         }),
       });
       if (res.ok) {
@@ -386,7 +386,7 @@ export default function PresalesReferences({ userEmail, projectId }: PresalesRef
         {selectedRef && (
           <motion.div className="fixed inset-0 z-50 flex justify-end"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setSelectedRef(null)} />
+            <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setSelectedRef(null)} onKeyDown={(e) => { if (e.key === "Escape" || e.key === "Enter") setSelectedRef(null); }} />
             <motion.div
               className="relative bg-white shadow-2xl w-[560px] h-full overflow-y-auto"
               initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }}
@@ -518,7 +518,7 @@ export default function PresalesReferences({ userEmail, projectId }: PresalesRef
         {showSimilaritySearch && (
           <motion.div className="fixed inset-0 z-50 flex items-center justify-center"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setShowSimilaritySearch(false)} />
+            <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setShowSimilaritySearch(false)} onKeyDown={(e) => { if (e.key === "Escape" || e.key === "Enter") setShowSimilaritySearch(false); }} />
             <motion.div
               className="relative bg-white rounded-2xl shadow-2xl w-[900px] max-h-[85vh] overflow-y-auto"
               initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
@@ -678,7 +678,7 @@ export default function PresalesReferences({ userEmail, projectId }: PresalesRef
         {showNewForm && (
           <motion.div className="fixed inset-0 z-50 flex items-center justify-center"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setShowNewForm(false)} />
+            <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setShowNewForm(false)} onKeyDown={(e) => { if (e.key === "Escape" || e.key === "Enter") setShowNewForm(false); }} />
             <motion.div
               className="relative bg-white rounded-2xl shadow-2xl w-[600px] max-h-[80vh] overflow-y-auto"
               initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}

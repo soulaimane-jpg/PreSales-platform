@@ -15,7 +15,7 @@ export async function GET(
   try {
     const result = await platformPool.query(
       `SELECT * FROM architecture_documentations WHERE architecture_id = $1 LIMIT 1`,
-      [parseInt(archId)]
+      [Number.parseInt(archId)]
     );
 
     if (result.rows.length === 0) {

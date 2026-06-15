@@ -25,6 +25,7 @@ import {
   ArchitectureVersion,
 } from "@/hooks/useDesignerArchitectures";
 import DianaDesignerChat from "@/components/DianaDesignerChat";
+import DianaCanvasWorkspace from "@/components/Diana/DianaCanvasWorkspace";
 import ScenarioPanel from "@/components/Designer/ScenarioPanel";
 import { DesignerToolbar, ArchitectureTemplate } from "@/components/Designer";
 import { getAnyServiceMetadata } from "@/lib/serviceMetadata";
@@ -1345,14 +1346,14 @@ function MiroStyleWhiteboardContent() {
   const [currentProjectId, setCurrentProjectId] = useState<number | null>(() => {
     if (typeof window !== 'undefined') {
       const projectIdStr = localStorage.getItem('selectedProjectId');
-      return projectIdStr ? parseInt(projectIdStr, 10) : null;
+      return projectIdStr ? Number.parseInt(projectIdStr, 10) : null;
     }
     return null;
   });
   useEffect(() => {
     const updateProjectId = () => {
       const projectIdStr = localStorage.getItem('selectedProjectId');
-      setCurrentProjectId(projectIdStr ? parseInt(projectIdStr, 10) : null);
+      setCurrentProjectId(projectIdStr ? Number.parseInt(projectIdStr, 10) : null);
     };
     
     // Initial load
@@ -1488,8 +1489,8 @@ function MiroStyleWhiteboardContent() {
   const [historyVersion, setHistoryVersion] = useState(0);
 
   const structuralSig = useCallback((s: Shape[], c: Connection[]) => {
-    const ns = (s || []).map((x: any) => String(x?.id)).sort().join(',');
-    const ne = (c || []).map((x: any) => String(x?.id)).sort().join(',');
+    const ns = (s || []).map((x: any) => String(x?.id)).sort((a, b) => a.localeCompare(b)).join(',');
+    const ne = (c || []).map((x: any) => String(x?.id)).sort((a, b) => a.localeCompare(b)).join(',');
     return `${ns}|${ne}`;
   }, []);
 
@@ -1812,7 +1813,7 @@ function MiroStyleWhiteboardContent() {
           nodeData: {
             ...((shape as any).nodeData || {}),
             configuration: config,
-            cost: cost ? parseFloat(cost.totalCost.replace(/[^0-9.-]/g, '')) : undefined,
+            cost: cost ? Number.parseFloat(cost.totalCost.replace(/[^0-9.-]/g, '')) : undefined,
             costStatus: cost ? 'calculated' : 'not_calculated',
             costLastCalculated: cost ? new Date().toISOString() : undefined,
             shareableLink: cost?.shareableLink,
@@ -1831,7 +1832,7 @@ function MiroStyleWhiteboardContent() {
             data: {
               ...node.data,
               configuration: config,
-              cost: cost ? parseFloat(cost.totalCost.replace(/[^0-9.-]/g, '')) : undefined,
+              cost: cost ? Number.parseFloat(cost.totalCost.replace(/[^0-9.-]/g, '')) : undefined,
               costStatus: cost ? 'calculated' : 'not_calculated',
               costLastCalculated: cost ? new Date().toISOString() : undefined,
             },
@@ -2594,8 +2595,8 @@ function MiroStyleWhiteboardContent() {
 
           const widthAttr = svg.getAttribute('width');
           const heightAttr = svg.getAttribute('height');
-          const svgWidth = widthAttr ? parseFloat(widthAttr) : exportRect.width;
-          const svgHeight = heightAttr ? parseFloat(heightAttr) : exportRect.height;
+          const svgWidth = widthAttr ? Number.parseFloat(widthAttr) : exportRect.width;
+          const svgHeight = heightAttr ? Number.parseFloat(heightAttr) : exportRect.height;
           const scaleX = svgWidth / exportRect.width;
           const scaleY = svgHeight / exportRect.height;
 
@@ -5705,7 +5706,7 @@ function MiroStyleWhiteboardContent() {
                               step="0.1"
                               value={fillOpacity}
                               onChange={e => {
-                                const newOpacity = parseFloat(e.target.value);
+                                const newOpacity = Number.parseFloat(e.target.value);
                                 setFillOpacity(newOpacity);
                                 // Apply to selected shapes immediately
                                 if (selectedShapes.length > 0) {
@@ -5734,7 +5735,7 @@ function MiroStyleWhiteboardContent() {
                               max="10"
                               value={borderWidth}
                               onChange={e => {
-                                const newWidth = parseInt(e.target.value);
+                                const newWidth = Number.parseInt(e.target.value);
                                 setBorderWidth(newWidth);
                                 // Apply to selected shapes immediately
                                 if (selectedShapes.length > 0) {
@@ -6447,7 +6448,7 @@ function MiroStyleWhiteboardContent() {
             <select
               value={currentFontSize}
               onChange={e => {
-                const size = parseInt(e.target.value);
+                const size = Number.parseInt(e.target.value);
                 setCurrentFontSize(size);
                 applyTextFormatting({ fontSize: size });
               }}
@@ -6883,8 +6884,6 @@ function MiroStyleWhiteboardContent() {
               ? "cursor-crosshair"
               : selectedTool === "text"
               ? "cursor-text"
-              : isCreatingLive
-              ? "cursor-crosshair"
               : "cursor-crosshair"
           }`}
           style={{
@@ -6912,6 +6911,7 @@ function MiroStyleWhiteboardContent() {
               setSelectedConnection(null);
             }
           }}
+          onKeyDown={(e) => { if (e.key === "Escape") setSelectedConnection(null); }}
         >
           <svg
             className="pointer-events-none absolute inset-0 h-full w-full"
@@ -7558,10 +7558,7 @@ function MiroStyleWhiteboardContent() {
                       height: shape.height,
                       zIndex: actualIndex, // Explicit z-index based on actual array position
                       // No transform needed - positions are updated directly
-                      willChange:
-                        isDragging && selectedShapes.includes(shape.id)
-                          ? "auto"
-                          : "auto",
+                      willChange: "auto",
                       backgroundColor:
                         shape.type === "text" ||
                         shape.type === "cloud-icon" ||
@@ -8929,9 +8926,9 @@ function MiroStyleWhiteboardContent() {
                       <details
                         key={arch.id}
                         className="group"
-                        onClick={async e => {
+                        onToggle={async e => {
                           // Load versions when expanding
-                          if (!loadedVersions[arch.id]) {
+                          if ((e.currentTarget as HTMLDetailsElement).open && !loadedVersions[arch.id]) {
                             const versions = await getVersions(arch.id);
                             setLoadedVersions(prev => ({
                               ...prev,
@@ -9025,6 +9022,9 @@ function MiroStyleWhiteboardContent() {
                         <div className="mt-2 ml-7 space-y-2 pb-2">
                           {/* Latest version (current state) */}
                           <div
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }}
                             className="cursor-pointer rounded-lg border border-blue-200 bg-blue-50 p-3 transition-colors hover:bg-blue-100"
                             onClick={() => {
                               setSelectedArchForAction(arch);
@@ -9059,6 +9059,9 @@ function MiroStyleWhiteboardContent() {
                               >
                                 <div className="flex items-center justify-between">
                                   <div
+                                    role="button"
+                                    tabIndex={0}
+                                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }}
                                     className="flex-1 cursor-pointer"
                                     onClick={() => {
                                       setSelectedArchForAction(arch);
@@ -9750,6 +9753,26 @@ function MiroStyleWhiteboardContent() {
   );
 }
 
+// When an architecture is handed over from the presales bot (?load=diana),
+// render the real presales canvas + Diana chat so it matches the presales view
+// exactly. Otherwise fall through to the freeform whiteboard (unchanged).
+function DesignArchitectureRouteGate() {
+  const searchParams = useSearchParams();
+  const dianaMode =
+    searchParams.get("load") === "diana" || searchParams.get("diana") === "1";
+  if (dianaMode) {
+    return (
+      <DianaCanvasWorkspace
+        platform="custom_platform"
+        sessionStorageKey="diana_custom_session_id"
+        convStorageKey="diana_custom_conversation_id"
+        backHref="/presales-bot"
+      />
+    );
+  }
+  return <MiroStyleWhiteboardContent />;
+}
+
 // Wrap with Suspense for useSearchParams
 export default function MiroStyleWhiteboard() {
   return (
@@ -9760,7 +9783,7 @@ export default function MiroStyleWhiteboard() {
         </div>
       }
     >
-      <MiroStyleWhiteboardContent />
+      <DesignArchitectureRouteGate />
     </Suspense>
   );
 }

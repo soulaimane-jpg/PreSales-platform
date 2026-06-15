@@ -302,7 +302,7 @@ export default function ServiceConfigPanel({
       ...config,
       calculatorLink: savedCalculatorLink || calculatorUrl,
       totalCost: manualCost ? `$${manualCost}` : undefined,
-      cost: manualCost ? parseFloat(manualCost) : undefined,
+      cost: manualCost ? Number.parseFloat(manualCost) : undefined,
     };
     
     const cost = manualCost ? {

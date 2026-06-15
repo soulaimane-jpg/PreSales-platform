@@ -400,10 +400,10 @@ export async function getComplianceSummary(
     }
 
     const stats = result.rows[0];
-    const totalChecks = parseInt(stats.total_checks);
-    const passed = parseInt(stats.passed);
-    const failed = parseInt(stats.failed);
-    const warnings = parseInt(stats.warnings);
+    const totalChecks = Number.parseInt(stats.total_checks);
+    const passed = Number.parseInt(stats.passed);
+    const failed = Number.parseInt(stats.failed);
+    const warnings = Number.parseInt(stats.warnings);
 
     // Check for blocking issues
     const blockingResult = await client.query(
@@ -416,7 +416,7 @@ export async function getComplianceSummary(
       [tenantId, entityType, entityId]
     );
 
-    const blocked = parseInt(blockingResult.rows[0].blocked);
+    const blocked = Number.parseInt(blockingResult.rows[0].blocked);
     const score = totalChecks > 0 ? Math.round((passed / totalChecks) * 100) : 100;
 
     return {

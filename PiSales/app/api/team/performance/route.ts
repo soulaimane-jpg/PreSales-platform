@@ -47,7 +47,7 @@ export async function GET(request: NextRequest) {
     let projectFilter = '';
     if (projectId) {
       projectFilter = ` AND pa.project_id = $${pIdx}`;
-      dateParams.push(parseInt(projectId, 10));
+      dateParams.push(Number.parseInt(projectId, 10));
       pIdx++;
     }
 
@@ -107,7 +107,7 @@ export async function GET(request: NextRequest) {
       WHERE pa.tenant_id = $1 AND pa.activity_date >= CURRENT_DATE - INTERVAL '8 weeks'${projectFilter}
       GROUP BY week_start
       ORDER BY week_start ASC
-    `, projectId ? [tenantId, parseInt(projectId, 10)] : [tenantId]);
+    `, projectId ? [tenantId, Number.parseInt(projectId, 10)] : [tenantId]);
 
     // Overall summary
     const summary = await pool.query(`

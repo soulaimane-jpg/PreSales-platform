@@ -111,6 +111,11 @@ COPY --chown=app:app worldmodel/ ./worldmodel/
 COPY --chown=app:app diana/      ./diana/
 COPY --chown=app:app tools/      ./tools/
 # Domain packages extracted from main.py during the architecture overhaul
+COPY --chown=app:app config/     ./config/
+COPY --chown=app:app repositories/ ./repositories/
+COPY --chown=app:app runtime/    ./runtime/
+COPY --chown=app:app skills/     ./skills/
+COPY --chown=app:app guards/     ./guards/
 COPY --chown=app:app core/       ./core/
 COPY --chown=app:app routers/    ./routers/
 COPY --chown=app:app catalog/    ./catalog/

@@ -71,7 +71,7 @@ export default function ProjectDashboard() {
         return;
       }
 
-      const projectId = parseInt(projectIdStr, 10);
+      const projectId = Number.parseInt(projectIdStr, 10);
       try {
         const projectRes = await fetch(`${API_BASE_URL}/api/projects/${projectId}?user_email=${encodeURIComponent(user.email)}&platform=enterprise_platform`);
         if (projectRes.ok) {

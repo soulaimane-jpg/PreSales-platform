@@ -67,15 +67,15 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
       }
       
       const { vcpu_price_per_hour, memory_price_per_gb_hour } = customPricing.rows[0];
-      const vcpuCost = body.custom_vcpus! * parseFloat(vcpu_price_per_hour);
-      const memoryCost = body.custom_memory_gb! * parseFloat(memory_price_per_gb_hour);
+      const vcpuCost = body.custom_vcpus! * Number.parseFloat(vcpu_price_per_hour);
+      const memoryCost = body.custom_memory_gb! * Number.parseFloat(memory_price_per_gb_hour);
       vmHourlyCost = vcpuCost + memoryCost;
       
       breakdown.push({
         label: 'Custom vCPUs',
         quantity: body.custom_vcpus!,
         unit: 'vCPU',
-        unit_price: parseFloat(vcpu_price_per_hour),
+        unit_price: Number.parseFloat(vcpu_price_per_hour),
         subtotal: vcpuCost * body.hours_per_month * body.instance_count,
         details: `${body.custom_vcpus} vCPUs @ $${vcpu_price_per_hour}/hour`
       });
@@ -84,7 +84,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
         label: 'Custom Memory',
         quantity: body.custom_memory_gb!,
         unit: 'GB',
-        unit_price: parseFloat(memory_price_per_gb_hour),
+        unit_price: Number.parseFloat(memory_price_per_gb_hour),
         subtotal: memoryCost * body.hours_per_month * body.instance_count,
         details: `${body.custom_memory_gb} GB @ $${memory_price_per_gb_hour}/GB/hour`
       });
@@ -106,14 +106,14 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
       
       // Apply pricing model
       if (body.provisioning_model === 'spot') {
-        vmHourlyCost = parseFloat(pricing.spot_price_per_hour || pricing.price_per_hour * 0.3);
+        vmHourlyCost = Number.parseFloat(pricing.spot_price_per_hour || pricing.price_per_hour * 0.3);
       } else if (body.committed_use === '1-year') {
-        vmHourlyCost = parseFloat(pricing.price_per_hour) * (1 - parseFloat(pricing.cud_1yr_discount || 0.37));
+        vmHourlyCost = Number.parseFloat(pricing.price_per_hour) * (1 - Number.parseFloat(pricing.cud_1yr_discount || 0.37));
       } else if (body.committed_use === '3-year') {
-        vmHourlyCost = parseFloat(pricing.price_per_hour) * (1 - parseFloat(pricing.cud_3yr_discount || 0.55));
+        vmHourlyCost = Number.parseFloat(pricing.price_per_hour) * (1 - Number.parseFloat(pricing.cud_3yr_discount || 0.55));
       } else {
         // On-demand with SUD
-        vmHourlyCost = parseFloat(pricing.price_per_hour) * (1 - parseFloat(pricing.sud_discount || 0.20));
+        vmHourlyCost = Number.parseFloat(pricing.price_per_hour) * (1 - Number.parseFloat(pricing.sud_discount || 0.20));
       }
       
       const vmMonthlyCost = vmHourlyCost * body.hours_per_month * body.instance_count;
@@ -138,14 +138,14 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
     );
     
     if (diskPricing.rows.length > 0) {
-      const diskCost = parseFloat(diskPricing.rows[0].price_per_gb_month) * 
+      const diskCost = Number.parseFloat(diskPricing.rows[0].price_per_gb_month) * 
                        body.boot_disk_size_gb * body.instance_count;
       
       breakdown.push({
         label: `${body.boot_disk_type} Boot Disk`,
         quantity: body.boot_disk_size_gb * body.instance_count,
         unit: 'GB',
-        unit_price: parseFloat(diskPricing.rows[0].price_per_gb_month),
+        unit_price: Number.parseFloat(diskPricing.rows[0].price_per_gb_month),
         subtotal: diskCost,
         details: `${body.boot_disk_size_gb} GB x ${body.instance_count} instances`
       });
@@ -167,7 +167,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
         let osHourlyCost = 0;
         
         if (os.pricing_model === 'per_core') {
-          osHourlyCost = parseFloat(os.price_per_core_hour || 0) * 
+          osHourlyCost = Number.parseFloat(os.price_per_core_hour || 0) * 
                          (body.custom_vcpus || 2);
         }
         
@@ -199,8 +199,8 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
       
       if (gpuPricing.rows.length > 0) {
         const gpuHourlyCost = body.provisioning_model === 'spot' 
-          ? parseFloat(gpuPricing.rows[0].spot_price_per_hour || gpuPricing.rows[0].price_per_hour * 0.3)
-          : parseFloat(gpuPricing.rows[0].price_per_hour);
+          ? Number.parseFloat(gpuPricing.rows[0].spot_price_per_hour || gpuPricing.rows[0].price_per_hour * 0.3)
+          : Number.parseFloat(gpuPricing.rows[0].price_per_hour);
           
         const gpuMonthlyCost = gpuHourlyCost * body.gpu_count * 
                               body.hours_per_month * body.instance_count;

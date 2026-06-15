@@ -58,7 +58,7 @@ export type ErrorCode = typeof ErrorCodes[keyof typeof ErrorCodes];
 
 // Generate unique request ID
 function generateRequestId(): string {
-  return `req_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+  return `req_${Date.now()}_${crypto.randomUUID()}`;
 }
 
 // Create metadata

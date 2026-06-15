@@ -10,6 +10,7 @@ import {
   ExtractedQA,
   FileParseResult 
 } from '@/lib/file-parsers';
+import { modelFast } from '@/lib/ai/models';
 import { platformPool } from '@/lib/db';
 import { getAuthFromRequest } from '@/lib/auth/middleware';
 
@@ -40,7 +41,7 @@ async function extractWithClaude(content: string, fileName: string): Promise<Ext
         'anthropic-version': '2023-06-01',
       },
       body: JSON.stringify({
-        model: 'claude-3-haiku-20240307',
+        model: modelFast(),
         max_tokens: 4000,
         messages: [
           {

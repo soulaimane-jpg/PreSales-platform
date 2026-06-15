@@ -171,7 +171,7 @@ function EnterpriseLayoutContent({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const checkProject = async () => {
       const projectIdStr = localStorage.getItem('selectedProjectId');
-      const projectId = projectIdStr ? parseInt(projectIdStr, 10) : null;
+      const projectId = projectIdStr ? Number.parseInt(projectIdStr, 10) : null;
       setSelectedProjectId(projectId);
 
       // Route guard - redirect if user doesn't have access to the page

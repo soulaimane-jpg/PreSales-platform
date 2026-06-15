@@ -160,7 +160,7 @@ const CloudArmorCalculator: React.FC<CloudArmorCalculatorProps> = ({ onCalculate
               <input
                 type="number"
                 value={config.requestsGlobalMillions}
-                onChange={(e) => handleInputChange('requestsGlobalMillions', parseInt(e.target.value) || 0)}
+                onChange={(e) => handleInputChange('requestsGlobalMillions', Number.parseInt(e.target.value) || 0)}
                 className="w-24 h-10 rounded-lg border border-gray-300 text-center focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none"
               />
               <button
@@ -189,7 +189,7 @@ const CloudArmorCalculator: React.FC<CloudArmorCalculatorProps> = ({ onCalculate
               <input
                 type="number"
                 value={config.requestsRegionalMillions}
-                onChange={(e) => handleInputChange('requestsRegionalMillions', parseInt(e.target.value) || 0)}
+                onChange={(e) => handleInputChange('requestsRegionalMillions', Number.parseInt(e.target.value) || 0)}
                 className="w-24 h-10 rounded-lg border border-gray-300 text-center focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none"
               />
               <button
@@ -218,7 +218,7 @@ const CloudArmorCalculator: React.FC<CloudArmorCalculatorProps> = ({ onCalculate
               <input
                 type="number"
                 value={config.numPolicies}
-                onChange={(e) => handleInputChange('numPolicies', parseInt(e.target.value) || 1, 1)}
+                onChange={(e) => handleInputChange('numPolicies', Number.parseInt(e.target.value) || 1, 1)}
                 className="w-24 h-10 rounded-lg border border-gray-300 text-center focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none"
               />
               <button
@@ -246,7 +246,7 @@ const CloudArmorCalculator: React.FC<CloudArmorCalculatorProps> = ({ onCalculate
               <input
                 type="number"
                 value={config.numRules}
-                onChange={(e) => handleInputChange('numRules', parseInt(e.target.value) || 1, 1)}
+                onChange={(e) => handleInputChange('numRules', Number.parseInt(e.target.value) || 1, 1)}
                 className="w-24 h-10 rounded-lg border border-gray-300 text-center focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none"
               />
               <button
@@ -279,7 +279,7 @@ const CloudArmorCalculator: React.FC<CloudArmorCalculatorProps> = ({ onCalculate
               <input
                 type="number"
                 value={config.numProtectedResources}
-                onChange={(e) => handleInputChange('numProtectedResources', parseInt(e.target.value) || 2, 2)}
+                onChange={(e) => handleInputChange('numProtectedResources', Number.parseInt(e.target.value) || 2, 2)}
                 className="w-24 h-10 rounded-lg border border-gray-300 text-center focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none"
               />
               <button
@@ -307,7 +307,7 @@ const CloudArmorCalculator: React.FC<CloudArmorCalculatorProps> = ({ onCalculate
               <input
                 type="number"
                 value={config.cloudLoadBalancingGib}
-                onChange={(e) => handleInputChange('cloudLoadBalancingGib', parseInt(e.target.value) || 0)}
+                onChange={(e) => handleInputChange('cloudLoadBalancingGib', Number.parseInt(e.target.value) || 0)}
                 className="w-24 h-10 rounded-lg border border-gray-300 text-center focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none"
               />
               <button
@@ -336,7 +336,7 @@ const CloudArmorCalculator: React.FC<CloudArmorCalculatorProps> = ({ onCalculate
               <input
                 type="number"
                 value={config.cloudCdnGib}
-                onChange={(e) => handleInputChange('cloudCdnGib', parseInt(e.target.value) || 0)}
+                onChange={(e) => handleInputChange('cloudCdnGib', Number.parseInt(e.target.value) || 0)}
                 className="w-24 h-10 rounded-lg border border-gray-300 text-center focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none"
               />
               <button
@@ -365,7 +365,7 @@ const CloudArmorCalculator: React.FC<CloudArmorCalculatorProps> = ({ onCalculate
               <input
                 type="number"
                 value={config.networkLoadBalancerGib}
-                onChange={(e) => handleInputChange('networkLoadBalancerGib', parseInt(e.target.value) || 0)}
+                onChange={(e) => handleInputChange('networkLoadBalancerGib', Number.parseInt(e.target.value) || 0)}
                 className="w-24 h-10 rounded-lg border border-gray-300 text-center focus:border-blue-500 focus:ring-2 focus:ring-blue-200 outline-none"
               />
               <button

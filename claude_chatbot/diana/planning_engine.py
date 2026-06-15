@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 from anthropic import Anthropic
 from enum import Enum
 
+from config.models import model_work
+
 
 class PlanActionType(Enum):
     ADD_COMPONENT = "add_component"
@@ -63,7 +65,7 @@ class DianaPlanner:
     
     def __init__(self):
         self.client = Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
-        self.model = "claude-sonnet-4-20250514"
+        self.model = model_work()
         
         # Planning prompts
         self.plan_generation_prompt = """You are Diana, an expert cloud architect creating an architecture improvement plan.

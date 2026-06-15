@@ -18,8 +18,8 @@ if [ -d "$RAG_DATA_DIR" ] && [ "$(ls -A $RAG_DATA_DIR 2>/dev/null)" ]; then
     # Run ingestion with backup in background (don't block startup)
     # Output goes to both console AND log file
     (
-        sleep 10  # Wait for Neo4j to be fully ready
-        echo "⏳ Waiting for Neo4j to be ready..."
+        sleep 10  # Wait for Qdrant to be fully ready
+        echo "⏳ Waiting for Qdrant to be ready..."
         python -m graphrag.ingest_and_backup --folder "$RAG_DATA_DIR" 2>&1 | while IFS= read -r line; do
             echo "$line"
             echo "$line" >> /app/RAG/ingestion.log

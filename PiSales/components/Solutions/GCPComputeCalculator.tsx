@@ -716,7 +716,7 @@ const GCPComputeCalculator: React.FC<{ onCalculate: (cost: number) => void }> = 
                 <input
                   type="number"
                   value={gcpConfig.bootDiskSize}
-                  onChange={(e) => setGcpConfig({ ...gcpConfig, bootDiskSize: parseInt(e.target.value) })}
+                  onChange={(e) => setGcpConfig({ ...gcpConfig, bootDiskSize: Number.parseInt(e.target.value) })}
                   min="10"
                   className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
                 />
@@ -847,7 +847,7 @@ const GCPComputeCalculator: React.FC<{ onCalculate: (cost: number) => void }> = 
                     min="1"
                     max="8"
                     value={gcpConfig.gpuCount}
-                    onChange={(e) => setGcpConfig({ ...gcpConfig, gpuCount: parseInt(e.target.value) })}
+                    onChange={(e) => setGcpConfig({ ...gcpConfig, gpuCount: Number.parseInt(e.target.value) })}
                     className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer dark:bg-gray-700"
                   />
                   <div className="flex justify-between text-xs text-gray-500 dark:text-gray-400 mt-1">

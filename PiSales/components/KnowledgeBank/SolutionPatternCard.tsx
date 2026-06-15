@@ -71,7 +71,10 @@ export default function SolutionPatternCard({ pattern, onClick, isSelected }: Pr
 
   return (
     <div
+      role="button"
+      tabIndex={0}
       onClick={onClick}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick?.(); } }}
       className={`rounded-xl border p-4 cursor-pointer transition-all hover:shadow-md ${
         isSelected
           ? 'border-amber-400 bg-amber-50/50 shadow-md'

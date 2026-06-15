@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ReactFlow,
   ReactFlowProvider,
+  Node,
   Edge,
   Background,
   Controls,
@@ -17,11 +18,27 @@ import {
 } from '@xyflow/react';
 import { createPortal } from 'react-dom';
 import '@xyflow/react/dist/style.css';
-import dagre from 'dagre';
 import { useRouter } from 'next/navigation';
+
+import dynamic from 'next/dynamic';
+import { FileCode2, Workflow } from 'lucide-react';
 
 import EnhancedServiceNode from './EnhancedServiceNode';
 import type { GCPNode, GCPEdge } from '@/components/ArchitectureCanvas';
+import type { TfArchEdge, TfArchNode } from '@/lib/terraform/types';
+import { layoutArchitecture, type BandMeta } from '@/lib/architecture/layout';
+
+// The Terraform IDE relies on Monaco (browser-only), so load it lazily.
+const TerraformIDE = dynamic(() => import('@/components/Terraform/TerraformIDE'), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-full w-full items-center justify-center bg-slate-900 text-sm text-slate-400">
+      Loading Terraform editor…
+    </div>
+  ),
+});
+
+type CanvasViewMode = 'architecture' | 'terraform';
 
 // Custom Edge with Tooltip (same as original)
 const CustomEdgeWithTooltip = ({
@@ -102,7 +119,7 @@ const CustomEdgeWithTooltip = ({
         id={id}
         d={edgePath}
         fill="none"
-        stroke={(style?.stroke as string) || '#4285F4'}
+        stroke={(style?.stroke as string) || '#64748b'}
         strokeWidth={(style?.strokeWidth as number) || 2}
         markerEnd={markerEnd as string}
         className="animated"
@@ -136,10 +153,14 @@ const CustomEdgeWithTooltip = ({
         style={{ overflow: 'visible' }}
       >
         <div
-          className="w-5 h-5 bg-blue-500 rounded-full flex items-center justify-center cursor-pointer hover:bg-blue-600 transition-colors shadow-md"
+          className="w-5 h-5 bg-orange-500 rounded-full flex items-center justify-center cursor-pointer hover:bg-orange-600 transition-colors shadow-md"
+          role="button"
+          tabIndex={0}
+          aria-label="Service information"
           onMouseEnter={handleMouseEnter}
           onMouseLeave={handleMouseLeave}
           onClick={handleIconClick}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }}
         >
           <span className="text-white text-[10px] font-bold">i</span>
         </div>
@@ -153,7 +174,7 @@ const CustomEdgeWithTooltip = ({
             top: `${screenY}px`,
           }}
         >
-          <div className="font-semibold mb-1 text-blue-300">💡 Data Flow</div>
+          <div className="font-semibold mb-1 text-orange-300">💡 Data Flow</div>
           <div className="text-gray-200 leading-relaxed">{String(message)}</div>
         </div>,
         document.body
@@ -165,6 +186,7 @@ const CustomEdgeWithTooltip = ({
 // Node types mapping with enhanced node
 const nodeTypes = {
   gcpService: EnhancedServiceNode,
+  groupBand: GroupBandNode,
 };
 
 // Edge types mapping
@@ -172,86 +194,54 @@ const edgeTypes = {
   custom: CustomEdgeWithTooltip,
 };
 
-// Dagre layout function with special handling for Security/Monitoring clusters
-const getLayoutedElements = (nodes: GCPNode[], edges: GCPEdge[], direction = 'LR') => {
-  const dagreGraph = new dagre.graphlib.Graph();
-  dagreGraph.setDefaultEdgeLabel(() => ({}));
-  
-  const nodeWidth = 160;
-  const nodeHeight = 140;
-  
-  // Identify Security and Monitoring nodes (standalone services)
-  const securityMonitoringCategories = ['Security', 'Monitoring', 'Operations'];
-  const securityMonitoringNodes = nodes.filter(node => 
-    securityMonitoringCategories.includes(node.data.cluster || '')
-  );
-  const mainFlowNodes = nodes.filter(node => 
-    !securityMonitoringCategories.includes(node.data.cluster || '')
-  );
-  
-  // Layout main flow nodes with Dagre
-  dagreGraph.setGraph({ 
-    rankdir: direction,
-    nodesep: 100,
-    ranksep: 150,
-    marginx: 50,
-    marginy: 50,
-  });
-
-  mainFlowNodes.forEach((node) => {
-    dagreGraph.setNode(node.id, { width: nodeWidth, height: nodeHeight });
-  });
-
-  // Only add edges between main flow nodes
-  const mainFlowNodeIds = new Set(mainFlowNodes.map(n => n.id));
-  edges.forEach((edge) => {
-    if (mainFlowNodeIds.has(edge.source) && mainFlowNodeIds.has(edge.target)) {
-      dagreGraph.setEdge(edge.source, edge.target);
-    }
-  });
-
-  dagre.layout(dagreGraph);
-
-  // Position main flow nodes
-  const layoutedNodes = mainFlowNodes.map((node) => {
-    const nodeWithPosition = dagreGraph.node(node.id);
-    if (!nodeWithPosition) return node;
-    return {
-      ...node,
-      position: {
-        x: nodeWithPosition.x - nodeWidth / 2,
-        y: nodeWithPosition.y - nodeHeight / 2,
-      },
-    };
-  });
-
-  // Position Security/Monitoring nodes horizontally at the bottom-left
-  if (securityMonitoringNodes.length > 0) {
-    // Find the leftmost and bottom-most positions of main flow
-    let minX = 50;
-    let maxY = 50;
-    layoutedNodes.forEach(node => {
-      if (node.position.x < minX) minX = node.position.x;
-      if (node.position.y > maxY) maxY = node.position.y;
-    });
-    
-    // Place Security/Monitoring nodes horizontally below the main flow
-    const startY = maxY + nodeHeight + 80; // Below main flow
-    const horizontalSpacing = nodeWidth + 40; // Horizontal spacing between nodes
-    
-    securityMonitoringNodes.forEach((node, idx) => {
-      layoutedNodes.push({
-        ...node,
-        position: {
-          x: minX + (idx * horizontalSpacing), // Horizontal layout
-          y: startY,
-        },
-      });
-    });
-  }
-
-  return { nodes: layoutedNodes, edges };
+// Background "band" node: a translucent labelled zone rendered behind the
+// service nodes to group them by role (arch-clause.md C2.3 / DC.6).
+type BandNodeData = {
+  label: string;
+  sublabel?: string;
+  width: number;
+  height: number;
+  band: string;
 };
+
+function GroupBandNode({ data }: { data: BandNodeData }) {
+  const isCrosscut = data.band === 'crosscut';
+  return (
+    <div
+      style={{ width: data.width, height: data.height }}
+      className={`pointer-events-none select-none rounded-2xl border ${
+        isCrosscut ? 'border-amber-300/70 bg-amber-50/50' : 'border-slate-200 bg-slate-50/50'
+      }`}
+    >
+      <div
+        className={`px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider ${
+          isCrosscut ? 'text-amber-700' : 'text-slate-400'
+        }`}
+      >
+        {data.label}
+        {data.sublabel ? (
+          <span className="ml-1.5 font-normal normal-case text-slate-400">· {data.sublabel}</span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function buildBandNode(b: BandMeta): Node {
+  return {
+    id: b.id,
+    type: 'groupBand',
+    position: { x: b.x, y: b.y },
+    data: { label: b.label, sublabel: b.sublabel, width: b.width, height: b.height, band: b.band },
+    width: b.width,
+    height: b.height,
+    draggable: false,
+    selectable: false,
+    connectable: false,
+    focusable: false,
+    zIndex: -1,
+  } as Node;
+}
 
 // Props for EnhancedArchitectureCanvas
 interface EnhancedArchitectureCanvasProps {
@@ -287,16 +277,17 @@ function EnhancedArchitectureCanvasInner({
   const layoutTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const prevNodeCountRef = useRef<number>(0);
   
-  const [displayNodes, setNodes, handleNodesChange] = useNodesState<GCPNode>([]);
+  const [displayNodes, setNodes, handleNodesChange] = useNodesState<Node>([]);
   const [displayEdges, setEdges, handleEdgesChange] = useEdgesState<Edge>([]);
+  const [viewMode, setViewMode] = useState<CanvasViewMode>('architecture');
   
   // Get reactFlow instance for fitView
   const reactFlowInstance = useReactFlow();
   
   // Layout effect
   useEffect(() => {
-    const nodesKey = JSON.stringify(initialNodes.map(n => n.id).sort());
-    const edgesKey = JSON.stringify(initialEdges.map(e => `${e.source}-${e.target}`).sort());
+    const nodesKey = JSON.stringify(initialNodes.map(n => n.id).sort((a, b) => String(a).localeCompare(String(b))));
+    const edgesKey = JSON.stringify(initialEdges.map(e => `${e.source}-${e.target}`).sort((a, b) => a.localeCompare(b)));
     
     if (nodesKey === prevNodesRef.current && edgesKey === prevEdgesRef.current) {
       return;
@@ -320,22 +311,26 @@ function EnhancedArchitectureCanvasInner({
       prevNodesRef.current = nodesKey;
       prevEdgesRef.current = edgesKey;
       
-      const { nodes: layoutedNodes, edges: layoutedEdges } = getLayoutedElements(initialNodes, initialEdges);
-      
-      const styledEdges = layoutedEdges.map(edge => ({
+      const { nodes: serviceNodes, edges: flowEdges, bands } = layoutArchitecture(
+        initialNodes,
+        initialEdges,
+      );
+      const bandNodes = bands.map(buildBandNode);
+
+      const styledEdges = flowEdges.map(edge => ({
         ...edge,
         type: 'custom',
         animated: true,
-        style: { stroke: '#4285F4', strokeWidth: 2 },
+        style: { stroke: '#64748b', strokeWidth: 2 },
         markerEnd: {
           type: MarkerType.ArrowClosed,
-          color: '#4285F4',
+          color: '#64748b',
           width: 20,
           height: 20,
         },
       }));
-      
-      setNodes(layoutedNodes);
+
+      setNodes([...bandNodes, ...serviceNodes] as Node[]);
       setEdges(styledEdges as Edge[]);
       
       // Auto-fit view when nodes change (with slight delay for render)
@@ -364,7 +359,7 @@ function EnhancedArchitectureCanvasInner({
     (changes: Parameters<typeof handleNodesChange>[0]) => {
       handleNodesChange(changes);
       if (onNodesChange) {
-        onNodesChange(displayNodes as GCPNode[]);
+        onNodesChange(displayNodes.filter((n) => n.type !== 'groupBand') as GCPNode[]);
       }
     },
     [handleNodesChange, displayNodes, onNodesChange]
@@ -387,7 +382,7 @@ function EnhancedArchitectureCanvasInner({
     }
 
     const architectureData = {
-      nodes: displayNodes.map(node => ({
+      nodes: displayNodes.filter((n) => n.type !== 'groupBand').map(node => ({
         id: node.id,
         type: node.type,
         data: node.data,
@@ -410,36 +405,86 @@ function EnhancedArchitectureCanvasInner({
     router.push('/diana/designer?load=diana');
   }, [displayNodes, displayEdges, router, sessionId, conversationId]);
 
+  const hasArchitecture = displayNodes.length > 0;
+
   return (
     <div className="w-full h-full relative">
-      {/* ReactFlow Canvas */}
-      <ReactFlow
-        nodes={displayNodes}
-        edges={displayEdges}
-        onNodesChange={onNodesChangeHandler}
-        onEdgesChange={onEdgesChangeHandler}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        connectionMode={ConnectionMode.Loose}
-        fitView
-        fitViewOptions={{
-          padding: 0.2,
-          minZoom: 0.5,
-          maxZoom: 1.5,
-        }}
-        minZoom={0.1}
-        maxZoom={2}
-        defaultEdgeOptions={{
-          type: 'custom',
-          animated: true,
-          style: { stroke: '#4285F4', strokeWidth: 2 },
-        }}
-        proOptions={{ hideAttribution: true }}
-      >
-        <Background color="#E5E7EB" gap={20} size={0.5} />
-        <Controls showInteractive={false} className="bg-white border border-slate-200 rounded-lg shadow-sm" />
-      </ReactFlow>
-      
+      {/* Floating view switch: Architecture | Terraform (centered at top) */}
+      <div className="absolute left-1/2 -translate-x-1/2 top-2 z-40">
+        <div
+          className="inline-flex items-center gap-0.5 rounded-xl border border-slate-200 bg-white/95 p-1 shadow-lg backdrop-blur"
+          role="tablist"
+          aria-label="Canvas view"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'architecture'}
+            onClick={() => setViewMode('architecture')}
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+              viewMode === 'architecture'
+                ? 'bg-orange-500 text-white shadow-sm'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            <Workflow className="h-4 w-4" /> <span className="hidden sm:inline">Architecture</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'terraform'}
+            onClick={() => setViewMode('terraform')}
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+              viewMode === 'terraform'
+                ? 'bg-orange-500 text-white shadow-sm'
+                : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+            }`}
+          >
+            <FileCode2 className="h-4 w-4" /> <span className="hidden sm:inline">Terraform</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Content area */}
+      <div className="relative h-full w-full">
+        {/* ReactFlow Canvas (kept mounted to preserve view state) */}
+        <ReactFlow
+          nodes={displayNodes}
+          edges={displayEdges}
+          onNodesChange={onNodesChangeHandler}
+          onEdgesChange={onEdgesChangeHandler}
+          nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
+          connectionMode={ConnectionMode.Loose}
+          fitView
+          fitViewOptions={{
+            padding: 0.2,
+            minZoom: 0.5,
+            maxZoom: 1.5,
+          }}
+          minZoom={0.1}
+          maxZoom={2}
+          defaultEdgeOptions={{
+            type: 'custom',
+            animated: true,
+            style: { stroke: '#64748b', strokeWidth: 2 },
+          }}
+          proOptions={{ hideAttribution: true }}
+        >
+          <Background color="#E5E7EB" gap={20} size={0.5} />
+          <Controls showInteractive={false} className="bg-white border border-slate-200 rounded-lg shadow-sm" />
+        </ReactFlow>
+
+        {/* Terraform IDE overlay */}
+        {viewMode === 'terraform' && (
+          <div className="absolute inset-0 z-20">
+            <TerraformIDE
+              nodes={(hasArchitecture ? displayNodes : []) as unknown as TfArchNode[]}
+              edges={displayEdges as unknown as TfArchEdge[]}
+            />
+          </div>
+        )}
+      </div>
     </div>
   );
 }

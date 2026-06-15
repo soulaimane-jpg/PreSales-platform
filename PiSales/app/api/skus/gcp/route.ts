@@ -115,7 +115,7 @@ export async function GET(request: NextRequest) {
       // Fetch ALL SKUs for the service by following pagination. GCP services
       // can expose hundreds–thousands of SKUs; previously only the first page
       // (pageSize=50) was ever returned, which is why "not all SKUs" showed.
-      const FETCH_PAGE_SIZE = Math.min(Math.max(parseInt(pageSize, 10) || 5000, 1), 5000);
+      const FETCH_PAGE_SIZE = Math.min(Math.max(Number.parseInt(pageSize, 10) || 5000, 1), 5000);
       const MAX_PAGES = 15; // hard cap (~75k SKUs) to bound latency
       const explicitSinglePage = Boolean(pageToken);
 
@@ -191,7 +191,7 @@ export async function GET(request: NextRequest) {
             rates: sku.pricingInfo[0].pricingExpression?.tieredRates?.map(rate => ({
               startAmount: rate.startUsageAmount,
               price: rate.unitPrice ? 
-                parseFloat(rate.unitPrice.units || '0') + (rate.unitPrice.nanos || 0) / 1e9 : 0,
+                Number.parseFloat(rate.unitPrice.units || '0') + (rate.unitPrice.nanos || 0) / 1e9 : 0,
               currency: rate.unitPrice?.currencyCode || 'USD'
             })) || []
           } : null

@@ -787,7 +787,7 @@ RULES:
             </p>
 
             {archSpec.flowSteps.map((flow, flowIdx) => {
-              const scenario = scenarios[parseInt(flow.scenarioId)] || scenarios[flowIdx];
+              const scenario = scenarios[Number.parseInt(flow.scenarioId)] || scenarios[flowIdx];
               const isRunning = simulatingScenario === flow.scenarioId;
 
               return (

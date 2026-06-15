@@ -265,7 +265,11 @@ export default function CostSummaryWindow({
       {/* Header */}
       <div
         className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 text-white cursor-pointer"
+        role="button"
+        tabIndex={0}
+        aria-expanded={isExpanded}
         onClick={() => setIsExpanded(!isExpanded)}
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setIsExpanded(!isExpanded); } }}
       >
         <div className="flex items-center gap-2">
           <DollarSign className="w-5 h-5" />
@@ -333,7 +337,11 @@ export default function CostSummaryWindow({
                     {/* Provider Header */}
                     <div
                       className={`flex items-center justify-between px-4 py-2.5 cursor-pointer hover:bg-gray-50 transition-colors ${providerConfig.bgColor}`}
+                      role="button"
+                      tabIndex={0}
+                      aria-expanded={isProviderExpanded}
                       onClick={() => toggleProvider(provider)}
+                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleProvider(provider); } }}
                     >
                       <div className="flex items-center gap-2">
                         <img

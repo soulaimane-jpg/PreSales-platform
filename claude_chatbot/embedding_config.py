@@ -1,5 +1,5 @@
 """
-Shared embedding configuration for Neo4j GraphRAG + Jina integration.
+Shared embedding configuration for Qdrant GraphRAG + Jina integration.
 Ensures consistency across RAG system and learning system.
 """
 
@@ -8,13 +8,13 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-# Neo4j Configuration
-def get_neo4j_config():
-    """Get Neo4j configuration from environment."""
+# Qdrant Configuration (Neo4j removed; Qdrant is the vector store)
+def get_qdrant_config():
+    """Get Qdrant configuration from environment."""
     return {
-        "uri": os.getenv("NEO4J_URI", "bolt://localhost:7687"),
-        "username": os.getenv("NEO4J_USERNAME", "neo4j"),
-        "password": os.getenv("NEO4J_PASSWORD", "password"),
+        "url": os.getenv("QDRANT_URL", "http://localhost:6333"),
+        "api_key": os.getenv("QDRANT_API_KEY") or None,
+        "collection": os.getenv("QDRANT_COLLECTION", "chunk_embedding"),
     }
 
 

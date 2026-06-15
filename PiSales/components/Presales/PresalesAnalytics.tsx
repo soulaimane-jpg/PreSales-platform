@@ -96,8 +96,8 @@ export default function PresalesAnalytics({ userEmail, projectId }: PresalesAnal
   const { kpis, outcome_stats, industry_stats, cloud_services, competitor_stats, recent_outcomes, time_metrics } = data;
 
   // Calculate bar chart max for proportional widths
-  const maxIndustryDeals = Math.max(...industry_stats.map(i => parseInt(i.total_deals) || 1), 1);
-  const maxServiceCount = Math.max(...cloud_services.map(s => parseInt(s.count) || 1), 1);
+  const maxIndustryDeals = Math.max(...industry_stats.map(i => Number.parseInt(i.total_deals) || 1), 1);
+  const maxServiceCount = Math.max(...cloud_services.map(s => Number.parseInt(s.count) || 1), 1);
 
   return (
     <div className="space-y-6">
@@ -148,8 +148,8 @@ export default function PresalesAnalytics({ userEmail, projectId }: PresalesAnal
             <div className="space-y-3">
               {outcome_stats.map(stat => {
                 const cfg = OUTCOME_CONFIG[stat.outcome] || { label: stat.outcome, color: '#64748b', bg: '#f1f5f9', icon: Minus };
-                const count = parseInt(stat.count);
-                const totalClosed = outcome_stats.reduce((sum, s) => sum + parseInt(s.count), 0);
+                const count = Number.parseInt(stat.count);
+                const totalClosed = outcome_stats.reduce((sum, s) => sum + Number.parseInt(s.count), 0);
                 const pct = totalClosed > 0 ? Math.round((count / totalClosed) * 100) : 0;
                 return (
                   <div key={stat.outcome}>
@@ -158,7 +158,7 @@ export default function PresalesAnalytics({ userEmail, projectId }: PresalesAnal
                         <cfg.icon className="w-4 h-4" style={{ color: cfg.color }} />
                         {cfg.label}
                       </span>
-                      <span className="text-slate-500">{count} ({pct}%) — {formatCurrency(parseFloat(stat.total_value))}</span>
+                      <span className="text-slate-500">{count} ({pct}%) — {formatCurrency(Number.parseFloat(stat.total_value))}</span>
                     </div>
                     <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
                       <motion.div
@@ -192,12 +192,12 @@ export default function PresalesAnalytics({ userEmail, projectId }: PresalesAnal
                         <cfg.icon className="w-4 h-4" /> {cfg.label}
                       </span>
                       <span className="text-lg font-bold text-slate-900">
-                        {Math.round(parseFloat(tm.avg_days_to_close))} avg
+                        {Math.round(Number.parseFloat(tm.avg_days_to_close))} avg
                       </span>
                     </div>
                     <div className="flex items-center gap-4 text-xs text-slate-500">
-                      <span>Min: {Math.round(parseFloat(tm.min_days))}d</span>
-                      <span>Max: {Math.round(parseFloat(tm.max_days))}d</span>
+                      <span>Min: {Math.round(Number.parseFloat(tm.min_days))}d</span>
+                      <span>Max: {Math.round(Number.parseFloat(tm.max_days))}d</span>
                     </div>
                   </div>
                 );
@@ -219,8 +219,8 @@ export default function PresalesAnalytics({ userEmail, projectId }: PresalesAnal
           ) : (
             <div className="space-y-3">
               {industry_stats.map(ind => {
-                const totalDeals = parseInt(ind.total_deals);
-                const winRate = parseInt(ind.win_rate);
+                const totalDeals = Number.parseInt(ind.total_deals);
+                const winRate = Number.parseInt(ind.win_rate);
                 return (
                   <div key={ind.industry}>
                     <div className="flex items-center justify-between text-sm mb-1">
@@ -244,7 +244,7 @@ export default function PresalesAnalytics({ userEmail, projectId }: PresalesAnal
                     <div className="flex items-center gap-2 text-[10px] text-slate-400 mt-0.5">
                       <span className="text-emerald-600">{ind.won} won</span>
                       <span className="text-red-500">{ind.lost} lost</span>
-                      <span>{formatCurrency(parseFloat(ind.total_value))}</span>
+                      <span>{formatCurrency(Number.parseFloat(ind.total_value))}</span>
                     </div>
                   </div>
                 );
@@ -263,8 +263,8 @@ export default function PresalesAnalytics({ userEmail, projectId }: PresalesAnal
           ) : (
             <div className="space-y-2.5">
               {cloud_services.slice(0, 10).map((svc, idx) => {
-                const count = parseInt(svc.count);
-                const wonCount = parseInt(svc.won_count);
+                const count = Number.parseInt(svc.count);
+                const wonCount = Number.parseInt(svc.won_count);
                 const winPct = count > 0 ? Math.round((wonCount / count) * 100) : 0;
                 return (
                   <div key={svc.service} className="flex items-center gap-3">
@@ -299,9 +299,9 @@ export default function PresalesAnalytics({ userEmail, projectId }: PresalesAnal
           </h3>
           <div className="grid grid-cols-2 gap-4">
             {competitor_stats.map(comp => {
-              const total = parseInt(comp.count);
-              const wonAgainst = parseInt(comp.won_against);
-              const lostTo = parseInt(comp.lost_to);
+              const total = Number.parseInt(comp.count);
+              const wonAgainst = Number.parseInt(comp.won_against);
+              const lostTo = Number.parseInt(comp.lost_to);
               const winRate = total > 0 ? Math.round((wonAgainst / total) * 100) : 0;
               return (
                 <div key={comp.competitor} className="p-3 bg-slate-50 rounded-xl">

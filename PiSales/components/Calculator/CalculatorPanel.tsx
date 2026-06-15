@@ -447,7 +447,7 @@ export default function CalculatorPanel({ onClose }: CalculatorPanelProps) {
                 <input
                   type="number"
                   value={formValues[field.key] ?? field.default}
-                  onChange={(e) => handleFieldChange(field.key, parseFloat(e.target.value) || 0)}
+                  onChange={(e) => handleFieldChange(field.key, Number.parseFloat(e.target.value) || 0)}
                   className={`w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
                     isDianaSuggestion(field.key) ? 'border-purple-200 bg-purple-50/50' : 
                     isFieldModified(field.key) ? 'border-amber-200 bg-amber-50/50' : 'border-slate-200'

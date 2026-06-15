@@ -17,7 +17,7 @@ export async function GET(
   try {
     const result = await platformPool.query(
       `SELECT * FROM solution_patterns WHERE id = $1`,
-      [parseInt(id)]
+      [Number.parseInt(id)]
     );
 
     if (result.rows.length === 0) {
@@ -86,7 +86,7 @@ export async function PUT(
     }
 
     updates.push(`updated_at = NOW()`);
-    values.push(parseInt(id));
+    values.push(Number.parseInt(id));
 
     const result = await platformPool.query(
       `UPDATE solution_patterns SET ${updates.join(', ')} WHERE id = $${paramIndex} RETURNING *`,
@@ -113,7 +113,7 @@ export async function DELETE(
   try {
     const result = await platformPool.query(
       `DELETE FROM solution_patterns WHERE id = $1 RETURNING id`,
-      [parseInt(id)]
+      [Number.parseInt(id)]
     );
 
     if (result.rows.length === 0) {

@@ -60,7 +60,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
     const numSubscriptions = body.number_of_subscriptions ?? 0;
     
     if (deliveryPricing.rows.length > 0 && monthlyDataGib > 0) {
-      const pricePerTib = parseFloat(deliveryPricing.rows[0].price);
+      const pricePerTib = Number.parseFloat(deliveryPricing.rows[0].price);
       
       // Total delivered data = published data × number of subscriptions
       const totalDeliveredGib = monthlyDataGib * numSubscriptions;
@@ -97,7 +97,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
       );
       
       if (storagePricing.rows.length > 0) {
-        const pricePerGibMonth = parseFloat(storagePricing.rows[0].price);
+        const pricePerGibMonth = Number.parseFloat(storagePricing.rows[0].price);
         // Estimate storage: daily data * retention days
         const avgStorageGib = body.published_data_gib_daily * body.topic_retention_days;
         const cost = pricePerGibMonth * avgStorageGib;
@@ -123,7 +123,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
       );
       
       if (storagePricing.rows.length > 0) {
-        const pricePerGibMonth = parseFloat(storagePricing.rows[0].price);
+        const pricePerGibMonth = Number.parseFloat(storagePricing.rows[0].price);
         // Estimate: daily data * retention days * number of subscriptions
         const avgStorageGib = body.published_data_gib_daily * body.retention_window_days * body.retained_ack_subscriptions;
         const cost = pricePerGibMonth * avgStorageGib;
@@ -149,7 +149,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
       );
       
       if (snapshotPricing.rows.length > 0) {
-        const pricePerGibMonth = parseFloat(snapshotPricing.rows[0].price);
+        const pricePerGibMonth = Number.parseFloat(snapshotPricing.rows[0].price);
         // Estimate snapshot size based on daily data
         const avgSnapshotGib = body.published_data_gib_daily * body.snapshot_retention_days * body.snapshots_per_month;
         const cost = pricePerGibMonth * avgSnapshotGib;

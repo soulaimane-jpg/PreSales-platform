@@ -102,11 +102,11 @@ export async function POST(request: NextRequest) {
     const result = await db.query(query, params);
 
     // Filter out zero-score results
-    const filtered = result.rows.filter((r: any) => parseFloat(r.similarity_score) > 0);
+    const filtered = result.rows.filter((r: any) => Number.parseFloat(r.similarity_score) > 0);
 
     // Calculate success probability based on similar won deals
     const withProbability = filtered.map((ref: any) => {
-      const score = parseFloat(ref.similarity_score);
+      const score = Number.parseFloat(ref.similarity_score);
       const baseProb = ref.outcome === 'won' ? 70 : ref.outcome === 'lost' ? 30 : 50;
       const similarityBonus = Math.min(20, score / 5);
       return {

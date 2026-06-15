@@ -64,7 +64,7 @@ export default function PresalesCyclePage() {
 
   useEffect(() => {
     const projectIdStr = localStorage.getItem('selectedProjectId');
-    if (projectIdStr) setProjectId(parseInt(projectIdStr, 10));
+    if (projectIdStr) setProjectId(Number.parseInt(projectIdStr, 10));
   }, []);
 
   useEffect(() => {

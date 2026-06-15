@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
           ['request_global']
         );
         if (globalRequestPricing.rows.length > 0) {
-          const price = parseFloat(globalRequestPricing.rows[0].unit_price);
+          const price = Number.parseFloat(globalRequestPricing.rows[0].unit_price);
           const cost = price * body.requests_global_millions;
           breakdown.push({
             label: 'Requests (Globally-scoped)',
@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
           ['request_regional']
         );
         if (regionalRequestPricing.rows.length > 0) {
-          const price = parseFloat(regionalRequestPricing.rows[0].unit_price);
+          const price = Number.parseFloat(regionalRequestPricing.rows[0].unit_price);
           const cost = price * body.requests_regional_millions;
           breakdown.push({
             label: 'Requests (Regionally-scoped)',
@@ -89,7 +89,7 @@ export async function POST(request: NextRequest) {
           ['policy_global']
         );
         if (policyPricing.rows.length > 0) {
-          const price = parseFloat(policyPricing.rows[0].unit_price);
+          const price = Number.parseFloat(policyPricing.rows[0].unit_price);
           const cost = price * body.num_policies;
           breakdown.push({
             label: 'Security Policies',
@@ -110,7 +110,7 @@ export async function POST(request: NextRequest) {
           ['rule_global']
         );
         if (rulePricing.rows.length > 0) {
-          const price = parseFloat(rulePricing.rows[0].unit_price);
+          const price = Number.parseFloat(rulePricing.rows[0].unit_price);
           const cost = price * body.num_rules;
           breakdown.push({
             label: 'Security Rules',
@@ -135,8 +135,8 @@ export async function POST(request: NextRequest) {
         ['enrollment', pricingModel]
       );
       if (enrollmentPricing.rows.length > 0) {
-        const price = parseFloat(enrollmentPricing.rows[0].unit_price);
-        const includedResources = parseInt(enrollmentPricing.rows[0].included_resources) || 2;
+        const price = Number.parseFloat(enrollmentPricing.rows[0].unit_price);
+        const includedResources = Number.parseInt(enrollmentPricing.rows[0].included_resources) || 2;
         breakdown.push({
           label: 'Cloud Armor Enterprise Enrollment',
           quantity: 1,
@@ -155,7 +155,7 @@ export async function POST(request: NextRequest) {
             ['protected_resource', pricingModel]
           );
           if (resourcePricing.rows.length > 0) {
-            const resourcePrice = parseFloat(resourcePricing.rows[0].unit_price);
+            const resourcePrice = Number.parseFloat(resourcePricing.rows[0].unit_price);
             const resourceCost = resourcePrice * additionalResources;
             breakdown.push({
               label: 'Additional Protected Resources',
@@ -177,7 +177,7 @@ export async function POST(request: NextRequest) {
           ['data_processing_lb', pricingModel]
         );
         if (lbPricing.rows.length > 0) {
-          const price = parseFloat(lbPricing.rows[0].unit_price);
+          const price = Number.parseFloat(lbPricing.rows[0].unit_price);
           const cost = price * body.cloud_load_balancing_gib;
           breakdown.push({
             label: 'Data Processing - Cloud Load Balancing',
@@ -198,7 +198,7 @@ export async function POST(request: NextRequest) {
           ['data_processing_cdn', pricingModel]
         );
         if (cdnPricing.rows.length > 0) {
-          const price = parseFloat(cdnPricing.rows[0].unit_price);
+          const price = Number.parseFloat(cdnPricing.rows[0].unit_price);
           const cost = price * body.cloud_cdn_gib;
           breakdown.push({
             label: 'Data Processing - Cloud CDN & Media CDN',
@@ -219,7 +219,7 @@ export async function POST(request: NextRequest) {
           ['data_processing_network_ddos', pricingModel]
         );
         if (networkPricing.rows.length > 0) {
-          const price = parseFloat(networkPricing.rows[0].unit_price);
+          const price = Number.parseFloat(networkPricing.rows[0].unit_price);
           const cost = price * body.network_load_balancer_gib;
           breakdown.push({
             label: 'Data Processing - Network Load Balancer/Instance',

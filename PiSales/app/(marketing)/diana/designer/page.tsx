@@ -23,6 +23,7 @@ import { useAuth } from "@/app/context/AuthContext";
 import { Loader2, X, Undo2, Redo2 } from "lucide-react";
 import ReactFlowShapeLibrary from "@/components/Designer/ReactFlowShapeLibrary";
 import DianaDesignerChat from "@/components/DianaDesignerChat";
+import DianaCanvasWorkspace from "@/components/Diana/DianaCanvasWorkspace";
 import { calculateHierarchicalLayout, assignEdgeAnchors } from '@/lib/diana/layout-utils';
 import { AI_ICON_MAP } from '@/lib/diana/constants';
 import type { DesignerNode, DesignerEdge, ShapeStyleUpdate } from "@/components/Designer/ReactFlowDesignerCanvas";
@@ -1123,8 +1124,8 @@ function DianaDesignerPageInner() {
   const [historyVersion, setHistoryVersion] = useState(0);
 
   const structuralSig = useCallback((nodes: RFNode[], edges: RFEdge[]) => {
-    const n = (nodes || []).map((x: any) => String(x?.id)).sort().join(',');
-    const e = (edges || []).map((x: any) => String(x?.id)).sort().join(',');
+    const n = (nodes || []).map((x: any) => String(x?.id)).sort((a, b) => a.localeCompare(b)).join(',');
+    const e = (edges || []).map((x: any) => String(x?.id)).sort((a, b) => a.localeCompare(b)).join(',');
     return `${n}|${e}`;
   }, []);
 
@@ -2139,8 +2140,8 @@ function DianaDesignerPageInner() {
 
           const widthAttr = svg.getAttribute('width');
           const heightAttr = svg.getAttribute('height');
-          const svgWidth = widthAttr ? parseFloat(widthAttr) : exportRect.width;
-          const svgHeight = heightAttr ? parseFloat(heightAttr) : exportRect.height;
+          const svgWidth = widthAttr ? Number.parseFloat(widthAttr) : exportRect.width;
+          const svgHeight = heightAttr ? Number.parseFloat(heightAttr) : exportRect.height;
           const scaleX = svgWidth / exportRect.width;
           const scaleY = svgHeight / exportRect.height;
 
@@ -2369,7 +2370,7 @@ function DianaDesignerPageInner() {
           const y = Number((n as unknown as { position?: { y?: unknown } })?.position?.y ?? 0);
           return `${n.id}:${Math.round(x)}:${Math.round(y)}`;
         })
-        .sort()
+        .sort((a, b) => a.localeCompare(b))
         .join('|');
 
       if (lastForwardedNodesPositionsKeyRef.current && positionsKey !== lastForwardedNodesPositionsKeyRef.current) {
@@ -3112,7 +3113,7 @@ function DianaDesignerPageInner() {
                               step="0.1"
                               value={fillOpacity}
                               onChange={e => {
-                                const newOpacity = parseFloat(e.target.value);
+                                const newOpacity = Number.parseFloat(e.target.value);
                                 setFillOpacity(newOpacity);
                                 if (selectedShapes.length > 0) {
                                   setReactFlowShapeStyle(prev => ({
@@ -3138,7 +3139,7 @@ function DianaDesignerPageInner() {
                               max="10"
                               value={borderWidth}
                               onChange={e => {
-                                const newWidth = parseInt(e.target.value);
+                                const newWidth = Number.parseInt(e.target.value);
                                 setBorderWidth(newWidth);
                                 if (selectedShapes.length > 0) {
                                   setReactFlowShapeStyle(prev => ({
@@ -3472,9 +3473,8 @@ function DianaDesignerPageInner() {
                       <details
                         key={arch.id}
                         className="group"
-                        onClick={async (e) => {
-                          const isSummary = (e.target as HTMLElement)?.closest('summary');
-                          if (!isSummary) return;
+                        onToggle={async (e) => {
+                          if (!(e.currentTarget as HTMLDetailsElement).open) return;
                           if (!loadedVersions[arch.id]) {
                             await fetchVersions(arch.id);
                           }
@@ -3562,6 +3562,19 @@ function DianaDesignerPageInner() {
   );
 }
 
+// When an architecture is handed over from the presales canvas (?load=diana),
+// render the real presales canvas + Diana chat so it matches the presales view
+// exactly. Otherwise fall through to the freeform designer (unchanged).
+function DianaDesignerRouteGate() {
+  const searchParams = useSearchParams();
+  const dianaMode =
+    searchParams.get("load") === "diana" || searchParams.get("diana") === "1";
+  if (dianaMode) {
+    return <DianaCanvasWorkspace platform="public_diana" backHref="/diana" />;
+  }
+  return <DianaDesignerPageInner />;
+}
+
 export default function DianaDesignerPage() {
   return (
     <Suspense
@@ -3571,7 +3584,7 @@ export default function DianaDesignerPage() {
         </div>
       }
     >
-      <DianaDesignerPageInner />
+      <DianaDesignerRouteGate />
     </Suspense>
   );
 }

@@ -6,7 +6,7 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const userEmail = searchParams.get('user_email');
   const unreadOnly = searchParams.get('unread_only') === 'true';
-  const limit = parseInt(searchParams.get('limit') || '20');
+  const limit = Number.parseInt(searchParams.get('limit') || '20');
 
   if (!userEmail) {
     return NextResponse.json({ error: 'user_email is required' }, { status: 400 });

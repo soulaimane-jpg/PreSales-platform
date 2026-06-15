@@ -31,8 +31,8 @@ export async function GET(request: NextRequest) {
   const category = url.searchParams.get('category');
   const search = url.searchParams.get('search');
   const approved = url.searchParams.get('approved');
-  const limit = parseInt(url.searchParams.get('limit') || '50');
-  const offset = parseInt(url.searchParams.get('offset') || '0');
+  const limit = Number.parseInt(url.searchParams.get('limit') || '50');
+  const offset = Number.parseInt(url.searchParams.get('offset') || '0');
   
   if (requestedEmail && requestedEmail.toLowerCase() !== auth.email.toLowerCase()) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
@@ -84,7 +84,7 @@ export async function GET(request: NextRequest) {
         `SELECT COUNT(*) FROM (${query}) as filtered`,
         values
       );
-      const total = parseInt(countResult.rows[0].count);
+      const total = Number.parseInt(countResult.rows[0].count);
 
       // Add pagination
       query += ` ORDER BY kb.usage_count DESC, kb.updated_at DESC LIMIT $${paramIndex++} OFFSET $${paramIndex++}`;

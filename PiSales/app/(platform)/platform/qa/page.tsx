@@ -240,6 +240,8 @@ export default function QAPage() {
   // the initial template state before the saved answers have loaded.
   const saveDebounceRef = useRef<NodeJS.Timeout | null>(null);
   const hydratedRef = useRef(false);
+  // Mirror of qaSections for synchronous reads inside unload flush handlers.
+  const qaSectionsRef = useRef<QASection[]>([]);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
 
   // Extract plain text from an ExcelJS cell value (string, number, richText, hyperlink).
@@ -445,6 +447,28 @@ export default function QAPage() {
       }));
       setQASections(updatedSections);
 
+      // Persist the bulk import IMMEDIATELY instead of waiting for the 1200ms
+      // debounced auto-save. The debounce timer is cleared when the component
+      // unmounts, so refreshing shortly after importing would otherwise discard
+      // every imported answer (the reported bug). keepalive lets the request
+      // finish even if the tab navigates away mid-flight.
+      const projectId = localStorage.getItem('selectedProjectId');
+      if (projectId && updatedSections.length > 0) {
+        if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current);
+        try {
+          setSaveState('saving');
+          const saveRes = await fetch(`/api/projects/${projectId}/qa`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ qa_sections: updatedSections }),
+            keepalive: true,
+          });
+          setSaveState(saveRes.ok ? 'saved' : 'error');
+        } catch {
+          setSaveState('error');
+        }
+      }
+
       setImportNotice(`Imported answers for ${matched} matching question${matched === 1 ? '' : 's'}.`);
     } catch (err) {
       console.error('Failed to import Q&A from Excel:', err);
@@ -540,6 +564,7 @@ export default function QAPage() {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ qa_sections: qaSections }),
+          keepalive: true,
         });
         setSaveState(res.ok ? 'saved' : 'error');
       } catch {
@@ -551,6 +576,34 @@ export default function QAPage() {
       if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current);
     };
   }, [qaSections]);
+
+  // Keep a ref to the latest sections so unload handlers can read them.
+  useEffect(() => {
+    qaSectionsRef.current = qaSections;
+  }, [qaSections]);
+
+  // Safety net: flush the latest Q&A when the tab is hidden/closed so edits
+  // still inside the 1200ms debounce window survive a refresh or navigation.
+  useEffect(() => {
+    const flush = () => {
+      if (!hydratedRef.current) return;
+      const projectId = localStorage.getItem('selectedProjectId');
+      const sections = qaSectionsRef.current;
+      if (!projectId || sections.length === 0) return;
+      try {
+        fetch(`/api/projects/${projectId}/qa`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ qa_sections: sections }),
+          keepalive: true,
+        });
+      } catch {
+        /* best effort on unload */
+      }
+    };
+    window.addEventListener('pagehide', flush);
+    return () => window.removeEventListener('pagehide', flush);
+  }, []);
 
   // Calculate total progress
   const totalQuestions = qaSections.reduce((acc, s) => acc + s.questions.length, 0);

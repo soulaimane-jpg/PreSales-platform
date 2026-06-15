@@ -252,7 +252,7 @@ export default function PresalesCyclePage() {
 
   useEffect(() => {
     const projectIdStr = localStorage.getItem('selectedProjectId');
-    if (projectIdStr) setProjectId(parseInt(projectIdStr, 10));
+    if (projectIdStr) setProjectId(Number.parseInt(projectIdStr, 10));
   }, []);
 
   useEffect(() => {
@@ -1359,13 +1359,13 @@ Format the response in a professional report style with clear sections.`,
             id: d.id?.toString(),
             name: d.name,
             client_name: d.client_name || '',
-            value: parseFloat(d.value) || 0,
+            value: Number.parseFloat(d.value) || 0,
             stage: d.stage,
             outcome: d.outcome || undefined,
             industry: d.industry || undefined,
             customer_size: d.customer_size || undefined,
             cloud_services: d.cloud_services || undefined,
-            estimated_monthly_cost: d.estimated_monthly_cost ? parseFloat(d.estimated_monthly_cost) : 0,
+            estimated_monthly_cost: d.estimated_monthly_cost ? Number.parseFloat(d.estimated_monthly_cost) : 0,
             lessons_learned: d.lessons_learned || undefined,
             technical_requirements: d.technical_requirements || undefined,
             business_problem: d.business_problem || undefined,

@@ -137,7 +137,7 @@ export default function CategorySidebar({
   };
 
   return (
-    <div className="h-full flex flex-col" onClick={closeContextMenu}>
+    <div className="h-full flex flex-col" onClick={closeContextMenu} onKeyDown={(e) => { if (e.key === "Escape") closeContextMenu(); }}>
       {/* Header */}
       <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-white">
         <h2 className="text-sm font-semibold text-slate-900">Categories</h2>
@@ -198,6 +198,7 @@ export default function CategorySidebar({
           className="fixed bg-white rounded-lg shadow-lg border border-slate-200 py-1 z-50 min-w-[140px]"
           style={{ left: contextMenu.x, top: contextMenu.y }}
           onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
         >
           {onAddCategory && (
             <button

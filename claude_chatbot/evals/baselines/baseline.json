@@ -1,0 +1,331 @@
+{
+  "metrics": {
+    "routing.accuracy": 1.0,
+    "routing.precision": 0.972222,
+    "routing.recall": 1.0,
+    "routing.f1": 0.983333,
+    "routing.n": 12.0,
+    "routing.router": 0.0,
+    "skill_discovery.accuracy": 1.0,
+    "skill_discovery.precision": 0.972222,
+    "skill_discovery.recall": 1.0,
+    "skill_discovery.f1": 0.983333,
+    "skill_discovery.n": 12.0
+  },
+  "suites": [
+    {
+      "name": "routing",
+      "skipped": false,
+      "skip_reason": "",
+      "metrics": {
+        "accuracy": 1.0,
+        "precision": 0.9722222222222222,
+        "recall": 1.0,
+        "f1": 0.9833333333333334,
+        "n": 12.0,
+        "router": 0.0
+      },
+      "cases": [
+        {
+          "id": "finops-spend",
+          "query": "What did we spend on BigQuery last month?",
+          "expected": [
+            "finops"
+          ],
+          "predicted": [
+            "finops"
+          ],
+          "passed": true,
+          "detail": "mode=subset confidence=0.80"
+        },
+        {
+          "id": "finops-savings",
+          "query": "Our monthly cloud bill is too expensive \u2014 where can we find savings?",
+          "expected": [
+            "finops"
+          ],
+          "predicted": [
+            "finops"
+          ],
+          "passed": true,
+          "detail": "mode=subset confidence=0.90"
+        },
+        {
+          "id": "sre-cpu",
+          "query": "Why is our GKE pod CPU spiking?",
+          "expected": [
+            "sre"
+          ],
+          "predicted": [
+            "sre"
+          ],
+          "passed": true,
+          "detail": "mode=subset confidence=0.80"
+        },
+        {
+          "id": "sre-latency",
+          "query": "p99 latency and 5xx errors jumped after the last deployment",
+          "expected": [
+            "sre"
+          ],
+          "predicted": [
+            "sre"
+          ],
+          "passed": true,
+          "detail": "mode=subset confidence=0.95"
+        },
+        {
+          "id": "network-tls",
+          "query": "Is the load balancer dropping TLS sessions?",
+          "expected": [
+            "network"
+          ],
+          "predicted": [
+            "network"
+          ],
+          "passed": true,
+          "detail": "mode=subset confidence=0.80"
+        },
+        {
+          "id": "security-iam",
+          "query": "Are there any over-privileged IAM bindings?",
+          "expected": [
+            "security"
+          ],
+          "predicted": [
+            "security"
+          ],
+          "passed": true,
+          "detail": "mode=subset confidence=0.60"
+        },
+        {
+          "id": "compliance-soc2",
+          "query": "How do I evidence SOC 2 CC6.1?",
+          "expected": [
+            "compliance"
+          ],
+          "predicted": [
+            "compliance"
+          ],
+          "passed": true,
+          "detail": "mode=subset confidence=0.80"
+        },
+        {
+          "id": "platform-goldenpath",
+          "query": "How do I bootstrap a new service from the golden path?",
+          "expected": [
+            "platform_eng"
+          ],
+          "predicted": [
+            "platform_eng"
+          ],
+          "passed": true,
+          "detail": "mode=subset confidence=0.70"
+        },
+        {
+          "id": "sa-design",
+          "query": "Design a multi-region architecture for our checkout flow",
+          "expected": [
+            "solutions_architect"
+          ],
+          "predicted": [
+            "solutions_architect"
+          ],
+          "passed": true,
+          "detail": "mode=subset confidence=0.70"
+        },
+        {
+          "id": "xdomain-net-cost",
+          "query": "The load balancer TLS errors are spiking our latency and our billing",
+          "expected": [
+            "network",
+            "finops"
+          ],
+          "predicted": [
+            "sre",
+            "network",
+            "finops"
+          ],
+          "passed": true,
+          "detail": "mode=subset confidence=0.80"
+        },
+        {
+          "id": "oos-greeting",
+          "query": "Hello there friend",
+          "expected": [],
+          "predicted": [],
+          "passed": true,
+          "detail": "mode=subset confidence=0.00"
+        },
+        {
+          "id": "oos-joke",
+          "query": "Tell me a joke",
+          "expected": [],
+          "predicted": [],
+          "passed": true,
+          "detail": "mode=subset confidence=0.00"
+        }
+      ]
+    },
+    {
+      "name": "skill_discovery",
+      "skipped": false,
+      "skip_reason": "",
+      "metrics": {
+        "accuracy": 1.0,
+        "precision": 0.9722222222222222,
+        "recall": 1.0,
+        "f1": 0.9833333333333334,
+        "n": 12.0
+      },
+      "cases": [
+        {
+          "id": "finops-spend",
+          "query": "What did we spend on BigQuery last month?",
+          "expected": [
+            "finops"
+          ],
+          "predicted": [
+            "finops"
+          ],
+          "passed": true,
+          "detail": "skill discovery"
+        },
+        {
+          "id": "finops-savings",
+          "query": "Our monthly cloud bill is too expensive \u2014 where can we find savings?",
+          "expected": [
+            "finops"
+          ],
+          "predicted": [
+            "finops"
+          ],
+          "passed": true,
+          "detail": "skill discovery"
+        },
+        {
+          "id": "sre-cpu",
+          "query": "Why is our GKE pod CPU spiking?",
+          "expected": [
+            "sre"
+          ],
+          "predicted": [
+            "sre"
+          ],
+          "passed": true,
+          "detail": "skill discovery"
+        },
+        {
+          "id": "sre-latency",
+          "query": "p99 latency and 5xx errors jumped after the last deployment",
+          "expected": [
+            "sre"
+          ],
+          "predicted": [
+            "sre"
+          ],
+          "passed": true,
+          "detail": "skill discovery"
+        },
+        {
+          "id": "network-tls",
+          "query": "Is the load balancer dropping TLS sessions?",
+          "expected": [
+            "network"
+          ],
+          "predicted": [
+            "network"
+          ],
+          "passed": true,
+          "detail": "skill discovery"
+        },
+        {
+          "id": "security-iam",
+          "query": "Are there any over-privileged IAM bindings?",
+          "expected": [
+            "security"
+          ],
+          "predicted": [
+            "security"
+          ],
+          "passed": true,
+          "detail": "skill discovery"
+        },
+        {
+          "id": "compliance-soc2",
+          "query": "How do I evidence SOC 2 CC6.1?",
+          "expected": [
+            "compliance"
+          ],
+          "predicted": [
+            "compliance"
+          ],
+          "passed": true,
+          "detail": "skill discovery"
+        },
+        {
+          "id": "platform-goldenpath",
+          "query": "How do I bootstrap a new service from the golden path?",
+          "expected": [
+            "platform_eng"
+          ],
+          "predicted": [
+            "platform_eng"
+          ],
+          "passed": true,
+          "detail": "skill discovery"
+        },
+        {
+          "id": "sa-design",
+          "query": "Design a multi-region architecture for our checkout flow",
+          "expected": [
+            "solutions_architect"
+          ],
+          "predicted": [
+            "solutions_architect"
+          ],
+          "passed": true,
+          "detail": "skill discovery"
+        },
+        {
+          "id": "xdomain-net-cost",
+          "query": "The load balancer TLS errors are spiking our latency and our billing",
+          "expected": [
+            "network",
+            "finops"
+          ],
+          "predicted": [
+            "sre",
+            "network",
+            "finops"
+          ],
+          "passed": true,
+          "detail": "skill discovery"
+        },
+        {
+          "id": "oos-greeting",
+          "query": "Hello there friend",
+          "expected": [],
+          "predicted": [],
+          "passed": true,
+          "detail": "skill discovery"
+        },
+        {
+          "id": "oos-joke",
+          "query": "Tell me a joke",
+          "expected": [],
+          "predicted": [],
+          "passed": true,
+          "detail": "skill discovery"
+        }
+      ]
+    },
+    {
+      "name": "retrieval",
+      "skipped": true,
+      "skip_reason": "no retrieval golden cases",
+      "metrics": {},
+      "cases": []
+    }
+  ]
+}

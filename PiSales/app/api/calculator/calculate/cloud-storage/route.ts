@@ -76,7 +76,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (capacityResult.rows.length > 0) {
-      const storagePricePerGib = parseFloat(capacityResult.rows[0].unit_price);
+      const storagePricePerGib = Number.parseFloat(capacityResult.rows[0].unit_price);
       // Apply free tier: subtract 5 GB from billable amount (min 0)
       const billableStorageGib = Math.max(0, body.storage_size_gib - FREE_STORAGE_GB);
       const storageCost = billableStorageGib * storagePricePerGib;
@@ -118,7 +118,7 @@ export async function POST(request: NextRequest) {
       // Fallback: $0.02/GiB for US and EU, $0.08/GiB for Asia
       let replicationPricePerGib = (body.region === 'us' || body.region === 'eu') ? 0.02 : 0.08;
       if (replicationResult.rows.length > 0) {
-        replicationPricePerGib = parseFloat(replicationResult.rows[0].unit_price);
+        replicationPricePerGib = Number.parseFloat(replicationResult.rows[0].unit_price);
       }
       
       const replicationCost = body.monthly_data_written_gib * replicationPricePerGib;
@@ -145,7 +145,7 @@ export async function POST(request: NextRequest) {
       // Fallback: $0.02/GiB for US/EU, $0.08/GiB for Asia
       let readPricePerGib = (body.region === 'us' || body.region === 'eu') ? 0.02 : 0.08;
       if (readPriceResult.rows.length > 0) {
-        readPricePerGib = parseFloat(readPriceResult.rows[0].unit_price);
+        readPricePerGib = Number.parseFloat(readPriceResult.rows[0].unit_price);
       }
       
       const readCost = body.monthly_data_read_gib * readPricePerGib;
@@ -168,7 +168,7 @@ export async function POST(request: NextRequest) {
       );
 
       if (retrievalResult.rows.length > 0) {
-        const retrievalPrice = parseFloat(retrievalResult.rows[0].unit_price);
+        const retrievalPrice = Number.parseFloat(retrievalResult.rows[0].unit_price);
         const retrievalCost = body.data_retrieval_gib * retrievalPrice;
         breakdown.push({
           label: `${body.storage_class} Data Retrieval`,
@@ -196,7 +196,7 @@ export async function POST(request: NextRequest) {
 
       if (opsAResult.rows.length > 0) {
         // Operations pricing is per 1,000 operations, so per million = price * 1000
-        const classAPrice = parseFloat(opsAResult.rows[0].unit_price);
+        const classAPrice = Number.parseFloat(opsAResult.rows[0].unit_price);
         const totalClassAOps = body.class_a_operations_millions * 1_000_000; // Convert to actual ops
         // Apply free tier: 5,000 free Class A operations
         const billableClassAOps = Math.max(0, totalClassAOps - FREE_CLASS_A_OPS);
@@ -238,7 +238,7 @@ export async function POST(request: NextRequest) {
       );
 
       if (opsBResult.rows.length > 0) {
-        const classBPrice = parseFloat(opsBResult.rows[0].unit_price);
+        const classBPrice = Number.parseFloat(opsBResult.rows[0].unit_price);
         const totalClassBOps = body.class_b_operations_millions * 1_000_000; // Convert to actual ops
         // Apply free tier: 50,000 free Class B operations
         const billableClassBOps = Math.max(0, totalClassBOps - FREE_CLASS_B_OPS);
@@ -312,7 +312,7 @@ export async function POST(request: NextRequest) {
       // Fallback: use default pricing if exact match not found
       let egressPrice = 0.02; // Default intra-continent price
       if (egressResult.rows.length > 0) {
-        egressPrice = parseFloat(egressResult.rows[0].unit_price);
+        egressPrice = Number.parseFloat(egressResult.rows[0].unit_price);
       } else {
         // Fallback pricing based on GCP real SKU prices
         const priceMap: Record<string, Record<string, number>> = {

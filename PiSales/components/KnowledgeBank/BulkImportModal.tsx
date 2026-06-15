@@ -119,7 +119,7 @@ export default function BulkImportModal({ isOpen, onClose, onImport }: BulkImpor
     );
     
     const uploadedFiles: UploadedFile[] = validFiles.map(file => ({
-      id: Math.random().toString(36).substr(2, 9),
+      id: crypto.randomUUID(),
       file,
       name: file.name,
       size: file.size,

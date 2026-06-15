@@ -642,7 +642,10 @@ export default function ProposalPreparationPage() {
                       return (
                         <div
                           key={t.id}
+                          role="button"
+                          tabIndex={0}
                           onClick={() => setSelectedTemplateId(t.id)}
+                          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSelectedTemplateId(t.id); } }}
                           className={`group relative cursor-pointer rounded-xl border-2 p-4 transition-all ${
                             selected
                               ? 'border-orange-500 bg-orange-50 shadow-md shadow-orange-500/10'

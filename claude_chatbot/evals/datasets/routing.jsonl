@@ -1,0 +1,15 @@
+# Golden routing cases — one JSON object per line. Lines starting with '#' are ignored.
+# Fields: id, query, expected (specialist ids), mode ("subset"|"exact"), note.
+# "subset": expected ⊆ predicted. Empty expected ([]) = out-of-scope -> predicted must be empty.
+{"id": "finops-spend", "query": "What did we spend on BigQuery last month?", "expected": ["finops"], "mode": "subset", "note": "canonical FinOps"}
+{"id": "finops-savings", "query": "Our monthly cloud bill is too expensive — where can we find savings?", "expected": ["finops"], "mode": "subset"}
+{"id": "sre-cpu", "query": "Why is our GKE pod CPU spiking?", "expected": ["sre"], "mode": "subset", "note": "canonical SRE"}
+{"id": "sre-latency", "query": "p99 latency and 5xx errors jumped after the last deployment", "expected": ["sre"], "mode": "subset"}
+{"id": "network-tls", "query": "Is the load balancer dropping TLS sessions?", "expected": ["network"], "mode": "subset", "note": "canonical Network"}
+{"id": "security-iam", "query": "Are there any over-privileged IAM bindings?", "expected": ["security"], "mode": "subset", "note": "canonical Security"}
+{"id": "compliance-soc2", "query": "How do I evidence SOC 2 CC6.1?", "expected": ["compliance"], "mode": "subset", "note": "canonical Compliance"}
+{"id": "platform-goldenpath", "query": "How do I bootstrap a new service from the golden path?", "expected": ["platform_eng"], "mode": "subset", "note": "canonical Platform Eng"}
+{"id": "sa-design", "query": "Design a multi-region architecture for our checkout flow", "expected": ["solutions_architect"], "mode": "subset", "note": "canonical Solutions Architect"}
+{"id": "xdomain-net-cost", "query": "The load balancer TLS errors are spiking our latency and our billing", "expected": ["network", "finops"], "mode": "subset", "note": "cross-domain fan-out (network + finops)"}
+{"id": "oos-greeting", "query": "Hello there friend", "expected": [], "mode": "subset", "note": "out-of-scope -> no specialists"}
+{"id": "oos-joke", "query": "Tell me a joke", "expected": [], "mode": "subset", "note": "out-of-scope -> no specialists"}

@@ -225,7 +225,7 @@ function PlatformContent({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const checkProject = async () => {
       const projectIdStr = localStorage.getItem('selectedProjectId');
-      const projectId = projectIdStr ? parseInt(projectIdStr, 10) : null;
+      const projectId = projectIdStr ? Number.parseInt(projectIdStr, 10) : null;
       setSelectedProjectId(projectId);
 
       // Route guard - redirect if user doesn't have access to the page
@@ -1041,6 +1041,7 @@ function PlatformContent({ children }: { children: React.ReactNode }) {
           className="fixed z-[100] bg-stone-800 rounded-xl shadow-xl border border-stone-700 py-1 min-w-[160px] animate-in fade-in zoom-in-95 duration-100"
           style={{ left: contextMenu.x, top: contextMenu.y }}
           onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
         >
           <div className="px-3 py-2 border-b border-stone-700">
             <p className="text-xs text-stone-400 truncate">{contextMenu.name}</p>

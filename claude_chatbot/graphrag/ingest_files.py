@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
-Neo4j GraphRAG Knowledge Graph Ingestion Pipeline
+Qdrant GraphRAG Ingestion Pipeline
 
-Uses neo4j-graphrag SimpleKGPipeline for entity/relationship extraction,
+Extracts text (and optional entities) from documents and stores chunk
+embeddings in Qdrant for vector retrieval (Neo4j removed),
 with multimodal PDF support (image extraction + Claude Vision descriptions).
 
 Features:
@@ -31,7 +32,7 @@ from typing import List, Dict, Any, Optional, Tuple
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 
-from neo4j import GraphDatabase
+from config.models import model_work
 
 # Entity types for Diana's domain (100 types across 9 categories)
 DIANA_ENTITY_TYPES = [
@@ -164,15 +165,10 @@ def get_file_hash(filepath: Path) -> str:
 
 
 def get_neo4j_driver():
-    """Get Neo4j driver from environment variables."""
-    uri = os.getenv("NEO4J_URI", "bolt://localhost:7687")
-    username = os.getenv("NEO4J_USERNAME", "neo4j")
-    password = os.getenv("NEO4J_PASSWORD")
-    
-    if not password:
-        raise ValueError("NEO4J_PASSWORD environment variable not set")
-    
-    return GraphDatabase.driver(uri, auth=(username, password))
+    """Deprecated: Neo4j removed. Vector storage now uses the Qdrant retriever
+    from ``graphrag.retrieval.get_vector_retriever_from_env``. Kept only so any
+    stale import does not crash at module load; calling it is an error."""
+    raise RuntimeError("Neo4j removed — use get_vector_retriever_from_env() (Qdrant) instead")
 
 
 def extract_images_from_pdf(filepath: Path, max_images: int = 10) -> List[Tuple[bytes, str]]:
@@ -223,7 +219,7 @@ def describe_image_with_claude(image_bytes: bytes, context: str, anthropic_clien
         base64_image = base64.standard_b64encode(image_bytes).decode("utf-8")
         
         response = anthropic_client.messages.create(
-            model="claude-sonnet-4-20250514",
+            model=model_work(),
             max_tokens=500,
             messages=[{
                 "role": "user",
@@ -445,7 +441,7 @@ JSON OUTPUT:"""
 
     try:
         response = anthropic_client.messages.create(
-            model="claude-sonnet-4-20250514",
+            model=model_work(),
             max_tokens=4000,
             messages=[{"role": "user", "content": prompt}]
         )
@@ -645,9 +641,21 @@ def process_file_kg(
             "chunk_index": i
         })
     
-    # Store knowledge graph
-    print(f"      💾 Storing knowledge graph in Neo4j...")
-    store_knowledge_graph(driver, entities, relationships, chunks_with_embeddings, document_id, source_name)
+    # Store chunk embeddings in Qdrant (vector RAG). The entity/relationship
+    # graph is best-effort and lives in the in-memory NetworkX store populated
+    # via the /api/graphrag ingest+approve API; batch ingestion handles vectors.
+    # NOTE: ``driver`` is a Qdrant vector retriever (see ingest_folder).
+    print(f"      💾 Storing {len(chunks_with_embeddings)} chunk embeddings in Qdrant...")
+    driver.upsert_chunks([
+        {
+            "id": ch["id"],
+            "text": ch["text"],
+            "source": source_name,
+            "page": ch.get("chunk_index"),
+            "embedding": ch["embedding"],
+        }
+        for ch in chunks_with_embeddings
+    ])
     
     # Mark as processed
     processed_files[str(filepath)] = file_hash
@@ -665,8 +673,8 @@ def process_file_kg(
 
 
 def ingest_folder(folder_path: Path, force: bool = False, max_workers: int = MAX_WORKERS) -> int:
-    """Ingest all files from a folder into Neo4j knowledge graph."""
-    print(f"\n🚀 Neo4j Knowledge Graph Ingestion Pipeline")
+    """Ingest all files from a folder: embed chunks into Qdrant."""
+    print(f"\n🚀 Qdrant GraphRAG Ingestion Pipeline")
     print(f"📁 Scanning folder: {folder_path}")
     print(f"🔧 Entity types: {len(DIANA_ENTITY_TYPES)}, Relationship types: {len(DIANA_RELATIONSHIP_TYPES)}")
     
@@ -703,8 +711,11 @@ def ingest_folder(folder_path: Path, force: bool = False, max_workers: int = MAX
     from anthropic import Anthropic
     anthropic_client = Anthropic(api_key=anthropic_api_key)
     
-    driver = get_neo4j_driver()
-    ensure_kg_schema(driver)
+    from .retrieval import get_vector_retriever_from_env
+    retriever = get_vector_retriever_from_env()
+    if retriever is None:
+        print("❌ QDRANT_URL not set (or Jina unconfigured). Cannot store embeddings.")
+        return 0
     
     processed_files = load_processed_files()
     
@@ -718,7 +729,7 @@ def ingest_folder(folder_path: Path, force: bool = False, max_workers: int = MAX
         print(f"\n[{i}/{len(files_to_process)}]")
         try:
             result = process_file_kg(
-                filepath, driver, jina_client, anthropic_client, 
+                filepath, retriever, jina_client, anthropic_client, 
                 force, processed_files
             )
             if result.success:
@@ -728,8 +739,6 @@ def ingest_folder(folder_path: Path, force: bool = False, max_workers: int = MAX
                 total_chunks += result.chunks_count
         except Exception as e:
             print(f"      ❌ Error: {str(e)[:100]}")
-    
-    driver.close()
     
     print(f"\n{'='*60}")
     print(f"✅ Knowledge Graph Ingestion Complete!")

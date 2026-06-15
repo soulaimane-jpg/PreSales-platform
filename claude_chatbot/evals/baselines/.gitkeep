@@ -1,0 +1,3 @@
+# Eval baselines live here. `baseline.json` is recorded via
+# `python -m evals.run_eval --update-baseline` and diffed by `--check` in CI.
+# `latest.json` is overwritten on every run.

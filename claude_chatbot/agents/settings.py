@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Dict, Optional
 
+from config.models import model_work
+
 
 def _env_int(name: str, default: int) -> int:
     raw = os.getenv(name)
@@ -35,9 +37,9 @@ def _env_bool(name: str, default: bool) -> bool:
 @dataclass(frozen=True)
 class AgentsSettings:
     enabled: bool = True
-    default_model: str = "claude-sonnet-4-20250514"
-    coordinator_model: str = "claude-sonnet-4-20250514"
-    synthesizer_model: str = "claude-sonnet-4-20250514"
+    default_model: str = field(default_factory=model_work)
+    coordinator_model: str = field(default_factory=model_work)
+    synthesizer_model: str = field(default_factory=model_work)
 
     # Routing / fan-out limits
     max_fanout: int = 4
@@ -98,11 +100,12 @@ def get_settings() -> AgentsSettings:
     for tool, env in _KNOWN_TOOL_ENV_KEYS:
         tool_enabled[tool] = _env_bool(env, True)
 
+    work_model = os.getenv("AGENTS_DEFAULT_MODEL") or model_work()
     return AgentsSettings(
         enabled=_env_bool("AGENTS_ENABLED", True),
-        default_model=os.getenv("AGENTS_DEFAULT_MODEL", "claude-sonnet-4-20250514"),
-        coordinator_model=os.getenv("AGENTS_COORDINATOR_MODEL", os.getenv("AGENTS_DEFAULT_MODEL", "claude-sonnet-4-20250514")),
-        synthesizer_model=os.getenv("AGENTS_SYNTHESIZER_MODEL", os.getenv("AGENTS_DEFAULT_MODEL", "claude-sonnet-4-20250514")),
+        default_model=work_model,
+        coordinator_model=os.getenv("AGENTS_COORDINATOR_MODEL") or work_model,
+        synthesizer_model=os.getenv("AGENTS_SYNTHESIZER_MODEL") or work_model,
         max_fanout=_env_int("AGENTS_MAX_FANOUT", 4),
         specialist_timeout_s=_env_int("AGENTS_SPECIALIST_TIMEOUT_S", 30),
         tool_timeout_s=_env_int("AGENTS_TOOL_TIMEOUT_S", 10),

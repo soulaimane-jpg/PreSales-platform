@@ -74,8 +74,9 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-# Discover both the agents suite and the architecture-overhaul safety net.
-testpaths = ["tests", "agents/tests"]
+# Discover the agents suite, the architecture-overhaul safety net, and the
+# answer-quality eval harness (WS0.4).
+testpaths = ["tests", "agents/tests", "evals/tests"]
 asyncio_mode = "auto"
 addopts = "-q"
 

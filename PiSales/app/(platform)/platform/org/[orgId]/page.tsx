@@ -387,7 +387,7 @@ export default function OrganizationProjectsPage() {
           architects: architectsJson,
           architect_emails: architectsList.filter(a => a.email !== user.email).map(a => a.email), // Only invite others, not creator
           status: newProject.status,
-          organization_id: parseInt(orgId),
+          organization_id: Number.parseInt(orgId),
         }),
       });
 

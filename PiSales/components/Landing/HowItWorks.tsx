@@ -198,8 +198,8 @@ export function HowItWorks() {
                           </div>
                         </div>
                         <div className={`text-sm font-bold ${
-                          parseInt(row.match) >= 95 ? "text-green-400" :
-                          parseInt(row.match) >= 60 ? "text-orange-400" : "text-slate-400"
+                          Number.parseInt(row.match) >= 95 ? "text-green-400" :
+                          Number.parseInt(row.match) >= 60 ? "text-orange-400" : "text-slate-400"
                         }`}>
                           {row.match}
                         </div>

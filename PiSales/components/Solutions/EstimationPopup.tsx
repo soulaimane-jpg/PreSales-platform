@@ -209,7 +209,7 @@ const EstimationPopup = ({
         quantity,
         usage,
         region,
-        estimatedCost: parseFloat(calculateEstimate())
+        estimatedCost: Number.parseFloat(calculateEstimate())
       };
       onAddToCart(newItem);
       onClearSelectedProduct();
@@ -241,6 +241,7 @@ const EstimationPopup = ({
         bottom: 0,
       }}
       onClick={onClose}
+      onKeyDown={(e) => { if (e.key === "Escape" || e.key === "Enter") onClose(); }}
     >
       <div
         className="relative w-full max-w-7xl h-[85vh] max-h-[800px] rounded-xl shadow-2xl border border-[#e5e7eb] flex flex-col overflow-hidden bg-white"
@@ -248,6 +249,7 @@ const EstimationPopup = ({
           zIndex: 10000,
         }}
         onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
       >
         {/* Close Button */}
         <button
@@ -333,7 +335,11 @@ const EstimationPopup = ({
                           {/* Provider Header */}
                           <div 
                             className="flex items-center justify-between p-4 rounded-lg bg-white border border-[#e5e7eb] cursor-pointer hover:bg-[#f8f9fa] transition-all duration-150"
+                            role="button"
+                            tabIndex={0}
+                            aria-expanded={!collapsedProviders[provider]}
                             onClick={() => toggleProvider(provider)}
+                            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleProvider(provider); } }}
                           >
                             <div className="flex items-center space-x-3">
                               <div className={`w-12 h-12 rounded-lg ${providerColors[provider as keyof typeof providerColors]} flex items-center justify-center text-white text-lg`}>
@@ -373,6 +379,9 @@ const EstimationPopup = ({
                             {items.map((item, index) => (
                               <div
                                 key={`${provider}-${index}`}
+                                role="button"
+                                tabIndex={0}
+                                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }}
                                 className="group p-3 rounded-lg border border-gray-200/50 bg-white/80 dark:border-gray-600/50 dark:bg-gray-800/80 shadow-sm hover:shadow-lg hover:scale-[1.02] transition-all duration-150 cursor-pointer"
                                 onClick={() => {
                                   if (onSelectProduct) {
@@ -549,7 +558,7 @@ const EstimationPopup = ({
                         type="number"
                         min="1"
                         value={quantity}
-                        onChange={(e) => setQuantity(parseInt(e.target.value) || 1)}
+                        onChange={(e) => setQuantity(Number.parseInt(e.target.value) || 1)}
                         className="w-full rounded-xl border-2 border-gray-200 bg-gray-50 px-4 py-4 focus:border-blue-500 focus:outline-none focus:bg-white dark:border-gray-600 dark:bg-gray-700 dark:text-white dark:focus:bg-gray-600 transition-all duration-150 text-lg font-medium"
                       />
                     </div>

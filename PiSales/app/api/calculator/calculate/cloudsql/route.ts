@@ -53,11 +53,11 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
     
     if (instancePricing.rows.length > 0) {
       const pricing = instancePricing.rows[0];
-      let hourlyPrice = parseFloat(pricing.price_per_hour);
+      let hourlyPrice = Number.parseFloat(pricing.price_per_hour);
       
       // Apply HA multiplier if enabled
       if (body.high_availability) {
-        hourlyPrice *= parseFloat(pricing.ha_multiplier || 2);
+        hourlyPrice *= Number.parseFloat(pricing.ha_multiplier || 2);
       }
       
       const instanceCost = hourlyPrice * hoursPerMonth * body.instance_count;
@@ -82,7 +82,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
     );
     
     if (storagePricing.rows.length > 0) {
-      const price = parseFloat(storagePricing.rows[0].price_per_gb_month);
+      const price = Number.parseFloat(storagePricing.rows[0].price_per_gb_month);
       let storageCost = price * body.storage_size_gb * body.instance_count;
       
       // HA doubles storage cost

@@ -9,6 +9,8 @@ from typing import Dict, List, Optional, Any, Tuple
 from dataclasses import dataclass, field
 from anthropic import Anthropic
 
+from config.models import model_work
+
 try:
     from graphrag.retrieval import get_vector_retriever_from_env
     GRAPHRAG_AVAILABLE = True
@@ -46,7 +48,7 @@ class DianaReasoningEngine:
     
     def __init__(self):
         self.client = Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
-        self.model = "claude-sonnet-4-20250514"
+        self.model = model_work()
         
         # Initialize retriever if available
         self.retriever = None

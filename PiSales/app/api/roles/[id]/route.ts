@@ -268,7 +268,7 @@ export async function DELETE(
         [roleId]
       );
 
-      if (parseInt(usageCheck.rows[0].count) > 0) {
+      if (Number.parseInt(usageCheck.rows[0].count) > 0) {
         return NextResponse.json({ 
           error: 'Cannot delete role that is assigned to users. Remove assignments first.' 
         }, { status: 400 });

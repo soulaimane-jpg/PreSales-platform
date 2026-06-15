@@ -3,6 +3,8 @@
  * Uses Claude Opus 4 with extended thinking for high-quality proposal content
  */
 
+import { modelFrontier } from '@/lib/ai/models';
+
 export interface ClaudeResponse {
   content: string;
   thinking?: string;
@@ -29,7 +31,7 @@ export async function callClaude(
     throw new Error('ANTHROPIC_API_KEY is not configured');
   }
 
-  const model = process.env.CLAUDE_MODEL || 'claude-opus-4-5-20251101';
+  const model = modelFrontier();
   const maxTokens = options.maxTokens || 16000;
   const budgetTokens = Math.min(10000, Math.floor(maxTokens * 0.5));
 

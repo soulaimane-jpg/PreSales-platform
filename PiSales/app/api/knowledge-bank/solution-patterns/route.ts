@@ -13,8 +13,8 @@ export async function GET(request: NextRequest) {
   const complexity = url.searchParams.get('complexity');
   const status = url.searchParams.get('status');
   const search = url.searchParams.get('search');
-  const limit = parseInt(url.searchParams.get('limit') || '50');
-  const offset = parseInt(url.searchParams.get('offset') || '0');
+  const limit = Number.parseInt(url.searchParams.get('limit') || '50');
+  const offset = Number.parseInt(url.searchParams.get('offset') || '0');
 
   try {
     let query = `SELECT * FROM solution_patterns WHERE 1=1`;
@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
       `SELECT COUNT(*) FROM (${query}) as filtered`,
       values
     );
-    const total = parseInt(countResult.rows[0].count);
+    const total = Number.parseInt(countResult.rows[0].count);
 
     // Paginate
     query += ` ORDER BY updated_at DESC LIMIT $${paramIndex++} OFFSET $${paramIndex++}`;

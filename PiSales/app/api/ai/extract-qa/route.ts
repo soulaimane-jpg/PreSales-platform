@@ -5,6 +5,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { platformPool } from '@/lib/database/platform-db';
+import { modelFast } from '@/lib/ai/models';
 
 // Helper to get user from request
 function getUserFromRequest(request: NextRequest): string | null {
@@ -117,7 +118,7 @@ async function extractWithClaude(content: string, documentType: string): Promise
         'anthropic-version': '2023-06-01',
       },
       body: JSON.stringify({
-        model: 'claude-3-haiku-20240307',
+        model: modelFast(),
         max_tokens: 4000,
         messages: [
           {

@@ -109,7 +109,7 @@ export async function POST(request: NextRequest) {
     // Capacity extraction (e.g., "5TB", "100GB", "1PB")
     const capacityMatch = lowerMessage.match(/(\d+(?:\.\d+)?)\s*(tb|gb|pb|mb)/i);
     if (capacityMatch && capacityMatch[1] && capacityMatch[2]) {
-      const value = parseFloat(capacityMatch[1]);
+      const value = Number.parseFloat(capacityMatch[1]);
       const unit = capacityMatch[2].toUpperCase();
       const gbMultipliers: Record<string, number> = { 'MB': 0.001, 'GB': 1, 'TB': 1000, 'PB': 1000000 };
       parameters.capacity_gb = value * (gbMultipliers[unit] ?? 1);
@@ -119,7 +119,7 @@ export async function POST(request: NextRequest) {
     // Instance count extraction
     const instanceMatch = lowerMessage.match(/(\d+)\s*(vm|instance|server|node)/i);
     if (instanceMatch && instanceMatch[1]) {
-      parameters.instances = parseInt(instanceMatch[1]);
+      parameters.instances = Number.parseInt(instanceMatch[1]);
       confidence += 5;
     }
 

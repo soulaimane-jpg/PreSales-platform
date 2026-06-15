@@ -57,13 +57,13 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
       let billableRequests = body.requests_millions * 1000000;
       
       if (body.include_free_tier) {
-        billableVcpuSeconds = Math.max(0, body.vcpu_seconds - parseInt(p.free_tier_vcpu_seconds));
-        billableMemorySeconds = Math.max(0, body.memory_gib_seconds - parseInt(p.free_tier_memory_gb_seconds));
-        billableRequests = Math.max(0, billableRequests - parseInt(p.free_tier_requests));
+        billableVcpuSeconds = Math.max(0, body.vcpu_seconds - Number.parseInt(p.free_tier_vcpu_seconds));
+        billableMemorySeconds = Math.max(0, body.memory_gib_seconds - Number.parseInt(p.free_tier_memory_gb_seconds));
+        billableRequests = Math.max(0, billableRequests - Number.parseInt(p.free_tier_requests));
       }
       
       // vCPU cost
-      const vcpuPrice = parseFloat(p.vcpu_price_per_second);
+      const vcpuPrice = Number.parseFloat(p.vcpu_price_per_second);
       const vcpuCost = vcpuPrice * billableVcpuSeconds;
       
       breakdown.push({
@@ -80,7 +80,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
       totalMonthlyCost += vcpuCost;
       
       // Memory cost
-      const memPrice = parseFloat(p.memory_price_per_gb_second);
+      const memPrice = Number.parseFloat(p.memory_price_per_gb_second);
       const memCost = memPrice * billableMemorySeconds;
       
       breakdown.push({
@@ -97,7 +97,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
       totalMonthlyCost += memCost;
       
       // Request cost
-      const reqPrice = parseFloat(p.request_price_per_million);
+      const reqPrice = Number.parseFloat(p.request_price_per_million);
       const reqCost = reqPrice * (billableRequests / 1000000);
       
       breakdown.push({

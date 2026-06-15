@@ -95,7 +95,7 @@ export async function POST(request: NextRequest) {
           [tenant_id]
         );
 
-        if (parseInt(embeddingCheck.rows[0].count) > 0) {
+        if (Number.parseInt(embeddingCheck.rows[0].count) > 0) {
           // If embeddings exist, we could do vector search here
           // This would require calling OpenAI to generate query embedding
           // For now, we'll enhance text search results

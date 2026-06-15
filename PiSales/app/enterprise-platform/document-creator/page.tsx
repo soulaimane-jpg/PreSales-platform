@@ -472,7 +472,10 @@ export default function DocumentCreatorPage() {
               {filteredDocuments.map((doc) => (
                 <div
                   key={doc.id}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => openDocument(doc)}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDocument(doc); } }}
                   className="flex items-center gap-3 px-5 py-3 hover:bg-slate-50 cursor-pointer transition-colors"
                 >
                   <div className={`w-9 h-9 rounded-lg flex items-center justify-center ${
@@ -503,7 +506,7 @@ export default function DocumentCreatorPage() {
                       <Star className={`w-4 h-4 ${doc.starred ? 'text-orange-500 fill-orange-500' : 'text-slate-400'}`} />
                     </button>
                     {showDeleteConfirm === doc.id ? (
-                      <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                         <button
                           onClick={() => handleDelete(doc.id)}
                           className="px-2 py-1 text-xs bg-red-500 text-white rounded hover:bg-red-600"

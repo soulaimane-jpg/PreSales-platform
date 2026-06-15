@@ -26,6 +26,13 @@ from agent import CloudArchitectureAgent
 
 agent = CloudArchitectureAgent()
 
+# Unified Diana runtime (WS1.1) — the single agent entrypoint, gated behind
+# DIANA_UNIFIED_RUNTIME. Wraps the shared agent (Messages-API loop); future
+# workstreams grow skills + subagents into it.
+from runtime.diana_runtime import DianaRuntime
+
+diana_runtime = DianaRuntime(agent=agent)
+
 # In-flight Agent-UI run controls (session:run_id -> asyncio.Queue), shared
 # between the agent-ui run endpoint and its control endpoint.
 agent_ui_controls: Dict[str, asyncio.Queue] = {}
@@ -43,6 +50,7 @@ except ImportError as exc:
 __all__ = [
     "db",
     "agent",
+    "diana_runtime",
     "agent_ui_controls",
     "diana_core",
     "DIANA_COGNITIVE_AVAILABLE",

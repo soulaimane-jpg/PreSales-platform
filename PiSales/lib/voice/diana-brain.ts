@@ -4,6 +4,7 @@
  */
 
 import Anthropic from '@anthropic-ai/sdk';
+import { modelWork } from '@/lib/ai/models';
 
 export interface ProjectContext {
   project?: {
@@ -76,7 +77,7 @@ export class DianaBrain {
 
   constructor(config: DianaBrainConfig) {
     this.client = new Anthropic({ apiKey: config.apiKey });
-    this.model = config.model || 'claude-sonnet-4-20250514';
+    this.model = config.model || modelWork();
   }
 
   /**

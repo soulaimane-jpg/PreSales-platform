@@ -439,7 +439,7 @@ export default function EnterpriseTeamPage() {
 
       {/* Click outside to close dropdown */}
       {openDropdownId && (
-        <div className="fixed inset-0 z-40" onClick={() => setOpenDropdownId(null)} />
+        <div className="fixed inset-0 z-40" onClick={() => setOpenDropdownId(null)} onKeyDown={(e) => { if (e.key === "Escape" || e.key === "Enter") setOpenDropdownId(null); }} />
       )}
 
       {/* Invite Modal */}

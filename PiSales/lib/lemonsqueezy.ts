@@ -294,7 +294,7 @@ export async function updateSubscription(
         type: 'subscriptions',
         id: subscriptionId,
         attributes: {
-          variant_id: parseInt(variantId),
+          variant_id: Number.parseInt(variantId),
         },
       },
     };

@@ -34,7 +34,8 @@ from design_center_integration import (
 # Shared runtime singletons live in ``core/runtime.py`` so routers and this
 # module share one source of truth.  (The Diana Cognitive Core singletons are
 # consumed only by ``routers/diana_cognitive.py``.)
-from core.runtime import db, agent, agent_ui_controls
+from core.runtime import db, agent, agent_ui_controls, diana_runtime
+from runtime.diana_runtime import RuntimeContext, unified_runtime_enabled
 # Reusable Diana helpers extracted to ``services/diana/helpers.py`` during the
 # architecture overhaul.  (The async ``_build_ai_draft`` orchestrator stays in
 # this module and imports these.)
@@ -57,6 +58,7 @@ from services.diana.helpers import (
     _build_draft,
 )
 from services.diana.prompts import DIANA_CHAT_SYSTEM_PROMPT
+from config.models import model_fast, model_work, model_frontier
 from gcs_storage import create_project_folders, create_org_folder, create_user_folder
 from cache import (
     cache, 
@@ -366,14 +368,29 @@ async def chat(request: Request, chat_request: ChatRequest):
         
         # Use the message as-is - no special processing needed since Diana frontend handles context
         
-        # Process message with agent (pass session_id for architecture persistence)
-        response, used_web_search, steps, token_usage = await agent.process_message(
-            message=chat_request.message,
-            chat_history=chat_history,
-            force_web_search=chat_request.force_web_search,
-            session_id=session_id,
-            cloud_provider=provider,
-        )
+        # Process message with agent (pass session_id for architecture persistence).
+        # WS1.1: when DIANA_UNIFIED_RUNTIME is on, route this turn through the
+        # unified DianaRuntime (which delegates to the same loop — parity by
+        # construction). Flag off restores the legacy path exactly.
+        if unified_runtime_enabled():
+            _rt = await diana_runtime.run(
+                chat_request.message,
+                RuntimeContext(
+                    history=chat_history,
+                    force_web_search=chat_request.force_web_search,
+                    session_id=session_id,
+                    cloud_provider=provider,
+                ),
+            )
+            response, used_web_search, steps, token_usage = _rt.as_legacy_tuple()
+        else:
+            response, used_web_search, steps, token_usage = await agent.process_message(
+                message=chat_request.message,
+                chat_history=chat_history,
+                force_web_search=chat_request.force_web_search,
+                session_id=session_id,
+                cloud_provider=provider,
+            )
         
         # Save assistant response (either to database or in-memory)
         if str(conversation_id).startswith("temp_session_"):
@@ -981,7 +998,7 @@ NEW-ARCHITECTURE RULES (only when there is NO existing architecture):
     client = Anthropic(api_key=api_key)
     response = await asyncio.to_thread(
         client.messages.create,
-        model="claude-opus-4-5-20251101",
+        model=model_frontier(),
         max_tokens=1800,
         messages=[{"role": "user", "content": prompt}],
     )
@@ -1501,18 +1518,13 @@ async def diana_agent_ui_run(data: AgentUIRunRequest, user: Dict = Depends(requi
 # DIANA_CHAT_SYSTEM_PROMPT was extracted to ``services/diana/prompts.py`` during
 # the architecture overhaul (imported at the top of this module).
 
-DIANA_CHAT_MODEL = (
-    (os.getenv("DIANA_CHAT_MODEL") or "claude-sonnet-4-20250514").strip()
-    or "claude-sonnet-4-20250514"
-)
-DIANA_FAST_MODEL = (
-    (os.getenv("DIANA_FAST_MODEL") or "claude-3-haiku-20240307").strip()
-    or "claude-3-haiku-20240307"
-)
-DIANA_ARCHITECTURE_MODEL = (
-    (os.getenv("DIANA_ARCHITECTURE_MODEL") or os.getenv("DIANA_ARCH_MODEL") or os.getenv("CLAUDE_MODEL") or "claude-sonnet-4-20250514").strip()
-    or "claude-sonnet-4-20250514"
-)
+# Model selection is centralised in ``config/models.py`` (WS0.3): one tiered
+# config maps FAST / WORK / FRONTIER to concrete, non-deprecated model ids.
+DIANA_CHAT_MODEL = model_work()
+DIANA_FAST_MODEL = model_fast()
+# Architecture generation runs at the WORK tier today; switch to ``model_frontier()``
+# (Opus) to follow the spec's FRONTIER recommendation for hard architecture reasoning.
+DIANA_ARCHITECTURE_MODEL = model_work()
 
 if str(os.getenv("DIANA_PROMPT_DEBUG") or "").strip() == "1":
     try:
@@ -2595,7 +2607,7 @@ Consider:
 Respond ONLY with valid JSON, no additional text."""
 
         response = client.messages.create(
-            model="claude-opus-4-5-20251101",
+            model=model_frontier(),
             max_tokens=2000,
             messages=[{"role": "user", "content": prompt}]
         )

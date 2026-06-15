@@ -759,7 +759,7 @@ export async function listFiles(folderPath: string, platform: PlatformType = 'cu
         name: path.basename(file.name),
         path: file.name,
         url: `https://storage.googleapis.com/${bucketName}/${file.name}`,
-        size: parseInt(file.metadata.size as string) || 0,
+        size: Number.parseInt(file.metadata.size as string) || 0,
         contentType: file.metadata.contentType as string || 'application/octet-stream',
         createdAt: file.metadata.timeCreated as string || ''
       }));

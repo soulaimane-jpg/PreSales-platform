@@ -785,7 +785,7 @@ export function calculateServiceCost(
   }
 
   const num = (k: string, fallback: number) => {
-    const v = specs[k]; return typeof v === 'number' ? v : (typeof v === 'string' ? parseFloat(v) || fallback : fallback);
+    const v = specs[k]; return typeof v === 'number' ? v : (typeof v === 'string' ? Number.parseFloat(v) || fallback : fallback);
   };
   const str = (k: string, fallback: string) => {
     const v = specs[k]; return typeof v === 'string' ? v : String(v ?? fallback);

@@ -34,7 +34,10 @@ export default function EntryCard({
 
   return (
     <div
+      role="button"
+      tabIndex={0}
       onClick={onClick}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick?.(); } }}
       className={`bg-white rounded-lg border p-4 cursor-pointer transition-all hover:border-orange-300 group ${
         isSelected
           ? 'border-orange-500 bg-orange-50'

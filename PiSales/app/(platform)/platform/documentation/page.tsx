@@ -1046,7 +1046,7 @@ REMEMBER: Start with "# ${arch?.name || 'Architecture'}" — absolutely NO other
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              architecture_id: parseInt(selectedArchitecture!),
+              architecture_id: Number.parseInt(selectedArchitecture!),
               user_email: user!.email,
               content: documentation
             })
@@ -1159,7 +1159,10 @@ REMEMBER: Start with "# ${arch?.name || 'Architecture'}" — absolutely NO other
                   return (
                     <div
                       key={arch.id}
+                      role="button"
+                      tabIndex={0}
                       onClick={() => handleSelectArchitecture(arch.id)}
+                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleSelectArchitecture(arch.id); } }}
                       className={`group p-4 rounded-xl cursor-pointer transition-all duration-200 ${
                         isSelected
                           ? 'bg-gradient-to-r from-amber-50 to-orange-50 border-2 border-amber-400 shadow-sm'

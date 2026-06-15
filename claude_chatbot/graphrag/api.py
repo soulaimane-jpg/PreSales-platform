@@ -22,7 +22,6 @@ from .models import (
     TextChunk,
 )
 from .networkx_store import NetworkXGraphStore
-from .neo4j_store import Neo4jGraphStore
 from .retrieval import get_vector_retriever_from_env
 
 router = APIRouter(prefix="/api/graphrag", tags=["graphrag"])
@@ -33,16 +32,15 @@ _GRAPH_STORE = None
 
 
 def _get_graph_store():
+    """Process-local in-memory graph store (Neo4j removed; Qdrant handles vectors).
+
+    The graph + world-model features are best-effort and live in memory for the
+    lifetime of the server process. They are populated via the ingestion API
+    (``/ingest/text`` -> ``/approve``) and are not persisted across restarts.
+    """
     global _GRAPH_STORE
-    if _GRAPH_STORE is not None:
-        return _GRAPH_STORE
-    uri = os.getenv("NEO4J_URI")
-    username = os.getenv("NEO4J_USERNAME")
-    password = os.getenv("NEO4J_PASSWORD")
-    if uri and username and password:
-        _GRAPH_STORE = Neo4jGraphStore(uri=uri, username=username, password=password)
-        return _GRAPH_STORE
-    _GRAPH_STORE = NetworkXGraphStore()
+    if _GRAPH_STORE is None:
+        _GRAPH_STORE = NetworkXGraphStore()
     return _GRAPH_STORE
 
 
@@ -93,20 +91,9 @@ async def query(req: RetrievalRequest, user: Dict = Depends(require_auth_user)):
     entities = []
     paths = []
     if req.mode in ("graph", "hybrid"):
-        # If we have vector chunks, expand to mentioned entities directly in Neo4j via MENTIONS
-        if isinstance(graph, Neo4jGraphStore) and vector_chunks:
-            ids = [c.id for c in vector_chunks if c.id]
-            cypher = """
-            UNWIND $chunk_ids AS cid
-            MATCH (c:Chunk {id: cid})-[:MENTIONS]->(e:Entity)
-            RETURN DISTINCT e
-            LIMIT $limit
-            """
-            with graph._driver.session() as s:  # noqa: SLF001
-                res = s.run(cypher, chunk_ids=ids, limit=req.top_k)
-                entities = [graph._row_to_entity(r["e"]) for r in res]  # noqa: SLF001
-        else:
-            entities = graph.search_entities(req.query, limit=req.top_k)
+        # In-memory NetworkX graph: substring entity search over what has been
+        # ingested via the /ingest + /approve API in this server process.
+        entities = graph.search_entities(req.query, limit=req.top_k)
 
         trace["graph_entities"] = len(entities)
         if len(entities) >= 2:
@@ -176,60 +163,36 @@ async def approve_proposal(proposal_id: str, _: ApproveProposalRequest, user: Di
     p = _PROPOSALS.get(proposal_id)
     if not p:
         raise HTTPException(status_code=404, detail="Proposal not found")
-    graph = _get_graph_store()
-    if not isinstance(graph, Neo4jGraphStore):
-        raise HTTPException(status_code=400, detail="Neo4j not configured")
 
-    # Upsert entities/relationships
+    # Entities/relationships -> in-memory NetworkX graph (best-effort).
+    graph = _get_graph_store()
     graph.upsert_entities(p.entities)
     graph.upsert_relationships(p.relationships)
 
-    # Upsert chunks + link mentions
-    cypher_chunks = """
-    UNWIND $rows AS row
-    MERGE (c:Chunk {id: row.id})
-    SET c.text = row.text,
-        c.source = row.source,
-        c.page = row.page,
-        c.embedding = row.embedding
-    RETURN count(c) AS updated
-    """
-    cypher_mentions = """
-    UNWIND $chunk_ids AS cid
-    MATCH (c:Chunk {id: cid})
-    UNWIND $entity_ids AS eid
-    MATCH (e:Entity {id: eid})
-    MERGE (c)-[:MENTIONS]->(e)
-    RETURN count(*) AS linked
-    """
-
-    chunk_rows = [
-        {
-            "id": ch.id,
-            "text": ch.text,
-            "source": ch.source,
-            "page": ch.page,
-            "embedding": ch.embedding,
-        }
-        for ch in (p.chunks or [])
-        if ch.embedding is not None
-    ]
-
-    with graph._driver.session() as s:  # noqa: SLF001
+    # Chunk embeddings -> Qdrant vector store (the source of truth for RAG).
+    retriever = get_vector_retriever_from_env()
+    chunks_upserted = 0
+    if retriever is not None:
+        chunk_rows = [
+            {
+                "id": ch.id,
+                "text": ch.text,
+                "source": ch.source,
+                "page": ch.page,
+                "embedding": ch.embedding,
+            }
+            for ch in (p.chunks or [])
+            if ch.embedding is not None
+        ]
         if chunk_rows:
-            s.run(cypher_chunks, rows=chunk_rows)
-            s.run(
-                cypher_mentions,
-                chunk_ids=[r["id"] for r in chunk_rows],
-                entity_ids=[e.id for e in p.entities],
-            )
+            chunks_upserted = retriever.upsert_chunks(chunk_rows)
 
     invalidate_tenant_cache(user, "graphrag:query")
     invalidate_tenant_cache(user, "worldmodel:state")
 
     p.status = "approved"
     _PROPOSALS[proposal_id] = p
-    return {"success": True, "proposal": p}
+    return {"success": True, "proposal": p, "chunks_upserted": chunks_upserted}
 
 
 @router.post("/proposals/{proposal_id}/reject")

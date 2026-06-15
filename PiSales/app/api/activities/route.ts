@@ -7,7 +7,7 @@ export async function GET(request: NextRequest) {
   const projectId = searchParams.get('project_id');
   const dealId = searchParams.get('deal_id');
   const tenantId = searchParams.get('tenant_id');
-  const limit = parseInt(searchParams.get('limit') || '20');
+  const limit = Number.parseInt(searchParams.get('limit') || '20');
 
   try {
     let query = '';

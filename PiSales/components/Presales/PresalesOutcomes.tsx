@@ -154,7 +154,7 @@ export default function PresalesOutcomes({ userEmail, projectId, deals, onRefres
           body: JSON.stringify({
             ...outcomeForm,
             estimated_monthly_cost: outcomeForm.estimated_monthly_cost
-              ? parseFloat(outcomeForm.estimated_monthly_cost)
+              ? Number.parseFloat(outcomeForm.estimated_monthly_cost)
               : null,
           }),
         }
@@ -355,7 +355,7 @@ export default function PresalesOutcomes({ userEmail, projectId, deals, onRefres
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
           >
-            <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setShowOutcomeForm(false)} />
+            <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setShowOutcomeForm(false)} onKeyDown={(e) => { if (e.key === "Escape" || e.key === "Enter") setShowOutcomeForm(false); }} />
             <motion.div
               className="relative bg-white rounded-2xl shadow-2xl w-[800px] max-h-[90vh] overflow-y-auto"
               initial={{ scale: 0.9, opacity: 0 }}

@@ -79,7 +79,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const summary = await getComplianceSummary(tenantId, entityType, parseInt(entityId));
+    const summary = await getComplianceSummary(tenantId, entityType, Number.parseInt(entityId));
 
     if (!summary) {
       return NextResponse.json({ error: 'No compliance data found' }, { status: 404 });

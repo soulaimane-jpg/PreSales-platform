@@ -39,11 +39,11 @@ export async function GET(request: NextRequest) {
       );
 
       if (dealsResult.rows.length > 0) {
-        dealsCount = parseInt(dealsResult.rows[0].total_deals) || 0;
-        wonDeals = parseInt(dealsResult.rows[0].won_deals) || 0;
-        lostDeals = parseInt(dealsResult.rows[0].lost_deals) || 0;
-        openDeals = parseInt(dealsResult.rows[0].open_deals) || 0;
-        totalValue = parseFloat(dealsResult.rows[0].total_value) || 0;
+        dealsCount = Number.parseInt(dealsResult.rows[0].total_deals) || 0;
+        wonDeals = Number.parseInt(dealsResult.rows[0].won_deals) || 0;
+        lostDeals = Number.parseInt(dealsResult.rows[0].lost_deals) || 0;
+        openDeals = Number.parseInt(dealsResult.rows[0].open_deals) || 0;
+        totalValue = Number.parseFloat(dealsResult.rows[0].total_value) || 0;
       }
     } catch (e) {
       // Deals table might not exist or have different schema
@@ -57,7 +57,7 @@ export async function GET(request: NextRequest) {
         'SELECT COUNT(*) as count FROM designer_architectures WHERE project_id = $1',
         [projectId]
       );
-      architecturesCount = parseInt(archResult.rows[0]?.count) || 0;
+      architecturesCount = Number.parseInt(archResult.rows[0]?.count) || 0;
     } catch (e) {
       console.log('Could not fetch architectures count:', e);
     }
@@ -69,7 +69,7 @@ export async function GET(request: NextRequest) {
         'SELECT COUNT(*) as count FROM documents WHERE project_id = $1',
         [projectId]
       );
-      documentsCount = parseInt(docsResult.rows[0]?.count) || 0;
+      documentsCount = Number.parseInt(docsResult.rows[0]?.count) || 0;
     } catch (e) {
       console.log('Could not fetch documents count:', e);
     }
@@ -82,7 +82,7 @@ export async function GET(request: NextRequest) {
          WHERE project_id = $1 AND created_at > NOW() - INTERVAL '30 days'`,
         [projectId]
       );
-      activitiesCount = parseInt(activitiesResult.rows[0]?.count) || 0;
+      activitiesCount = Number.parseInt(activitiesResult.rows[0]?.count) || 0;
     } catch (e) {
       console.log('Could not fetch activities count:', e);
     }

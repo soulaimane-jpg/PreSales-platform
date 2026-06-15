@@ -1,0 +1,237 @@
+Type,Severity,Hotspot Priority,Security Category,File Name,File Line,Rule Key,Message
+BUG,MAJOR,,,app/(marketing)/diana/designer/error.tsx,5,typescript:S2137,"Do not use ""Error"" to declare a function - use another name."
+BUG,CRITICAL,,,app/(marketing)/diana/designer/page.tsx,1126,typescript:S2871,"Provide a compare function that depends on ""String.localeCompare"", to reliably sort elements alphabetically."
+BUG,CRITICAL,,,app/(marketing)/diana/designer/page.tsx,1127,typescript:S2871,"Provide a compare function that depends on ""String.localeCompare"", to reliably sort elements alphabetically."
+BUG,CRITICAL,,,app/(marketing)/diana/designer/page.tsx,2372,typescript:S2871,"Provide a compare function that depends on ""String.localeCompare"", to reliably sort elements alphabetically."
+BUG,MINOR,,,app/(marketing)/diana/designer/page.tsx,3472,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,app/(marketing)/diana/page.tsx,1755,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,CRITICAL,,,app/(platform)/design-architecture/designer/page.tsx,1491,typescript:S2871,"Provide a compare function that depends on ""String.localeCompare"", to reliably sort elements alphabetically."
+BUG,CRITICAL,,,app/(platform)/design-architecture/designer/page.tsx,1492,typescript:S2871,"Provide a compare function that depends on ""String.localeCompare"", to reliably sort elements alphabetically."
+BUG,MAJOR,,,app/(platform)/design-architecture/designer/page.tsx,6873,typescript:S6638,Unexpected constant truthiness on the left-hand side of a `&&` expression.
+BUG,MINOR,,,app/(platform)/design-architecture/designer/page.tsx,6875,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MAJOR,,,app/(platform)/design-architecture/designer/page.tsx,6886,typescript:S3923,"This conditional operation returns the same value whether the condition is ""true"" or ""false""."
+BUG,MAJOR,,,app/(platform)/design-architecture/designer/page.tsx,7562,typescript:S3923,"This conditional operation returns the same value whether the condition is ""true"" or ""false""."
+BUG,MINOR,,,app/(platform)/design-architecture/designer/page.tsx,8929,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,app/(platform)/design-architecture/designer/page.tsx,9027,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,app/(platform)/design-architecture/designer/page.tsx,9061,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,app/(platform)/layout.tsx,1040,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,app/(platform)/platform/dashboard/page.tsx,660,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,app/(platform)/platform/documentation/page.tsx,1160,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,app/(platform)/platform/project-mapping/page.tsx,342,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,app/(platform)/platform/project-mapping/page.tsx,373,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,app/(platform)/platform/rfp-analysis/page-new.tsx,401,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,app/(platform)/platform/rfp-analysis/page-new.tsx,496,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,app/(platform)/platform/rfp-analysis/page-new.tsx,676,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,app/(platform)/platform/rfp-analysis/page-new.tsx,731,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,app/(platform)/platform/rfp-analysis/page.tsx,1402,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MAJOR,,,app/(platform)/platform/rfp-analysis/page.tsx,1511,typescript:S3923,"This conditional operation returns the same value whether the condition is ""true"" or ""false""."
+BUG,MAJOR,,,app/(platform)/platform/rfp-analysis/page.tsx,1549,typescript:S3923,"This conditional operation returns the same value whether the condition is ""true"" or ""false""."
+BUG,MINOR,,,app/(platform)/platform/rfp-analysis/page.tsx,1846,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,app/(platform)/platform/upgrade/page.tsx,537,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,app/(platform)/platform/upgrade/page.tsx,564,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,app/enterprise-platform/document-creator/page.tsx,473,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,app/enterprise-platform/document-creator/page.tsx,506,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,app/enterprise-platform/documentation/page.tsx,574,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,app/enterprise-platform/meeting-notes/page.tsx,326,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,app/enterprise-platform/project-mapping/page.tsx,263,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,app/enterprise-platform/team/page.tsx,442,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Architecture/EnhancedArchitectureCanvas.tsx,138,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,CRITICAL,,,components/Architecture/EnhancedArchitectureCanvas.tsx,298,typescript:S2871,"Provide a compare function that depends on ""String.localeCompare"", to reliably sort elements alphabetically."
+BUG,CRITICAL,,,components/Architecture/EnhancedArchitectureCanvas.tsx,299,typescript:S2871,"Provide a compare function that depends on ""String.localeCompare"", to reliably sort elements alphabetically."
+BUG,MAJOR,,,components/Architecture/EnhancedServiceNode.tsx,174,typescript:S1534,Duplicate name 'cloud_scheduler'.
+BUG,MAJOR,,,components/Architecture/EnhancedServiceNode.tsx,175,typescript:S1534,Duplicate name 'cloud_tasks'.
+BUG,MINOR,,,components/ArchitectureCanvas.tsx,693,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,CRITICAL,,,components/ArchitectureCanvas.tsx,885,typescript:S2871,"Provide a compare function that depends on ""String.localeCompare"", to reliably sort elements alphabetically."
+BUG,CRITICAL,,,components/ArchitectureCanvas.tsx,886,typescript:S2871,"Provide a compare function that depends on ""String.localeCompare"", to reliably sort elements alphabetically."
+BUG,MINOR,,,components/Calculator/BaseCalculator.tsx,277,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,CRITICAL,,,components/Calculator/ComputeEngineCalculator.tsx,162,typescript:S2871,Provide a compare function to avoid sorting elements alphabetically.
+BUG,MINOR,,,components/Common/GlobalSearch.tsx,131,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Designer/CostSummaryWindow.tsx,266,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Designer/CostSummaryWindow.tsx,334,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,610,typescript:S1534,Duplicate name 'synapse_analytics'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,642,typescript:S1534,Duplicate name 'virtual_machine'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,643,typescript:S1534,Duplicate name 'app_services'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,644,typescript:S1534,Duplicate name 'container_instances'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,645,typescript:S1534,Duplicate name 'kubernetes_services'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,646,typescript:S1534,Duplicate name 'function_apps'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,647,typescript:S1534,Duplicate name 'storage_accounts'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,649,typescript:S1534,Duplicate name 'sql_database'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,650,typescript:S1534,Duplicate name 'azure_cosmos_db'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,651,typescript:S1534,Duplicate name 'sql_managed_instance'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,654,typescript:S1534,Duplicate name 'virtual_networks'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,655,typescript:S1534,Duplicate name 'load_balancers'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,656,typescript:S1534,Duplicate name 'application_gateways'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,659,typescript:S1534,Duplicate name 'cognitive_services'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,660,typescript:S1534,Duplicate name 'bot_services'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,661,typescript:S1534,Duplicate name 'machine_learning'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,662,typescript:S1534,Duplicate name 'cache_redis'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,663,typescript:S1534,Duplicate name 'container_registries'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,664,typescript:S1534,Duplicate name 'data_lake_storage_gen1'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,665,typescript:S1534,Duplicate name 'dns_zones'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,667,typescript:S1534,Duplicate name 'event_hubs'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,669,typescript:S1534,Duplicate name 'service_bus'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,671,typescript:S1534,Duplicate name 'iot_hub'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,672,typescript:S1534,Duplicate name 'azure_devops'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,673,typescript:S1534,Duplicate name 'azure_sentinel'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,678,typescript:S1534,Duplicate name 'azure_databricks'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,679,typescript:S1534,Duplicate name 'synapse_analytics'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,682,typescript:S1534,Duplicate name 'logic_apps'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,683,typescript:S1534,Duplicate name 'azure_spring_apps'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,684,typescript:S1534,Duplicate name 'app_service_plans'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,688,typescript:S1534,Duplicate name 'application_insights'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,690,typescript:S1534,Duplicate name 'firewalls'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,697,typescript:S1534,Duplicate name 'managed_identities'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,698,typescript:S1534,Duplicate name 'azure_policy'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,699,typescript:S1534,Duplicate name 'front_door_and_cdn_profiles'.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,1327,typescript:S1763,Unreachable code.
+BUG,MINOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,1873,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,1874,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,2266,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,2267,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,2589,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,2590,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,3038,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,3039,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,3443,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,3444,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,3945,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,3946,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,4390,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,4391,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,4687,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,4688,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,5103,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,5104,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,5257,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,5258,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,5796,typescript:S1763,Unreachable code.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,5808,typescript:S1763,Unreachable code.
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,5821,typescript:S1763,Unreachable code.
+BUG,MINOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,6524,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MAJOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,7673,typescript:S6638,Unexpected constant truthiness on the left-hand side of a `&&` expression.
+BUG,MINOR,,,components/Designer/ReactFlowDesignerCanvas.tsx,8069,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/DianaGraphRAGPanel.tsx,313,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/KnowledgeBank/CategorySidebar.tsx,140,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/KnowledgeBank/CategorySidebar.tsx,197,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/KnowledgeBank/EntryCard.tsx,36,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/KnowledgeBank/EntryDetailPanel.tsx,85,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/KnowledgeBank/EntryListItem.tsx,16,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/KnowledgeBank/SolutionPatternCard.tsx,73,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Presales/PresalesOutcomes.tsx,358,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Presales/PresalesReferences.tsx,389,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Presales/PresalesReferences.tsx,521,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Presales/PresalesReferences.tsx,681,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/ProposalPreparation/ProposalPreparationPage.tsx,643,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Solutions/EstimationPanel.tsx,123,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Solutions/EstimationPopup.tsx,231,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Solutions/EstimationPopup.tsx,245,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Solutions/EstimationPopup.tsx,334,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/Solutions/EstimationPopup.tsx,374,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/TerraformIDE.tsx,73,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/TerraformIDE.tsx,112,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,MINOR,,,components/TerraformIDE.tsx,408,typescript:S1082,"Visible, non-interactive elements with click handlers must have at least one keyboard listener."
+BUG,CRITICAL,,,lib/gcp-services.ts,572,typescript:S2871,"Provide a compare function that depends on ""String.localeCompare"", to reliably sort elements alphabetically."
+BUG,MINOR,,,public/js/designer-canvas.js,185,javascript:S4158,"Review this usage of ""$t"" as it can only be empty here."
+BUG,MAJOR,,,public/js/designer-canvas.js,344,javascript:S905,Expected an assignment or function call and instead saw an expression.
+BUG,CRITICAL,,,scripts/route-manifest.mjs,66,javascript:S2871,Provide a compare function to avoid sorting elements alphabetically.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,permission,Dockerfile,24,docker:S6470,Copying using a glob pattern might inadvertently add sensitive data to the container. Make sure it is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,permission,Dockerfile,41,docker:S6470,Copying recursively might inadvertently add sensitive data to the container. Make sure it is safe here.
+SECURITY_HOTSPOT,MINOR,HIGH,auth,Dockerfile,70,docker:S6504,Make sure no write permissions are assigned to the copied resource.
+SECURITY_HOTSPOT,MINOR,HIGH,auth,Dockerfile,72,docker:S6504,Make sure no write permissions are assigned to the copied resource.
+SECURITY_HOTSPOT,MINOR,HIGH,auth,Dockerfile,73,docker:S6504,Make sure no write permissions are assigned to the copied resource.
+SECURITY_HOTSPOT,MINOR,HIGH,auth,Dockerfile,76,docker:S6504,Make sure no write permissions are assigned to the copied resource.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,app/(marketing)/signup/page.tsx,92,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,app/(platform)/design-architecture/designer/page.tsx,2180,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,app/(platform)/design-architecture/designer/page.tsx,4004,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,app/(platform)/design-architecture/designer/page.tsx,4016,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,app/(platform)/platform/documentation/page.tsx,226,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,app/(platform)/platform/documentation/page.tsx,1031,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,app/(platform)/platform/knowledge-bank/page.tsx,290,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,app/(platform)/platform/org/[orgId]/page.tsx,277,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,app/(platform)/platform/rfp-analysis/page-new.tsx,149,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,app/(platform)/platform/rfp-analysis/page.tsx,266,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,app/(platform)/platform/rfp-analysis/page.tsx,416,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,app/(platform)/platform/voice-test/page.tsx,82,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,app/(platform)/presales-bot/page.tsx,953,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,LOW,encrypt-data,app/api/agents/_backend.ts,17,typescript:S5332,Using http protocol is insecure. Use https instead.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,app/api/ai/extract-qa/route.ts,151,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,LOW,encrypt-data,app/api/architecture/analyze/route.ts,7,typescript:S5332,Using http protocol is insecure. Use https instead.
+SECURITY_HOTSPOT,CRITICAL,LOW,encrypt-data,app/api/architecture/apply-recommendation/route.ts,7,typescript:S5332,Using http protocol is insecure. Use https instead.
+SECURITY_HOTSPOT,CRITICAL,LOW,encrypt-data,app/api/architecture/save-changes/route.ts,7,typescript:S5332,Using http protocol is insecure. Use https instead.
+SECURITY_HOTSPOT,CRITICAL,LOW,encrypt-data,app/api/chat/sessions/[sessionId]/route.ts,7,typescript:S5332,Using http protocol is insecure. Use https instead.
+SECURITY_HOTSPOT,CRITICAL,LOW,encrypt-data,app/api/chat/sessions/route.ts,7,typescript:S5332,Using http protocol is insecure. Use https instead.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,app/api/diana/calculate-intent/route.ts,110,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,app/api/diana/calculate-intent/route.ts,120,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,app/api/knowledge-bank/extract/route.ts,88,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,LOW,encrypt-data,app/api/rfp/analyze/route.ts,7,typescript:S5332,Using http protocol is insecure. Use https instead.
+SECURITY_HOTSPOT,CRITICAL,LOW,encrypt-data,app/api/rfp/chat/route.ts,6,typescript:S5332,Using http protocol is insecure. Use https instead.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,app/api/tenants/[id]/invite/route.ts,68,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,app/enterprise-platform/analytics/page.tsx,114,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,app/enterprise-platform/documentation/page.tsx,96,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,app/enterprise-platform/meeting-notes/page.tsx,121,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,app/enterprise-platform/presales-cycle/page.tsx,148,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,app/enterprise-platform/voice-chat/page.tsx,71,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,app/enterprise-platform/voice-chat/page.tsx,85,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,components/Auth/Signup.tsx,167,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,components/Chat/FormattedMessage.tsx,42,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,components/DianaDesignerChat.tsx,1293,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,components/KnowledgeBank/AIMatcherPanel.tsx,156,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,components/KnowledgeBank/BulkImportModal.tsx,122,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,components/KnowledgeBank/EntryCard.tsx,97,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,components/KnowledgeBank/EntryDetailPanel.tsx,57,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,components/KnowledgeBank/EntryDetailPanel.tsx,164,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,components/KnowledgeBank/EntryListItem.tsx,50,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,components/Landing/AnimatedHero.tsx,101,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,components/Landing/AnimatedHero.tsx,102,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,components/Landing/AnimatedHero.tsx,103,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,components/Landing/AnimatedHero.tsx,104,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,components/Landing/AnimatedHero.tsx,105,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,components/Landing/AnimatedHero.tsx,106,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,components/Landing/FloatingElements.tsx,7,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,components/Landing/FloatingElements.tsx,8,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,components/Landing/FloatingElements.tsx,9,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,components/Landing/FloatingElements.tsx,10,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,components/Landing/FloatingElements.tsx,11,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,components/Solutions/ArchitecturePopup.tsx,605,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,components/Solutions/ArchitecturePopup.tsx,606,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,components/Solutions/ArchitecturePopup.tsx,611,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,components/Solutions/ArchitecturePopup.tsx,612,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,components/Solutions/ArchitecturePopup.tsx,615,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,components/Solutions/ArchitecturePopup.tsx,617,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,components/Solutions/ArchitecturePopup.tsx,1195,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,components/Solutions/ArchitecturePopup.tsx,1196,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,components/VoiceDiana/DianaStatus.tsx,32,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,hooks/useCalculationSync.ts,291,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,hooks/useCalculationSync.ts,379,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,lib/api/response.ts,61,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,lib/database/schemas/knowledge-bank-enhanced.ts,429,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,lib/email.ts,30,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,lib/file-parsers.ts,181,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,lib/file-parsers.ts,204,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,lib/file-parsers.ts,226,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,lib/proposal/claude.ts,127,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,lib/proposal/claude.ts,136,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,lib/proposal/claude.ts,145,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,lib/proposal/cleanup.ts,164,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,lib/proposal/cleanup.ts,167,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,lib/proposal/cleanup.ts,178,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,lib/proposal/cleanup.ts,224,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,lib/proposal/document.ts,141,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,lib/proposal/document.ts,158,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,lib/proposal/validation.ts,66,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,lib/proposal/validation.ts,67,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,lib/proposal/validation.ts,68,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,lib/proposal/validation.ts,69,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,lib/proposal/validation.ts,70,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,lib/proposal/validation.ts,134,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,weak-cryptography,lib/security/index.ts,372,typescript:S2245,Make sure that using this pseudorandom number generator is safe here.
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,utils/terraformParser.ts,101,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,utils/terraformParser.ts,238,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,utils/terraformParser.ts,248,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,utils/terraformParser.ts,256,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,utils/terraformParser.ts,264,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+SECURITY_HOTSPOT,CRITICAL,MEDIUM,dos,utils/terraformParser.ts,282,typescript:S5852,"Make sure the regex used here, which is vulnerable to super-linear runtime due to backtracking, cannot lead to denial of service."
+VULNERABILITY,MAJOR,LOW,others,Dockerfile,28,docker:S6505,"Omitting ""--ignore-scripts"" can lead to the execution of shell scripts. Make sure it is safe here."
+VULNERABILITY,MAJOR,LOW,others,package.json,,text:S8564,"Dependency versions are not predictable if the lock file (package-lock.json, bun.lock, pnpm-lock.yaml or yarn.lock) is missing."
+VULNERABILITY,MAJOR,HIGH,auth,scripts/sync-cloud-armor-pricing.py,24,python:S2068,"""password"" detected here, review this potentially hard-coded credential."
+VULNERABILITY,MAJOR,HIGH,auth,scripts/sync-cloud-storage-pricing.py,18,python:S2068,"""password"" detected here, review this potentially hard-coded credential."

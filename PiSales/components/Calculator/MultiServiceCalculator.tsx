@@ -705,7 +705,7 @@ export default function MultiServiceCalculator({ onClose }: MultiServiceCalculat
                               <input
                                 type="number"
                                 value={calc.formValues[field.key] ?? field.default}
-                                onChange={(e) => handleFieldChange(calc.id, field.key, parseFloat(e.target.value) || 0)}
+                                onChange={(e) => handleFieldChange(calc.id, field.key, Number.parseFloat(e.target.value) || 0)}
                                 className={`w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${field.unit ? 'pr-12' : ''}`}
                               />
                               {field.unit && (

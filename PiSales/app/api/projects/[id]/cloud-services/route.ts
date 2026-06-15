@@ -77,7 +77,7 @@ export async function GET(
         console.log(`Returning cached cloud services for project ${projectId}`);
         return NextResponse.json({
           services: cached.services || [],
-          totalMonthlyCost: parseFloat(cached.total_monthly_cost) || 0,
+          totalMonthlyCost: Number.parseFloat(cached.total_monthly_cost) || 0,
           lastSynced: cached.last_synced,
           provider: 'gcp',
           gcpProjectId: cached.gcp_project_id,
@@ -179,7 +179,7 @@ export async function GET(
           let totalDiskGb = 0;
           for (const disk of instance.disks || []) {
             if (disk.diskSizeGb) {
-              totalDiskGb += parseInt(disk.diskSizeGb);
+              totalDiskGb += Number.parseInt(disk.diskSizeGb);
             }
           }
           

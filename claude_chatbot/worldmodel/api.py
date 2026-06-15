@@ -4,26 +4,15 @@ import os
 import uuid
 from typing import Dict
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 
 from cache import cache, generate_principal_cache_key
 from auth import require_auth_user
-from graphrag.embeddings_jina import get_jina_client_from_env
-from neo4j import GraphDatabase
 
 from .engine import build_metric, monte_carlo_cost_projection
 from .models import SimulationRequest, SimulationResponse, SimulationResult, WorldState, WorldStateEdge, WorldStateEntity, WorldStateRequest
 
 router = APIRouter(prefix="/api/worldmodel", tags=["worldmodel"])
-
-
-def _neo4j_driver():
-    uri = os.getenv("NEO4J_URI")
-    username = os.getenv("NEO4J_USERNAME")
-    password = os.getenv("NEO4J_PASSWORD")
-    if not uri or not username or not password:
-        return None
-    return GraphDatabase.driver(uri, auth=(username, password))
 
 
 @router.get("/health")
@@ -48,64 +37,47 @@ async def state(req: WorldStateRequest, user: Dict = Depends(require_auth_user))
     if cached is not None:
         return cached
 
-    jina = get_jina_client_from_env()
-    if jina is None:
-        raise HTTPException(status_code=400, detail="JINA_API_KEY not configured")
+    # Graph + world-model run on the in-memory NetworkX store populated via
+    # graphrag ingestion (Neo4j removed; Qdrant handles vector retrieval). This
+    # is best-effort and returns an empty state if nothing has been ingested in
+    # this server process.
+    from graphrag.api import _get_graph_store
 
-    drv = _neo4j_driver()
-    if drv is None:
-        raise HTTPException(status_code=400, detail="Neo4j not configured")
+    graph = _get_graph_store()
+    found = graph.search_entities(req.query, limit=req.max_entities)
 
-    embedding = jina.embed_query(req.query)
+    entities = [
+        WorldStateEntity(
+            id=str(e.id),
+            type=str(e.type or "Entity"),
+            name=str(e.name or e.id),
+            properties=dict(e.properties or {}),
+        )
+        for e in found
+    ]
 
-    cypher = """
-    CALL db.index.vector.queryNodes('chunk_embedding', 10, $embedding)
-    YIELD node AS chunk, score
-    WITH chunk
-    OPTIONAL MATCH (chunk)-[:MENTIONS]->(e:Entity)
-    WITH collect(DISTINCT e)[0..$max_entities] AS entities
-    UNWIND entities AS e
-    OPTIONAL MATCH (e)-[r]->(e2:Entity)
-    WHERE e2 IS NOT NULL
-    RETURN collect(DISTINCT e) AS entities,
-           collect(DISTINCT {type:type(r), from_id:e.id, to_id:e2.id, props:properties(r)}) AS rels
-    """
-
-    with drv.session() as s:
-        rec = s.run(cypher, embedding=embedding, max_entities=req.max_entities).single()
-        if not rec:
-            result = WorldState(query=req.query, entities=[], edges=[], notes=["No matches"])
-            cache.set(cache_key, result.model_dump(mode="json"), ttl)
-            return result
-
-        entities = []
-        for n in rec["entities"] or []:
-            props = dict(n)
-            entities.append(
-                WorldStateEntity(
-                    id=str(props.get("id")),
-                    type=str(props.get("type") or "Entity"),
-                    name=str(props.get("name") or props.get("id")),
-                    properties={k: v for k, v in props.items() if k not in {"id", "type", "name"}},
+    edges = []
+    seen_edges = set()
+    for i in range(len(found) - 1):
+        for pth in graph.paths_between(found[i].id, found[i + 1].id, max_hops=2, limit=2):
+            for r in pth.relationships:
+                key = (r.from_id, r.type, r.to_id)
+                if key in seen_edges:
+                    continue
+                seen_edges.add(key)
+                edges.append(
+                    WorldStateEdge(
+                        type=str(r.type or "RELATED"),
+                        from_id=str(r.from_id or ""),
+                        to_id=str(r.to_id or ""),
+                        properties=dict(r.properties or {}),
+                    )
                 )
-            )
 
-        edges = []
-        for r in rec["rels"] or []:
-            if not r:
-                continue
-            edges.append(
-                WorldStateEdge(
-                    type=str(r.get("type") or "RELATED"),
-                    from_id=str(r.get("from_id") or ""),
-                    to_id=str(r.get("to_id") or ""),
-                    properties=dict(r.get("props") or {}),
-                )
-            )
-
-        result = WorldState(query=req.query, entities=entities, edges=edges, notes=[])
-        cache.set(cache_key, result.model_dump(mode="json"), ttl)
-        return result
+    notes = [] if entities else ["No matches"]
+    result = WorldState(query=req.query, entities=entities, edges=edges, notes=notes)
+    cache.set(cache_key, result.model_dump(mode="json"), ttl)
+    return result
 
 
 @router.post("/simulate", response_model=SimulationResponse)

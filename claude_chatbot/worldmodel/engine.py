@@ -2,57 +2,14 @@ from __future__ import annotations
 
 import math
 import random
-from dataclasses import dataclass
-from typing import Dict, List, Tuple
+from typing import List, Tuple
 
-from neo4j import GraphDatabase
+from .models import SimulationMetric
 
-from .models import SimulationMetric, SimulationResult, WorldState, WorldStateEdge, WorldStateEntity
-
-
-@dataclass
-class Neo4jConn:
-    uri: str
-    username: str
-    password: str
-
-
-class WorldModelEngine:
-    """Neo4j-backed world model geared for presales / solution-architect decision support.
-
-    This engine intentionally focuses on:
-    - scenario comparison
-    - uncertainty quantification (Monte Carlo)
-    - explicit assumptions
-
-    It does NOT claim true causal identification; it produces explainable projections.
-    """
-
-    def __init__(self, conn: Neo4jConn):
-        self._driver = GraphDatabase.driver(conn.uri, auth=(conn.username, conn.password))
-
-    def close(self) -> None:
-        self._driver.close()
-
-    def build_state(self, query: str, max_entities: int = 25) -> WorldState:
-        """Build a state snapshot by combining vector retrieval (Chunk) + nearby graph neighborhood."""
-        # 1) Get top chunk matches (vector index), then expand to nearby entities via MENTIONS edges if present.
-        cypher = """
-        // Vector search over Chunk nodes
-        CALL db.index.vector.queryNodes('chunk_embedding', 10, $embedding)
-        YIELD node AS chunk, score
-        WITH chunk, score
-        OPTIONAL MATCH (chunk)-[:MENTIONS]->(e:Entity)
-        WITH collect(DISTINCT e)[0..$max_entities] AS entities
-        UNWIND entities AS e
-        OPTIONAL MATCH (e)-[r]->(e2:Entity)
-        WITH collect(DISTINCT e) AS es, collect(DISTINCT {type:type(r), from_id:e.id, to_id:e2.id, props:properties(r)}) AS rels
-        RETURN es AS entities, rels AS rels
-        """
-
-        # We pass embedding from the caller (computed outside).
-        # For now, we keep this pure and let API layer compute embedding.
-        raise NotImplementedError("Embedding must be supplied by API layer")
+# The world-model graph snapshot now lives in ``worldmodel/api.py`` and reads
+# from the in-memory NetworkX graph store (Neo4j removed; Qdrant handles
+# vectors). This module keeps the pure, dependency-free Monte-Carlo helpers
+# used by the ``/simulate`` endpoint.
 
 
 def summarize_samples(samples: List[float]) -> Tuple[float, float, float]:

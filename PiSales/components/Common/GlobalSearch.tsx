@@ -131,6 +131,7 @@ export default function GlobalSearch() {
       <div 
         className="absolute inset-0 bg-black/40 backdrop-blur-sm"
         onClick={() => setIsOpen(false)}
+        onKeyDown={(e) => { if (e.key === "Escape" || e.key === "Enter") setIsOpen(false); }}
       />
       
       {/* Search Dialog */}

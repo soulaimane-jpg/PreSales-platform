@@ -57,7 +57,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
     );
     
     if (mgmtPricing.rows.length > 0) {
-      const hourlyPrice = parseFloat(mgmtPricing.rows[0].price_per_hour);
+      const hourlyPrice = Number.parseFloat(mgmtPricing.rows[0].price_per_hour);
       const mgmtCost = hourlyPrice * hoursPerMonth * body.cluster_count;
       
       if (hourlyPrice > 0) {
@@ -97,7 +97,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
         
         // vCPU cost
         if (body.vcpu_hours && body.vcpu_hours > 0) {
-          const vcpuPrice = parseFloat(pricing.vcpu_price_per_hour);
+          const vcpuPrice = Number.parseFloat(pricing.vcpu_price_per_hour);
           const vcpuCost = vcpuPrice * body.vcpu_hours;
           
           breakdown.push({
@@ -114,7 +114,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
         
         // Memory cost
         if (body.memory_gib_hours && body.memory_gib_hours > 0) {
-          const memPrice = parseFloat(pricing.memory_price_per_gb_hour);
+          const memPrice = Number.parseFloat(pricing.memory_price_per_gb_hour);
           const memCost = memPrice * body.memory_gib_hours;
           
           breakdown.push({

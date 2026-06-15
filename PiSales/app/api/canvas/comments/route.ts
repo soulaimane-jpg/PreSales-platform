@@ -110,7 +110,7 @@ export async function DELETE(request: NextRequest) {
   }
 
   try {
-    await platformPool.query('DELETE FROM canvas_comments WHERE id = $1', [parseInt(id)]);
+    await platformPool.query('DELETE FROM canvas_comments WHERE id = $1', [Number.parseInt(id)]);
     return NextResponse.json({ success: true });
   } catch (error: any) {
     console.error('Error deleting canvas comment:', error);

@@ -120,10 +120,10 @@ export async function GET(request: NextRequest) {
       FROM deals WHERE closed_at IS NOT NULL ${projectFilter}`, params
     );
 
-    const totalCount = parseInt(totalDeals.rows[0]?.total || '0');
-    const closedCount = parseInt(closedDeals.rows[0]?.total || '0');
-    const wonCount = parseInt(wonDeals.rows[0]?.total || '0');
-    const wonRevenue = parseFloat(wonDeals.rows[0]?.revenue || '0');
+    const totalCount = Number.parseInt(totalDeals.rows[0]?.total || '0');
+    const closedCount = Number.parseInt(closedDeals.rows[0]?.total || '0');
+    const wonCount = Number.parseInt(wonDeals.rows[0]?.total || '0');
+    const wonRevenue = Number.parseFloat(wonDeals.rows[0]?.revenue || '0');
     const winRate = closedCount > 0 ? Math.round((wonCount / closedCount) * 100) : 0;
 
     return NextResponse.json({
@@ -133,8 +133,8 @@ export async function GET(request: NextRequest) {
         won_deals: wonCount,
         won_revenue: wonRevenue,
         win_rate: winRate,
-        avg_cycle_days: Math.round(parseFloat(avgCycleTime.rows[0]?.avg_days || '0')),
-        pipeline_value: parseFloat(
+        avg_cycle_days: Math.round(Number.parseFloat(avgCycleTime.rows[0]?.avg_days || '0')),
+        pipeline_value: Number.parseFloat(
           (await platformPool.query(
             `SELECT COALESCE(SUM(value), 0) as total FROM deals WHERE outcome IS NULL ${projectFilter}`, params
           )).rows[0]?.total || '0'

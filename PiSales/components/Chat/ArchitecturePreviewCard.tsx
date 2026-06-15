@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Code2, Eye, ChevronRight, Layers } from 'lucide-react';
+import { Code2, Eye, ChevronRight, Layers, Sparkles } from 'lucide-react';
 import { Node, Edge } from '@xyflow/react';
 
 interface ArchitecturePreviewCardProps {
@@ -10,6 +10,7 @@ interface ArchitecturePreviewCardProps {
   edges: Edge[];
   timestamp?: string;
   onView?: () => void;
+  onOpenDiana?: () => void;
   onMoveToCanvas?: () => void;
   isLatest?: boolean;
   version?: string;
@@ -21,6 +22,7 @@ export default function ArchitecturePreviewCard({
   edges,
   timestamp,
   onView,
+  onOpenDiana,
   onMoveToCanvas,
   isLatest = true,
   version
@@ -78,6 +80,15 @@ export default function ArchitecturePreviewCard({
             >
               <Eye className="w-3.5 h-3.5" />
               Preview
+            </button>
+          )}
+          {onOpenDiana && (
+            <button
+              onClick={onOpenDiana}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-amber-700 hover:text-amber-900 hover:bg-amber-100 rounded-lg transition-colors"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              Diana Canvas
             </button>
           )}
           {onMoveToCanvas && (

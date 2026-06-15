@@ -81,29 +81,33 @@ def _db_cursor():
 
 
 def apply_migrations() -> bool:
-    """Apply ``migrations/005_agents.sql`` (idempotent).
+    """Apply every ``migrations/0*.sql`` in sorted order (all idempotent).
 
     Returns ``True`` on success, ``False`` if no DB is available or an
     error occurred.  Never raises — startup must not fail because the
     multi-agent layer can't talk to Postgres.
     """
 
-    path = _MIGRATIONS_DIR / "005_agents.sql"
-    if not path.exists():
-        logger.warning("agents.persistence: migration file missing: %s", path)
+    files = sorted(_MIGRATIONS_DIR.glob("0*.sql"))
+    if not files:
+        logger.warning("agents.persistence: no migration files found in %s", _MIGRATIONS_DIR)
         return False
 
-    sql = path.read_text(encoding="utf-8")
-    with _db_cursor() as cur:
-        if cur is None:
-            return False
-        try:
-            cur.execute(sql)
-            logger.info("agents.persistence: migration 005_agents applied")
-            return True
-        except Exception as exc:
-            logger.exception("agents.persistence: migration 005_agents failed: %s", exc)
-            return False
+    all_ok = True
+    for path in files:
+        sql = path.read_text(encoding="utf-8")
+        # Each migration runs in its own transaction so one failure does not
+        # poison the others.
+        with _db_cursor() as cur:
+            if cur is None:
+                return False
+            try:
+                cur.execute(sql)
+                logger.info("agents.persistence: migration %s applied", path.name)
+            except Exception as exc:
+                logger.exception("agents.persistence: migration %s failed: %s", path.name, exc)
+                all_ok = False
+    return all_ok
 
 
 # ---------------------------------------------------------------------------
@@ -175,26 +179,50 @@ def record_run_finish(run: AgentRun) -> None:
                 ),
             )
             for inv in run.specialist_responses:
+                inv_id = str(uuid.uuid4())
                 cur.execute(
                     """
                     INSERT INTO specialist_invocations (
                         id, run_id, specialist_id, status, response,
-                        tools_used, tokens, duration_ms, error_message,
+                        tools_used, tokens, cost_usd, duration_ms, error_message,
                         started_at, completed_at
-                    ) VALUES (%s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s, %s, NOW(), NOW())
+                    ) VALUES (%s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s, %s, %s, NOW(), NOW())
                     """,
                     (
-                        str(uuid.uuid4()),
+                        inv_id,
                         run.run_id,
                         inv.specialist_id,
                         inv.status,
                         inv.text,
                         json.dumps(inv.tools_used, default=str),
                         json.dumps(inv.tokens, default=str),
+                        inv.cost_usd,
                         inv.duration_ms,
                         inv.error,
                     ),
                 )
+                # Per-tool-call audit (queryable across runs) — best effort.
+                for tu in (inv.tools_used or []):
+                    if not isinstance(tu, dict):
+                        continue
+                    cur.execute(
+                        """
+                        INSERT INTO tool_invocations (
+                            id, run_id, specialist_invocation_id, specialist_id,
+                            tool, status, latency_ms, mock, created_at
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                        """,
+                        (
+                            str(uuid.uuid4()),
+                            run.run_id,
+                            inv_id,
+                            inv.specialist_id,
+                            tu.get("tool"),
+                            tu.get("status"),
+                            tu.get("latency_ms"),
+                            bool(tu.get("mock", False)),
+                        ),
+                    )
         except Exception as exc:
             logger.warning("agents.persistence: record_run_finish failed: %s", exc)
 

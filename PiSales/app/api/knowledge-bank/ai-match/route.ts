@@ -71,7 +71,7 @@ export async function POST(request: NextRequest) {
             win_rate: row.win_rate,
             created_by_name: row.created_by_name,
           },
-          score: parseFloat(row.match_score) || 0,
+          score: Number.parseFloat(row.match_score) || 0,
         }));
 
         matches.push({

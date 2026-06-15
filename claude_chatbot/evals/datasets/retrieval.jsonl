@@ -1,0 +1,6 @@
+# Golden retrieval cases (recall@k) — one JSON object per line; '#' lines ignored.
+# Fields: id, query, relevant (chunk/source ids the retriever SHOULD surface), k, note.
+# Populate from real RAG corpus ids before Phase 2 (WS2.x). With no active
+# cases the retrieval suite reports "skipped" rather than failing.
+# Example (commented out until the corpus ids are known):
+# {"id": "gcs-classes", "query": "What are the GCS storage classes?", "relevant": ["gcs-storage-classes#0"], "k": 8}

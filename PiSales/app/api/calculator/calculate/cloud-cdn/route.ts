@@ -75,12 +75,12 @@ export async function POST(request: NextRequest): Promise<NextResponse<Calculati
     
     cdnPricing.rows.forEach((row: { region: string; cache_egress_price_per_gb: string; cache_fill_price_per_gb: string; cache_lookup_price_per_10k: string }) => {
       const region = row.region.toLowerCase();
-      pricing.cache_egress[region] = parseFloat(row.cache_egress_price_per_gb);
+      pricing.cache_egress[region] = Number.parseFloat(row.cache_egress_price_per_gb);
       if (row.cache_fill_price_per_gb) {
-        pricing.cache_fill[region] = parseFloat(row.cache_fill_price_per_gb);
+        pricing.cache_fill[region] = Number.parseFloat(row.cache_fill_price_per_gb);
       }
       if (row.cache_lookup_price_per_10k) {
-        pricing.cache_lookup = parseFloat(row.cache_lookup_price_per_10k);
+        pricing.cache_lookup = Number.parseFloat(row.cache_lookup_price_per_10k);
       }
     });
 

@@ -480,7 +480,6 @@ const AZURE_ICON_MAP: Record<string, string> = {
   'azure_sql': '10130-icon-service-SQL-Database',
   'sql_database': '10130-icon-service-SQL-Database',
   'azure_synapse': '00036-icon-service-SQL-Data-Warehouses',
-  'synapse_analytics': '00036-icon-service-SQL-Data-Warehouses',
   'azure_event_hub': '00039-icon-service-Event-Hubs',
   'event_hubs': '00039-icon-service-Event-Hubs',
   'azure_event_grid': '10206-icon-service-Event-Grid-Topics',
@@ -639,64 +638,30 @@ const AZURE_ICON_MAP: Record<string, string> = {
   'azure_migrate': '10281-icon-service-Azure-Migrate',
   'blueprints': '00006-icon-service-Blueprints',
   // ── Sidebar-style dash keys (aliases for drag-drop from Cloud Services panel) ──
-  'virtual_machine': '10021-icon-service-Virtual-Machine',
-  'app_services': '10035-icon-service-App-Services',
-  'container_instances': '10104-icon-service-Container-Instances',
-  'kubernetes_services': '10023-icon-service-Kubernetes-Services',
-  'function_apps': '10029-icon-service-Function-Apps',
-  'storage_accounts': '10086-icon-service-Storage-Accounts',
   'blob_block': '10780-icon-service-Blob-Block',
-  'sql_database': '10130-icon-service-SQL-Database',
-  'azure_cosmos_db': '10121-icon-service-Azure-Cosmos-DB',
-  'sql_managed_instance': '10136-icon-service-SQL-Managed-Instance',
   'database_mysql_server': '10122-icon-service-Azure-Database-MySQL-Server',
   'database_postgresql_server': '10131-icon-service-Azure-Database-PostgreSQL-Server',
-  'virtual_networks': '10061-icon-service-Virtual-Networks',
-  'load_balancers': '10062-icon-service-Load-Balancers',
-  'application_gateways': '10076-icon-service-Application-Gateways',
   'cdn_profiles': '00056-icon-service-CDN-Profiles',
   'expressroute_circuits': '10079-icon-service-ExpressRoute-Circuits',
-  'cognitive_services': '10162-icon-service-Cognitive-Services',
-  'bot_services': '10165-icon-service-Bot-Services',
-  'machine_learning': '10166-icon-service-Machine-Learning',
-  'cache_redis': '10137-icon-service-Cache-Redis',
-  'container_registries': '10105-icon-service-Container-Registries',
-  'data_lake_storage_gen1': '10090-icon-service-Data-Lake-Storage-Gen1',
-  'dns_zones': '10064-icon-service-DNS-Zones',
   'api_management_services': '10042-icon-service-API-Management-Services',
-  'event_hubs': '00039-icon-service-Event-Hubs',
   'event_grid_topics': '10206-icon-service-Event-Grid-Topics',
-  'service_bus': '10836-icon-service-Azure-Service-Bus',
   'data_factories': '10126-icon-service-Data-Factories',
-  'iot_hub': '10182-icon-service-IoT-Hub',
-  'azure_devops': '10261-icon-service-Azure-DevOps',
-  'azure_sentinel': '10248-icon-service-Azure-Sentinel',
   'key_vaults': '10245-icon-service-Key-Vaults',
   'entra_domain_services': '10222-icon-service-Entra-Domain-Services',
   'microsoft_defender_for_cloud': '10241-icon-service-Microsoft-Defender-for-Cloud',
   'recovery_services_vaults': '00017-icon-service-Recovery-Services-Vaults',
-  'azure_databricks': '10787-icon-service-Azure-Databricks',
-  'synapse_analytics': '00606-icon-service-Azure-Synapse-Analytics',
   'hdinsight_clusters': '10142-icon-service-HD-Insight-Clusters',
   'stream_analytics_jobs': '00042-icon-service-Stream-Analytics-Jobs',
-  'logic_apps': '10363-icon-service-Logic-Apps-Custom-Connector',
-  'azure_spring_apps': '10370-icon-service-Azure-Spring-Apps',
-  'app_service_plans': '00046-icon-service-App-Service-Plans',
   'azure_data_explorer_clusters': '10145-icon-service-Azure-Data-Explorer-Clusters',
   'traffic_manager_profiles': '10065-icon-service-Traffic-Manager-Profiles',
   'virtual_network_gateways': '10063-icon-service-Virtual-Network-Gateways',
-  'application_insights': '00012-icon-service-Application-Insights',
   'automation_accounts': '00022-icon-service-Automation-Accounts',
-  'firewalls': '10084-icon-service-Firewalls',
   'web_application_firewall_policies': '10362-icon-service-Web-Application-Firewall-Policies(WAF)',
   'azure_maps_accounts': '10185-icon-service-Azure-Maps-Accounts',
   'iot_central_applications': '10184-icon-service-IoT-Central-Applications',
   'notification_hubs': '10045-icon-service-Notification-Hubs',
   'azure_signalr': '10337-icon-service-SignalR',
   'batch_accounts': '10023-icon-service-Kubernetes-Services',
-  'managed_identities': '10227-icon-service-Entra-Managed-Identities',
-  'azure_policy': '10316-icon-service-Policy',
-  'front_door_and_cdn_profiles': '10073-icon-service-Front-Door-and-CDN-Profiles',
 };
 
 const getServiceIconPath = (serviceKey: string, provider?: string): string => {
@@ -1870,10 +1835,11 @@ const ServiceConfigurationPopup = ({
     const isEnterprise = config.serviceTier === 'Cloud Armor Enterprise';
     
     return createPortal(
-      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]" onClick={onClose}>
+      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]" onClick={onClose} onKeyDown={(e) => { if (e.key === "Escape" || e.key === "Enter") onClose(); }}>
         <div 
           className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[85vh] overflow-y-auto"
           onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
         >
           {/* Header */}
           <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between z-10">
@@ -1944,7 +1910,7 @@ const ServiceConfigurationPopup = ({
                     <input
                       type="number"
                       value={config.requestsGloballyScoped as number}
-                      onChange={(e) => updateField('requestsGloballyScoped', parseInt(e.target.value) || 0)}
+                      onChange={(e) => updateField('requestsGloballyScoped', Number.parseInt(e.target.value) || 0)}
                       className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                       min="0"
                     />
@@ -1967,7 +1933,7 @@ const ServiceConfigurationPopup = ({
                     <input
                       type="number"
                       value={config.requestsRegionallyScoped as number}
-                      onChange={(e) => updateField('requestsRegionallyScoped', parseInt(e.target.value) || 0)}
+                      onChange={(e) => updateField('requestsRegionallyScoped', Number.parseInt(e.target.value) || 0)}
                       className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                       min="0"
                     />
@@ -1990,7 +1956,7 @@ const ServiceConfigurationPopup = ({
                     <input
                       type="number"
                       value={config.securityPolicies as number}
-                      onChange={(e) => updateField('securityPolicies', parseInt(e.target.value) || 0)}
+                      onChange={(e) => updateField('securityPolicies', Number.parseInt(e.target.value) || 0)}
                       className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                       min="0"
                     />
@@ -2012,7 +1978,7 @@ const ServiceConfigurationPopup = ({
                     <input
                       type="number"
                       value={config.rules as number}
-                      onChange={(e) => updateField('rules', parseInt(e.target.value) || 0)}
+                      onChange={(e) => updateField('rules', Number.parseInt(e.target.value) || 0)}
                       className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                       min="0"
                     />
@@ -2039,7 +2005,7 @@ const ServiceConfigurationPopup = ({
                     <input
                       type="number"
                       value={config.protectedResources as number}
-                      onChange={(e) => updateField('protectedResources', parseInt(e.target.value) || 0)}
+                      onChange={(e) => updateField('protectedResources', Number.parseInt(e.target.value) || 0)}
                       className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                       min="0"
                     />
@@ -2061,7 +2027,7 @@ const ServiceConfigurationPopup = ({
                     <input
                       type="number"
                       value={config.cloudLoadBalancing as number}
-                      onChange={(e) => updateField('cloudLoadBalancing', parseInt(e.target.value) || 0)}
+                      onChange={(e) => updateField('cloudLoadBalancing', Number.parseInt(e.target.value) || 0)}
                       className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                       min="0"
                     />
@@ -2084,7 +2050,7 @@ const ServiceConfigurationPopup = ({
                     <input
                       type="number"
                       value={config.cloudCDN as number}
-                      onChange={(e) => updateField('cloudCDN', parseInt(e.target.value) || 0)}
+                      onChange={(e) => updateField('cloudCDN', Number.parseInt(e.target.value) || 0)}
                       className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                       min="0"
                     />
@@ -2107,7 +2073,7 @@ const ServiceConfigurationPopup = ({
                     <input
                       type="number"
                       value={config.networkLoadBalancer as number}
-                      onChange={(e) => updateField('networkLoadBalancer', parseInt(e.target.value) || 0)}
+                      onChange={(e) => updateField('networkLoadBalancer', Number.parseInt(e.target.value) || 0)}
                       className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                       min="0"
                     />
@@ -2263,10 +2229,11 @@ const ServiceConfigurationPopup = ({
     const dataUnitOptions = ['GiB', 'TiB'];
 
     return createPortal(
-      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]" onClick={onClose}>
+      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]" onClick={onClose} onKeyDown={(e) => { if (e.key === "Escape" || e.key === "Enter") onClose(); }}>
         <div
           className="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[85vh] overflow-y-auto"
           onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
         >
           <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between z-10">
             <h2 className="text-xl font-semibold text-gray-900">Cloud Load Balancing configuration</h2>
@@ -2329,7 +2296,7 @@ const ServiceConfigurationPopup = ({
                 <input
                   type="number"
                   value={Number(config.forwardingRules) || 0}
-                  onChange={(e) => updateField('forwardingRules', parseInt(e.target.value) || 0)}
+                  onChange={(e) => updateField('forwardingRules', Number.parseInt(e.target.value) || 0)}
                   className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                   min="0"
                 />
@@ -2349,7 +2316,7 @@ const ServiceConfigurationPopup = ({
                   <input
                     type="number"
                     value={Number(config.inboundData) || 0}
-                    onChange={(e) => updateField('inboundData', parseInt(e.target.value) || 0)}
+                    onChange={(e) => updateField('inboundData', Number.parseInt(e.target.value) || 0)}
                     className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                     min="0"
                   />
@@ -2379,7 +2346,7 @@ const ServiceConfigurationPopup = ({
                   <input
                     type="number"
                     value={Number(config.outboundData) || 0}
-                    onChange={(e) => updateField('outboundData', parseInt(e.target.value) || 0)}
+                    onChange={(e) => updateField('outboundData', Number.parseInt(e.target.value) || 0)}
                     className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                     min="0"
                   />
@@ -2429,7 +2396,7 @@ const ServiceConfigurationPopup = ({
                     <input
                       type="number"
                       value={Number(config.proxyInstances) || 0}
-                      onChange={(e) => updateField('proxyInstances', parseInt(e.target.value) || 0)}
+                      onChange={(e) => updateField('proxyInstances', Number.parseInt(e.target.value) || 0)}
                       className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                       min="0"
                     />
@@ -2449,7 +2416,7 @@ const ServiceConfigurationPopup = ({
                   <input
                     type="number"
                     value={Number(config.dataProcessed) || 0}
-                    onChange={(e) => updateField('dataProcessed', parseInt(e.target.value) || 0)}
+                    onChange={(e) => updateField('dataProcessed', Number.parseInt(e.target.value) || 0)}
                     className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                     min="0"
                   />
@@ -2586,10 +2553,11 @@ const ServiceConfigurationPopup = ({
     const locations = getLocations();
     
     return createPortal(
-      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]" onClick={onClose}>
+      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]" onClick={onClose} onKeyDown={(e) => { if (e.key === "Escape" || e.key === "Enter") onClose(); }}>
         <div 
           className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[85vh] overflow-y-auto"
           onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
         >
           {/* Header */}
           <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between z-10">
@@ -2707,7 +2675,7 @@ const ServiceConfigurationPopup = ({
                 <input
                   type="number"
                   value={config.totalStorage as number}
-                  onChange={(e) => updateField('totalStorage', parseInt(e.target.value) || 0)}
+                  onChange={(e) => updateField('totalStorage', Number.parseInt(e.target.value) || 0)}
                   className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                   min="0"
                 />
@@ -2739,7 +2707,7 @@ const ServiceConfigurationPopup = ({
                   <input
                     type="number"
                     value={config.dataRetrievalAmount as number}
-                    onChange={(e) => updateField('dataRetrievalAmount', parseInt(e.target.value) || 0)}
+                    onChange={(e) => updateField('dataRetrievalAmount', Number.parseInt(e.target.value) || 0)}
                     className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                     min="0"
                   />
@@ -2772,7 +2740,7 @@ const ServiceConfigurationPopup = ({
                   <input
                     type="number"
                     value={config.monthlyDataWritten as number || 0}
-                    onChange={(e) => updateField('monthlyDataWritten', parseInt(e.target.value) || 0)}
+                    onChange={(e) => updateField('monthlyDataWritten', Number.parseInt(e.target.value) || 0)}
                     className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                     min="0"
                   />
@@ -2805,7 +2773,7 @@ const ServiceConfigurationPopup = ({
                   <input
                     type="number"
                     value={config.monthlyDataRead as number || 0}
-                    onChange={(e) => updateField('monthlyDataRead', parseInt(e.target.value) || 0)}
+                    onChange={(e) => updateField('monthlyDataRead', Number.parseInt(e.target.value) || 0)}
                     className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                     min="0"
                   />
@@ -2840,7 +2808,7 @@ const ServiceConfigurationPopup = ({
                     <input
                       type="number"
                       value={config.classAOperations as number}
-                      onChange={(e) => updateField('classAOperations', parseInt(e.target.value) || 0)}
+                      onChange={(e) => updateField('classAOperations', Number.parseInt(e.target.value) || 0)}
                       className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                       min="0"
                     />
@@ -2862,7 +2830,7 @@ const ServiceConfigurationPopup = ({
                     <input
                       type="number"
                       value={config.classBOperations as number}
-                      onChange={(e) => updateField('classBOperations', parseInt(e.target.value) || 0)}
+                      onChange={(e) => updateField('classBOperations', Number.parseInt(e.target.value) || 0)}
                       className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                       min="0"
                     />
@@ -2917,7 +2885,7 @@ const ServiceConfigurationPopup = ({
                 <input
                   type="number"
                   value={config.dataTransfer as number}
-                  onChange={(e) => updateField('dataTransfer', parseInt(e.target.value) || 0)}
+                  onChange={(e) => updateField('dataTransfer', Number.parseInt(e.target.value) || 0)}
                   className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                   min="0"
                 />
@@ -3035,10 +3003,11 @@ const ServiceConfigurationPopup = ({
   // Render Pub/Sub specific form
   if (serviceKey === 'pubsub') {
     return createPortal(
-      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]" onClick={onClose}>
+      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]" onClick={onClose} onKeyDown={(e) => { if (e.key === "Escape" || e.key === "Enter") onClose(); }}>
         <div 
           className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[85vh] overflow-y-auto"
           onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
         >
           {/* Header */}
           <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between z-10">
@@ -3062,7 +3031,7 @@ const ServiceConfigurationPopup = ({
                 <input
                   type="number"
                   value={config.publishedData as number}
-                  onChange={(e) => updateField('publishedData', parseInt(e.target.value) || 0)}
+                  onChange={(e) => updateField('publishedData', Number.parseInt(e.target.value) || 0)}
                   className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                   min="0"
                 />
@@ -3118,7 +3087,7 @@ const ServiceConfigurationPopup = ({
                   <input
                     type="number"
                     value={config.topicRetentionDays as number}
-                    onChange={(e) => updateField('topicRetentionDays', parseInt(e.target.value) || 0)}
+                    onChange={(e) => updateField('topicRetentionDays', Number.parseInt(e.target.value) || 0)}
                     className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                     min="0"
                   />
@@ -3140,7 +3109,7 @@ const ServiceConfigurationPopup = ({
                   <input
                     type="number"
                     value={config.subscriptions as number}
-                    onChange={(e) => updateField('subscriptions', parseInt(e.target.value) || 0)}
+                    onChange={(e) => updateField('subscriptions', Number.parseInt(e.target.value) || 0)}
                     className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                     min="0"
                   />
@@ -3167,7 +3136,7 @@ const ServiceConfigurationPopup = ({
                   <input
                     type="number"
                     value={config.retainedSubscriptions as number}
-                    onChange={(e) => updateField('retainedSubscriptions', parseInt(e.target.value) || 0)}
+                    onChange={(e) => updateField('retainedSubscriptions', Number.parseInt(e.target.value) || 0)}
                     className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                     min="0"
                   />
@@ -3189,7 +3158,7 @@ const ServiceConfigurationPopup = ({
                   <input
                     type="number"
                     value={config.retentionWindowDays as number}
-                    onChange={(e) => updateField('retentionWindowDays', parseInt(e.target.value) || 0)}
+                    onChange={(e) => updateField('retentionWindowDays', Number.parseInt(e.target.value) || 0)}
                     className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                     min="0"
                   />
@@ -3216,7 +3185,7 @@ const ServiceConfigurationPopup = ({
                   <input
                     type="number"
                     value={config.snapshots as number}
-                    onChange={(e) => updateField('snapshots', parseInt(e.target.value) || 0)}
+                    onChange={(e) => updateField('snapshots', Number.parseInt(e.target.value) || 0)}
                     className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                     min="0"
                   />
@@ -3238,7 +3207,7 @@ const ServiceConfigurationPopup = ({
                   <input
                     type="number"
                     value={config.snapshotRetentionDays as number}
-                    onChange={(e) => updateField('snapshotRetentionDays', parseInt(e.target.value) || 0)}
+                    onChange={(e) => updateField('snapshotRetentionDays', Number.parseInt(e.target.value) || 0)}
                     className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                     min="0"
                   />
@@ -3415,7 +3384,7 @@ const ServiceConfigurationPopup = ({
             onChange={(e) => {
               const stepValue = step ?? 1;
               const minValue = min ?? 0;
-              const raw = parseInt(e.target.value);
+              const raw = Number.parseInt(e.target.value);
               const parsed = Number.isFinite(raw) ? raw : 0;
               const normalized = stepValue === 1 ? parsed : Math.round(parsed / stepValue) * stepValue;
               updateField(fieldKey, Math.max(minValue, normalized));
@@ -3440,10 +3409,11 @@ const ServiceConfigurationPopup = ({
     );
 
     return createPortal(
-      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]" onClick={onClose}>
+      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]" onClick={onClose} onKeyDown={(e) => { if (e.key === "Escape" || e.key === "Enter") onClose(); }}>
         <div
           className="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[85vh] overflow-y-auto"
           onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
         >
           <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between z-10">
             <h2 className="text-xl font-semibold text-gray-900">compute engine configuration</h2>
@@ -3684,7 +3654,7 @@ const ServiceConfigurationPopup = ({
                         <input
                           type="number"
                           value={config.totalInstanceUsageTime as number}
-                          onChange={(e) => updateField('totalInstanceUsageTime', parseInt(e.target.value) || 0)}
+                          onChange={(e) => updateField('totalInstanceUsageTime', Number.parseInt(e.target.value) || 0)}
                           className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                           min={0}
                         />
@@ -3741,7 +3711,7 @@ const ServiceConfigurationPopup = ({
                         type="number"
                         value={config.instancesEphemeralPublicIp as number}
                         onChange={(e) => {
-                          const raw = parseInt(e.target.value) || 0;
+                          const raw = Number.parseInt(e.target.value) || 0;
                           const max = Number(config.numberOfInstances) || 0;
                           updateField('instancesEphemeralPublicIp', Math.max(0, Math.min(max, raw)));
                         }}
@@ -3777,7 +3747,7 @@ const ServiceConfigurationPopup = ({
                         type="number"
                         value={config.instancesStaticPublicIp as number}
                         onChange={(e) => {
-                          const raw = parseInt(e.target.value) || 0;
+                          const raw = Number.parseInt(e.target.value) || 0;
                           const max = Number(config.numberOfInstances) || 0;
                           updateField('instancesStaticPublicIp', Math.max(0, Math.min(max, raw)));
                         }}
@@ -3909,7 +3879,7 @@ const ServiceConfigurationPopup = ({
             type="number"
             value={Number(config[fieldKey]) || 0}
             onChange={(e) => {
-              const raw = step && step < 1 ? parseFloat(e.target.value) : parseInt(e.target.value);
+              const raw = step && step < 1 ? Number.parseFloat(e.target.value) : Number.parseInt(e.target.value);
               const parsed = Number.isFinite(raw) ? raw : 0;
               const minValue = min ?? 0;
               const clampedMin = Math.max(minValue, parsed);
@@ -3942,10 +3912,11 @@ const ServiceConfigurationPopup = ({
     const isN4 = selectedCloudSqlMachine === 'N4';
 
     return createPortal(
-      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]" onClick={onClose}>
+      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]" onClick={onClose} onKeyDown={(e) => { if (e.key === "Escape" || e.key === "Enter") onClose(); }}>
         <div
           className="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[85vh] overflow-y-auto"
           onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
         >
           <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between z-10">
             <h2 className="text-xl font-semibold text-gray-900">Cloud SQL configuration</h2>
@@ -4027,7 +3998,7 @@ const ServiceConfigurationPopup = ({
                   <input
                     type="number"
                     value={config.usageTime as number}
-                    onChange={(e) => updateField('usageTime', parseInt(e.target.value) || 0)}
+                    onChange={(e) => updateField('usageTime', Number.parseInt(e.target.value) || 0)}
                     className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                     min={0}
                   />
@@ -4347,7 +4318,7 @@ const ServiceConfigurationPopup = ({
             onChange={(e) => {
               const stepValue = step ?? 1;
               const minValue = min ?? 0;
-              const raw = parseInt(e.target.value);
+              const raw = Number.parseInt(e.target.value);
               const parsed = Number.isFinite(raw) ? raw : 0;
               const normalized = stepValue === 1 ? parsed : Math.round(parsed / stepValue) * stepValue;
               updateField(fieldKey, Math.max(minValue, normalized));
@@ -4387,10 +4358,11 @@ const ServiceConfigurationPopup = ({
     );
 
     return createPortal(
-      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]" onClick={onClose}>
+      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]" onClick={onClose} onKeyDown={(e) => { if (e.key === "Escape" || e.key === "Enter") onClose(); }}>
         <div
           className="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[85vh] overflow-y-auto"
           onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
         >
           <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between z-10">
             <h2 className="text-xl font-semibold text-gray-900">bigquery configuration</h2>
@@ -4672,7 +4644,7 @@ const ServiceConfigurationPopup = ({
           <input
             type="number"
             value={config[fieldKey] as number}
-            onChange={(e) => updateField(fieldKey, parseInt(e.target.value) || 0)}
+            onChange={(e) => updateField(fieldKey, Number.parseInt(e.target.value) || 0)}
             className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
             min="0"
           />
@@ -4684,10 +4656,11 @@ const ServiceConfigurationPopup = ({
     );
 
     return createPortal(
-      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]" onClick={onClose}>
+      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]" onClick={onClose} onKeyDown={(e) => { if (e.key === "Escape" || e.key === "Enter") onClose(); }}>
         <div 
           className="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[85vh] overflow-y-auto"
           onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
         >
           {/* Header */}
           <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between z-10">
@@ -4747,7 +4720,7 @@ const ServiceConfigurationPopup = ({
                     <input
                       type="number"
                       value={config.customExtractor as number}
-                      onChange={(e) => updateField('customExtractor', parseInt(e.target.value) || 0)}
+                      onChange={(e) => updateField('customExtractor', Number.parseInt(e.target.value) || 0)}
                       className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                       min="0"
                     />
@@ -4767,7 +4740,7 @@ const ServiceConfigurationPopup = ({
                     <input
                       type="number"
                       value={config.customSplitter as number}
-                      onChange={(e) => updateField('customSplitter', parseInt(e.target.value) || 0)}
+                      onChange={(e) => updateField('customSplitter', Number.parseInt(e.target.value) || 0)}
                       className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                       min="0"
                     />
@@ -4787,7 +4760,7 @@ const ServiceConfigurationPopup = ({
                     <input
                       type="number"
                       value={config.customClassifier as number}
-                      onChange={(e) => updateField('customClassifier', parseInt(e.target.value) || 0)}
+                      onChange={(e) => updateField('customClassifier', Number.parseInt(e.target.value) || 0)}
                       className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                       min="0"
                     />
@@ -4807,7 +4780,7 @@ const ServiceConfigurationPopup = ({
                     <input
                       type="number"
                       value={config.summarizer as number}
-                      onChange={(e) => updateField('summarizer', parseInt(e.target.value) || 0)}
+                      onChange={(e) => updateField('summarizer', Number.parseInt(e.target.value) || 0)}
                       className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                       min="0"
                     />
@@ -4828,7 +4801,7 @@ const ServiceConfigurationPopup = ({
                   <input
                     type="number"
                     value={config.customProcessors as number}
-                    onChange={(e) => updateField('customProcessors', parseInt(e.target.value) || 0)}
+                    onChange={(e) => updateField('customProcessors', Number.parseInt(e.target.value) || 0)}
                     className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                     min="0"
                   />
@@ -4855,7 +4828,7 @@ const ServiceConfigurationPopup = ({
                     <input
                       type="number"
                       value={config.documentOCR as number}
-                      onChange={(e) => updateField('documentOCR', parseInt(e.target.value) || 0)}
+                      onChange={(e) => updateField('documentOCR', Number.parseInt(e.target.value) || 0)}
                       className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                       min="0"
                     />
@@ -4874,7 +4847,7 @@ const ServiceConfigurationPopup = ({
                     <input
                       type="number"
                       value={config.formParser as number}
-                      onChange={(e) => updateField('formParser', parseInt(e.target.value) || 0)}
+                      onChange={(e) => updateField('formParser', Number.parseInt(e.target.value) || 0)}
                       className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                       min="0"
                     />
@@ -4893,7 +4866,7 @@ const ServiceConfigurationPopup = ({
                     <input
                       type="number"
                       value={config.intelligentDocQuality as number}
-                      onChange={(e) => updateField('intelligentDocQuality', parseInt(e.target.value) || 0)}
+                      onChange={(e) => updateField('intelligentDocQuality', Number.parseInt(e.target.value) || 0)}
                       className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                       min="0"
                     />
@@ -4952,7 +4925,7 @@ const ServiceConfigurationPopup = ({
                     <input
                       type="number"
                       value={config.invoiceParser as number}
-                      onChange={(e) => updateField('invoiceParser', parseInt(e.target.value) || 0)}
+                      onChange={(e) => updateField('invoiceParser', Number.parseInt(e.target.value) || 0)}
                       className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                       min="0"
                     />
@@ -4971,7 +4944,7 @@ const ServiceConfigurationPopup = ({
                     <input
                       type="number"
                       value={config.expenseParser as number}
-                      onChange={(e) => updateField('expenseParser', parseInt(e.target.value) || 0)}
+                      onChange={(e) => updateField('expenseParser', Number.parseInt(e.target.value) || 0)}
                       className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                       min="0"
                     />
@@ -5002,7 +4975,7 @@ const ServiceConfigurationPopup = ({
                     <input
                       type="number"
                       value={config.documentsIndexed as number}
-                      onChange={(e) => updateField('documentsIndexed', parseInt(e.target.value) || 0)}
+                      onChange={(e) => updateField('documentsIndexed', Number.parseInt(e.target.value) || 0)}
                       className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                       min="0"
                     />
@@ -5021,7 +4994,7 @@ const ServiceConfigurationPopup = ({
                     <input
                       type="number"
                       value={config.apiCalls as number}
-                      onChange={(e) => updateField('apiCalls', parseInt(e.target.value) || 0)}
+                      onChange={(e) => updateField('apiCalls', Number.parseInt(e.target.value) || 0)}
                       className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                       min="0"
                     />
@@ -5100,10 +5073,11 @@ const ServiceConfigurationPopup = ({
   // Render Cloud VPN specific form
   if (serviceKey === 'cloud_vpn') {
     return createPortal(
-      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]" onClick={onClose}>
+      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]" onClick={onClose} onKeyDown={(e) => { if (e.key === "Escape" || e.key === "Enter") onClose(); }}>
         <div 
           className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[85vh] overflow-y-auto"
           onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
         >
           {/* Header */}
           <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between z-10">
@@ -5180,7 +5154,7 @@ const ServiceConfigurationPopup = ({
                 <input
                   type="number"
                   value={config.tunnels as number}
-                  onChange={(e) => updateField('tunnels', parseInt(e.target.value) || 0)}
+                  onChange={(e) => updateField('tunnels', Number.parseInt(e.target.value) || 0)}
                   className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-center"
                   min="0"
                 />
@@ -5254,10 +5228,11 @@ const ServiceConfigurationPopup = ({
 
   // Generic service configuration (for non-cloud-armor services)
   return createPortal(
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]" onClick={onClose}>
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]" onClick={onClose} onKeyDown={(e) => { if (e.key === "Escape" || e.key === "Enter") onClose(); }}>
       <div 
         className="bg-white rounded-xl shadow-2xl w-full max-w-md max-h-[80vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
       >
         <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between">
           <h2 className="text-xl font-semibold text-gray-900">{serviceName} configuration</h2>
@@ -5388,7 +5363,7 @@ const DesignerServiceNode = ({ data, id, selected }: DesignerServiceNodeProps) =
           const hasCost = config.totalCost !== undefined && config.totalCost !== null;
           let costValue: number | null = null;
           if (hasCost && typeof config.totalCost === 'string') {
-            const parsed = parseFloat(config.totalCost.replace(/[^0-9.-]/g, ''));
+            const parsed = Number.parseFloat(config.totalCost.replace(/[^0-9.-]/g, ''));
             costValue = isNaN(parsed) ? null : parsed;
           } else if (hasCost && typeof config.totalCost === 'number') {
             costValue = config.totalCost;
@@ -6096,7 +6071,7 @@ function EdgeStylePanel({ selectedEdgeId, edges }: { selectedEdgeId: string | nu
             min="1"
             max="6"
             value={lineWidth}
-            onChange={(e) => handleWidthChange(parseInt(e.target.value))}
+            onChange={(e) => handleWidthChange(Number.parseInt(e.target.value))}
             className="w-16 h-6 accent-blue-500"
           />
           <div className="text-[10px] text-center text-gray-500">{lineWidth}px</div>
@@ -6523,8 +6498,11 @@ function TextNode({ id, data, selected }: { id: string; data: any; selected?: bo
   return (
     <div
       className={`relative group min-w-[100px] min-h-[40px] p-2 ${selected ? 'ring-2 ring-blue-500' : ''}`}
+      role="button"
+      tabIndex={0}
       onClick={handleClick}
       onDoubleClick={handleDoubleClick}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }}
     >
       <NodeResizer
         isVisible={selected === true}
@@ -7916,7 +7894,7 @@ function ReactFlowDesignerCanvasInner({
             onChange={(e) => {
               setNodes(nds => nds.map(n => {
                 if (n.id === selectedNodeId) {
-                  return { ...n, data: { ...n.data, fontSize: parseInt(e.target.value) } };
+                  return { ...n, data: { ...n.data, fontSize: Number.parseInt(e.target.value) } };
                 }
                 return n;
               }));
@@ -8070,6 +8048,7 @@ function ReactFlowDesignerCanvasInner({
           className="fixed bg-white rounded-lg shadow-xl border border-gray-200 py-1 z-[9999] min-w-[180px]"
           style={{ left: contextMenu.x, top: contextMenu.y }}
           onClick={(e) => e.stopPropagation()}
+          onKeyDown={(e) => e.stopPropagation()}
         >
           {contextMenu.type === 'node' && (
             <>

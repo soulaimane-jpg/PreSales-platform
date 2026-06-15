@@ -378,7 +378,7 @@ export function detectCalculationIntent(message: string): {
   // Capacity extraction (e.g., "5TB", "100GB", "1PB")
   const capacityMatch = lowerMessage.match(/(\d+(?:\.\d+)?)\s*(tb|gb|pb|mb)/i);
   if (capacityMatch && capacityMatch[1] && capacityMatch[2]) {
-    const value = parseFloat(capacityMatch[1]);
+    const value = Number.parseFloat(capacityMatch[1]);
     const unit = capacityMatch[2].toUpperCase();
     // Convert to GB
     const gbMultipliers: Record<string, number> = { 'MB': 0.001, 'GB': 1, 'TB': 1000, 'PB': 1000000 };

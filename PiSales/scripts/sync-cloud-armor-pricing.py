@@ -18,10 +18,13 @@ from google.oauth2 import service_account
 from decimal import Decimal
 
 # Database config - connects to calculator database
+DB_PASSWORD = os.getenv('POSTGRES_PASSWORD')
+if not DB_PASSWORD:
+    raise SystemExit('POSTGRES_PASSWORD environment variable is required')
 DB_CONFIG = {
     'dbname': os.getenv('CALCULATOR_DB', 'calculator'),
     'user': os.getenv('POSTGRES_USER', 'postgres'),
-    'password': os.getenv('POSTGRES_PASSWORD', 'postgres'),
+    'password': DB_PASSWORD,
     'host': os.getenv('CALCULATOR_DB_HOST', 'calculator-db'),
     'port': os.getenv('CALCULATOR_DB_PORT', '5432')
 }

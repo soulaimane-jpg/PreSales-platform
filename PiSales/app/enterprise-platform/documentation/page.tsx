@@ -461,7 +461,7 @@ REMEMBER: Start with "# ${arch?.name || 'Architecture'}" — absolutely NO other
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            architecture_id: parseInt(selectedArchitecture),
+            architecture_id: Number.parseInt(selectedArchitecture),
             user_email: user.email,
             content: documentation
           })
@@ -573,7 +573,10 @@ This document provides a comprehensive overview of the ${archName} architecture 
               architectures.map((arch) => (
                 <div
                   key={arch.id}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => handleSelectArchitecture(arch.id)}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleSelectArchitecture(arch.id); } }}
                   className={`p-3 rounded-lg cursor-pointer transition-all ${
                     selectedArchitecture === arch.id
                       ? 'bg-indigo-50 border-2 border-indigo-500'

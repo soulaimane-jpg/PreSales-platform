@@ -569,7 +569,7 @@ export function getCategories(): string[] {
   Object.values(GCP_SERVICES).forEach(service => {
     categories.add(service.category);
   });
-  return Array.from(categories).sort();
+  return Array.from(categories).sort((a, b) => a.localeCompare(b));
 }
 
 // Validate if a service key exists
