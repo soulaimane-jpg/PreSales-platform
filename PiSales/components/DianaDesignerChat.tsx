@@ -5,7 +5,6 @@ import { usePathname } from 'next/navigation';
 import { useAuth } from '@/app/context/AuthContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import Image from 'next/image';
-import dagre from 'dagre';
 import { layoutTieredPhases } from '@/lib/diana/layout-utils';
 import {
   Loader2,
@@ -479,38 +478,6 @@ export default function DianaDesignerChat({
   // 1. For modifications: keeps existing positions, replaces modified nodes in-place
   // 2. For new architectures: uses dagre layout starting from a reasonable position
   // 3. Marks nodes as added/removed/modified for visual feedback
-  // Produce a clean, non-overlapping layout for a brand-new architecture.
-  // Uses dagre when there are connections, otherwise a tidy grid.
-  const cleanLayoutShapes = (shapes: any[], conns: any[]) => {
-    if (!shapes.length) return shapes;
-    const W = 150, H = 130, GAP_X = 110, GAP_Y = 80;
-    if (conns && conns.length > 0) {
-      const g = new dagre.graphlib.Graph();
-      g.setDefaultEdgeLabel(() => ({}));
-      g.setGraph({ rankdir: 'LR', nodesep: GAP_Y, ranksep: GAP_X + 80, marginx: 60, marginy: 60 });
-      for (const s of shapes) g.setNode(String(s.id), { width: Number(s.width || W), height: Number(s.height || H) });
-      for (const c of conns) {
-        const from = String(c?.from || c?.source || '');
-        const to = String(c?.to || c?.target || '');
-        if (from && to) g.setEdge(from, to);
-      }
-      dagre.layout(g);
-      return shapes.map((s: any) => {
-        const n = g.node(String(s.id));
-        const w = Number(s.width || W), h = Number(s.height || H);
-        if (!n) return { ...s, _changeType: 'added' };
-        return { ...s, x: Number(n.x) - w / 2 + 80, y: Number(n.y) - h / 2 + 80, width: w, height: h, _changeType: 'added' };
-      });
-    }
-    // No connections: tidy grid so nothing overlaps.
-    const cols = Math.max(1, Math.min(4, Math.ceil(Math.sqrt(shapes.length))));
-    return shapes.map((s: any, i: number) => {
-      const w = Number(s.width || W), h = Number(s.height || H);
-      const col = i % cols, row = Math.floor(i / cols);
-      return { ...s, x: 100 + col * (W + GAP_X), y: 100 + row * (H + GAP_Y), width: w, height: h, _changeType: 'added' };
-    });
-  };
-
   const layoutDianaDraft = (draftShapes: any[], draftConnections: any[]) => {
     const draft = Array.isArray(draftShapes) ? draftShapes : [];
     const draftConns = Array.isArray(draftConnections) ? draftConnections : [];
@@ -830,7 +797,7 @@ export default function DianaDesignerChat({
   // Strip <action> tags and unwrap a JSON {response} envelope to plain prose.
   const stripActionTags = (text: string): string => {
     if (!text) return '';
-    let t = text.replace(/<action[^>]*>[\s\S]*?<\/action>/g, '').trim();
+    const t = text.replace(/<action[^>]*>[\s\S]*?<\/action>/g, '').trim();
     if (t.startsWith('{')) {
       try {
         const parsed = JSON.parse(t);

@@ -22,13 +22,32 @@ def test_every_specialist_has_a_class():
 def test_tools_index_contains_real_and_mock():
     names = set(registry.tools().keys())
     # Real GCP tools
-    for n in ("gcp.billing", "gcp.monitoring", "gcp.logging", "gcp.audit", "gcp.iam", "gcp.asset", "gcp.scc"):
+    for n in (
+        "gcp.billing",
+        "gcp.monitoring",
+        "gcp.logging",
+        "gcp.audit",
+        "gcp.iam",
+        "gcp.asset",
+        "gcp.scc",
+    ):
         assert n in names
     # GitHub tools
     for n in ("github.repo", "github.prs", "github.actions"):
         assert n in names
     # Mock tools
-    for n in ("dns", "runbooks", "tickets", "secrets", "posture", "deployments", "container_orch", "internal_docs", "tracing", "iac_state"):
+    for n in (
+        "dns",
+        "runbooks",
+        "tickets",
+        "secrets",
+        "posture",
+        "deployments",
+        "container_orch",
+        "internal_docs",
+        "tracing",
+        "iac_state",
+    ):
         assert n in names
 
 

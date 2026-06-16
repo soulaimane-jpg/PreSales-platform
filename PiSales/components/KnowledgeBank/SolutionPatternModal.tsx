@@ -82,7 +82,7 @@ export default function SolutionPatternModal({ pattern, isOpen, onClose, onSave 
 
   const handleSave = () => {
     if (!form.name) return;
-    const data: Partial<SolutionPattern> = {
+    const data = {
       name: form.name,
       description: form.description || undefined,
       industry: form.industry || undefined,
@@ -103,15 +103,15 @@ export default function SolutionPatternModal({ pattern, isOpen, onClose, onSave 
       cost_breakdown: Object.fromEntries(Object.entries(form.cost_breakdown).filter(([, v]) => v).map(([k, v]) => [k, Number.parseFloat(v)])),
       competitor_price_low: form.competitor_price_low ? Number.parseFloat(form.competitor_price_low) : undefined,
       competitor_price_high: form.competitor_price_high ? Number.parseFloat(form.competitor_price_high) : undefined,
-      team_composition: form.team_composition.filter(t => t.role).map(t => ({ role: t.role, count: Number.parseInt(t.count) || 1, skills: t.skills || undefined })),
+      team_composition: form.team_composition.filter(t => t.role).map(t => ({ role: t.role, count: Number.parseInt(t.count) || 1, ...(t.skills ? { skills: t.skills } : {}) })),
       effort_estimation: form.effort_estimation,
       total_duration: form.total_duration || undefined,
       required_skills: form.required_skills.filter(Boolean),
-      experts: form.experts.filter(e => e.name).map(e => ({ name: e.name, role: e.role, email: e.email || undefined })),
+      experts: form.experts.filter(e => e.name).map(e => ({ name: e.name, role: e.role, ...(e.email ? { email: e.email } : {}) })),
       tags: form.tags ? form.tags.split(',').map(t => t.trim()).filter(Boolean) : [],
       status: form.status,
     };
-    onSave(data);
+    onSave(data as Partial<SolutionPattern>);
     onClose();
   };
 
@@ -160,14 +160,14 @@ export default function SolutionPatternModal({ pattern, isOpen, onClose, onSave 
         <div className="flex items-center justify-between p-5 border-b border-slate-200">
           <div>
             <h2 className="text-lg font-bold text-slate-900">{pattern ? 'Edit Solution Pattern' : 'New Solution Pattern'}</h2>
-            <p className="text-xs text-slate-500 mt-0.5">{steps[step].title} — {steps[step].desc}</p>
+            <p className="text-xs text-slate-500 mt-0.5">{steps[step]?.title} — {steps[step]?.desc}</p>
           </div>
           <button onClick={onClose} className="p-1.5 hover:bg-slate-100 rounded-lg"><X className="w-5 h-5" /></button>
         </div>
 
         {/* Step indicators */}
         <div className="flex px-5 pt-3 gap-1">
-          {steps.map((s, i) => (
+          {steps.map((_s, i) => (
             <button key={i} onClick={() => setStep(i)} className={`flex-1 h-1.5 rounded-full transition-colors ${i <= step ? 'bg-amber-500' : 'bg-slate-200'}`} />
           ))}
         </div>
@@ -270,13 +270,13 @@ export default function SolutionPatternModal({ pattern, isOpen, onClose, onSave 
                 <label className={labelClass}>Risks</label>
                 {form.risks.map((r, i) => (
                   <div key={i} className="grid grid-cols-[1fr_auto_1fr_auto] gap-2 mb-2">
-                    <AutocompleteInput value={r.name} onChange={val => { const risks = [...form.risks]; risks[i] = { ...risks[i], name: val }; setForm(f => ({ ...f, risks })); }} suggestions={RISK_SUGGESTIONS} placeholder="Type to search risks..." className={inputClass} />
-                    <select value={r.severity} onChange={e => { const risks = [...form.risks]; risks[i] = { ...risks[i], severity: e.target.value }; setForm(f => ({ ...f, risks })); }} className={inputClass + " w-24"}>
+                    <AutocompleteInput value={r.name} onChange={val => { const risks = [...form.risks]; risks[i] = { ...risks[i]!, name: val }; setForm(f => ({ ...f, risks })); }} suggestions={RISK_SUGGESTIONS} placeholder="Type to search risks..." className={inputClass} />
+                    <select value={r.severity} onChange={e => { const risks = [...form.risks]; risks[i] = { ...risks[i]!, severity: e.target.value }; setForm(f => ({ ...f, risks })); }} className={inputClass + " w-24"}>
                       <option value="low">Low</option>
                       <option value="medium">Medium</option>
                       <option value="high">High</option>
                     </select>
-                    <input value={r.mitigation} onChange={e => { const risks = [...form.risks]; risks[i] = { ...risks[i], mitigation: e.target.value }; setForm(f => ({ ...f, risks })); }} className={inputClass} placeholder="Mitigation" />
+                    <input value={r.mitigation} onChange={e => { const risks = [...form.risks]; risks[i] = { ...risks[i]!, mitigation: e.target.value }; setForm(f => ({ ...f, risks })); }} className={inputClass} placeholder="Mitigation" />
                     {form.risks.length > 1 && (
                       <button onClick={() => setForm(f => ({ ...f, risks: f.risks.filter((_, idx) => idx !== i) }))} className="p-2 text-red-400 hover:text-red-600"><Trash2 className="w-3.5 h-3.5" /></button>
                     )}
@@ -363,9 +363,9 @@ export default function SolutionPatternModal({ pattern, isOpen, onClose, onSave 
                 <label className={labelClass}>Team Composition</label>
                 {form.team_composition.map((t, i) => (
                   <div key={i} className="grid grid-cols-[1fr_60px_1fr_auto] gap-2 mb-2">
-                    <input value={t.role} onChange={e => { const tc = [...form.team_composition]; tc[i] = { ...tc[i], role: e.target.value }; setForm(f => ({ ...f, team_composition: tc })); }} className={inputClass} placeholder="Role" />
-                    <input type="number" value={t.count} onChange={e => { const tc = [...form.team_composition]; tc[i] = { ...tc[i], count: e.target.value }; setForm(f => ({ ...f, team_composition: tc })); }} className={inputClass} placeholder="#" />
-                    <input value={t.skills} onChange={e => { const tc = [...form.team_composition]; tc[i] = { ...tc[i], skills: e.target.value }; setForm(f => ({ ...f, team_composition: tc })); }} className={inputClass} placeholder="Key skills" />
+                    <input value={t.role} onChange={e => { const tc = [...form.team_composition]; tc[i] = { ...tc[i]!, role: e.target.value }; setForm(f => ({ ...f, team_composition: tc })); }} className={inputClass} placeholder="Role" />
+                    <input type="number" value={t.count} onChange={e => { const tc = [...form.team_composition]; tc[i] = { ...tc[i]!, count: e.target.value }; setForm(f => ({ ...f, team_composition: tc })); }} className={inputClass} placeholder="#" />
+                    <input value={t.skills} onChange={e => { const tc = [...form.team_composition]; tc[i] = { ...tc[i]!, skills: e.target.value }; setForm(f => ({ ...f, team_composition: tc })); }} className={inputClass} placeholder="Key skills" />
                     {form.team_composition.length > 1 && <button onClick={() => setForm(f => ({ ...f, team_composition: f.team_composition.filter((_, idx) => idx !== i) }))} className="p-2 text-red-400"><Trash2 className="w-3.5 h-3.5" /></button>}
                   </div>
                 ))}
@@ -404,9 +404,9 @@ export default function SolutionPatternModal({ pattern, isOpen, onClose, onSave 
                 <label className={labelClass}>Subject-Matter Experts</label>
                 {form.experts.map((e, i) => (
                   <div key={i} className="grid grid-cols-[1fr_1fr_1fr_auto] gap-2 mb-2">
-                    <input value={e.name} onChange={ev => { const ex = [...form.experts]; ex[i] = { ...ex[i], name: ev.target.value }; setForm(f => ({ ...f, experts: ex })); }} className={inputClass} placeholder="Name" />
-                    <input value={e.role} onChange={ev => { const ex = [...form.experts]; ex[i] = { ...ex[i], role: ev.target.value }; setForm(f => ({ ...f, experts: ex })); }} className={inputClass} placeholder="Role/Specialty" />
-                    <input value={e.email} onChange={ev => { const ex = [...form.experts]; ex[i] = { ...ex[i], email: ev.target.value }; setForm(f => ({ ...f, experts: ex })); }} className={inputClass} placeholder="Email" />
+                    <input value={e.name} onChange={ev => { const ex = [...form.experts]; ex[i] = { ...ex[i]!, name: ev.target.value }; setForm(f => ({ ...f, experts: ex })); }} className={inputClass} placeholder="Name" />
+                    <input value={e.role} onChange={ev => { const ex = [...form.experts]; ex[i] = { ...ex[i]!, role: ev.target.value }; setForm(f => ({ ...f, experts: ex })); }} className={inputClass} placeholder="Role/Specialty" />
+                    <input value={e.email} onChange={ev => { const ex = [...form.experts]; ex[i] = { ...ex[i]!, email: ev.target.value }; setForm(f => ({ ...f, experts: ex })); }} className={inputClass} placeholder="Email" />
                     {form.experts.length > 1 && <button onClick={() => setForm(f => ({ ...f, experts: f.experts.filter((_, idx) => idx !== i) }))} className="p-2 text-red-400"><Trash2 className="w-3.5 h-3.5" /></button>}
                   </div>
                 ))}

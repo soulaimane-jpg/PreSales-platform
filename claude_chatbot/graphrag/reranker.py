@@ -27,18 +27,26 @@ _DEFAULT_TIMEOUT_S = 15
 
 
 def rerank_enabled() -> bool:
-    return (os.getenv("RETRIEVAL_RERANK") or "").strip().lower() in {"1", "true", "yes", "on"}
+    return (os.getenv("RETRIEVAL_RERANK") or "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
 
 
 class Reranker(Protocol):
-    def rerank(self, query: str, results: List[Dict[str, Any]], top_k: int = 8) -> List[Dict[str, Any]]:
-        ...
+    def rerank(
+        self, query: str, results: List[Dict[str, Any]], top_k: int = 8
+    ) -> List[Dict[str, Any]]: ...
 
 
 class IdentityReranker:
     """No-op reranker — keeps input order, trims to top_k."""
 
-    def rerank(self, query: str, results: List[Dict[str, Any]], top_k: int = 8) -> List[Dict[str, Any]]:
+    def rerank(
+        self, query: str, results: List[Dict[str, Any]], top_k: int = 8
+    ) -> List[Dict[str, Any]]:
         return list(results)[:top_k]
 
 
@@ -55,10 +63,14 @@ class ZeroEntropyReranker:
     ):
         self._api_key = api_key
         self._model = model
-        self._url = (base_url or os.getenv("ZEROENTROPY_API_BASE") or _DEFAULT_BASE).rstrip("/") + "/models/rerank"
+        self._url = (
+            base_url or os.getenv("ZEROENTROPY_API_BASE") or _DEFAULT_BASE
+        ).rstrip("/") + "/models/rerank"
         self._timeout = timeout_s
 
-    def rerank(self, query: str, results: List[Dict[str, Any]], top_k: int = 8) -> List[Dict[str, Any]]:
+    def rerank(
+        self, query: str, results: List[Dict[str, Any]], top_k: int = 8
+    ) -> List[Dict[str, Any]]:
         if not results:
             return []
         documents = [str(r.get("text", "")) for r in results]
@@ -69,13 +81,21 @@ class ZeroEntropyReranker:
                     "Authorization": f"Bearer {self._api_key}",
                     "Content-Type": "application/json",
                 },
-                json={"model": self._model, "query": query, "documents": documents, "top_n": top_k},
+                json={
+                    "model": self._model,
+                    "query": query,
+                    "documents": documents,
+                    "top_n": top_k,
+                },
                 timeout=self._timeout,
             )
             resp.raise_for_status()
             data = resp.json()
         except Exception as exc:  # noqa: BLE001 - reranking must never break retrieval
-            logger.warning("rerank failed (%s); falling back to pre-rerank order", type(exc).__name__)
+            logger.warning(
+                "rerank failed (%s); falling back to pre-rerank order",
+                type(exc).__name__,
+            )
             return list(results)[:top_k]
 
         out: List[Dict[str, Any]] = []
@@ -84,7 +104,9 @@ class ZeroEntropyReranker:
             if not isinstance(idx, int) or idx < 0 or idx >= len(results):
                 continue
             reranked = dict(results[idx])
-            reranked["score"] = float(item.get("relevance_score", reranked.get("score", 0.0)))
+            reranked["score"] = float(
+                item.get("relevance_score", reranked.get("score", 0.0))
+            )
             out.append(reranked)
         return (out or list(results))[:top_k]
 
@@ -95,9 +117,13 @@ def get_reranker_from_env() -> Optional[Reranker]:
         return None
     key = os.getenv("ZEROENTROPY_API_KEY")
     if not key:
-        logger.warning("RETRIEVAL_RERANK is on but ZEROENTROPY_API_KEY is unset; skipping rerank")
+        logger.warning(
+            "RETRIEVAL_RERANK is on but ZEROENTROPY_API_KEY is unset; skipping rerank"
+        )
         return None
-    return ZeroEntropyReranker(key, model=os.getenv("ZEROENTROPY_RERANK_MODEL") or _DEFAULT_MODEL)
+    return ZeroEntropyReranker(
+        key, model=os.getenv("ZEROENTROPY_RERANK_MODEL") or _DEFAULT_MODEL
+    )
 
 
 def rerank_results(

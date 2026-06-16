@@ -15,15 +15,18 @@ from agents.coordinator import Coordinator
         ("Are there any over-privileged IAM bindings?", {"security"}),
         ("How do I evidence SOC 2 CC6.1?", {"compliance"}),
         ("How do I bootstrap a new service from the golden path?", {"platform_eng"}),
-        ("Design a multi-region architecture for our checkout flow", {"solutions_architect"}),
+        (
+            "Design a multi-region architecture for our checkout flow",
+            {"solutions_architect"},
+        ),
     ],
 )
 async def test_heuristic_router_picks_right_domain(message, expected):
     c = Coordinator()
     decision = await c._route(message, history=[])
-    assert expected.issubset(set(decision.specialists)), (
-        f"{message!r} -> {decision.specialists}, wanted ≥ {expected}"
-    )
+    assert expected.issubset(
+        set(decision.specialists)
+    ), f"{message!r} -> {decision.specialists}, wanted ≥ {expected}"
 
 
 @pytest.mark.asyncio

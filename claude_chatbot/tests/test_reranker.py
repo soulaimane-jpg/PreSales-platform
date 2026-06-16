@@ -95,7 +95,13 @@ def test_hybrid_invokes_reranker():
 
     class _FakeDense:
         def retrieve(self, query, top_k=6):
-            return [{"text": "alpha", "score": 0.9, "metadata": {"chunk_id": "a", "source": "d1"}}]
+            return [
+                {
+                    "text": "alpha",
+                    "score": 0.9,
+                    "metadata": {"chunk_id": "a", "source": "d1"},
+                }
+            ]
 
     class _ReverseReranker:
         def rerank(self, query, results, top_k=8):

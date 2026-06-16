@@ -19,15 +19,36 @@ class MockDocsTool(Tool):
         "required": ["query"],
     }
 
-    async def _run(self, tenant_id: Optional[str], inputs: Dict[str, Any]) -> ToolResult:
+    async def _run(
+        self, tenant_id: Optional[str], inputs: Dict[str, Any]
+    ) -> ToolResult:
         q = (inputs.get("query") or "").strip()
         catalog = [
-            {"id": "doc-001", "title": "Service template (Go)", "url": "https://docs.example.com/templates/go", "tags": ["template", "golden-path"]},
-            {"id": "doc-014", "title": "Backstage component onboarding", "url": "https://docs.example.com/backstage/onboard", "tags": ["idp", "backstage"]},
-            {"id": "doc-022", "title": "CD pipeline standard", "url": "https://docs.example.com/cd/standard", "tags": ["ci-cd"]},
+            {
+                "id": "doc-001",
+                "title": "Service template (Go)",
+                "url": "https://docs.example.com/templates/go",
+                "tags": ["template", "golden-path"],
+            },
+            {
+                "id": "doc-014",
+                "title": "Backstage component onboarding",
+                "url": "https://docs.example.com/backstage/onboard",
+                "tags": ["idp", "backstage"],
+            },
+            {
+                "id": "doc-022",
+                "title": "CD pipeline standard",
+                "url": "https://docs.example.com/cd/standard",
+                "tags": ["ci-cd"],
+            },
         ]
         return ToolResult(
             status="ok",
-            data={"query": q, "match": deterministic_choice(catalog, tenant_id, inputs, q), "results": catalog},
+            data={
+                "query": q,
+                "match": deterministic_choice(catalog, tenant_id, inputs, q),
+                "results": catalog,
+            },
             mock=True,
         )

@@ -83,6 +83,7 @@ export function parseDocxSections(documentXml: string, stylesXml?: string): Docx
     let sm: RegExpExecArray | null;
     while ((sm = styleRegex.exec(stylesXml)) !== null) {
       const styleId = sm[1];
+      if (!styleId) continue;
       const body = sm[2] || '';
       const based = body.match(basedOnRegex)?.[1];
       if (based) basedOnById.set(styleId, based);
@@ -239,7 +240,7 @@ function createParagraphXml(text: string, preserveStyle?: string): string {
 function extractFirstParagraphStyle(xml: string): string | null {
   const pPrMatch = xml.match(/<w:pPr>([\s\S]*?)<\/w:pPr>/);
   if (pPrMatch) {
-    const style = pPrMatch[1];
+    const style = pPrMatch[1] ?? '';
     const cleanedStyle = style.replace(/<w:pStyle[^>]*\/?>/, '');
     return cleanedStyle.trim() || null;
   }

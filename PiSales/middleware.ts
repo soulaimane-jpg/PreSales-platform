@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { jwtVerify } from 'jose';
+import { Ratelimit } from '@upstash/ratelimit';
+import { Redis } from '@upstash/redis';
+import { getJwtSecretString } from '@/lib/auth/jwt-secret';
 
 // Routes that require authentication
 const PROTECTED_ROUTES = [
@@ -18,10 +21,7 @@ const PUBLIC_API_PREFIXES = [
 ];
 
 function getJwtSecretBytes(): Uint8Array {
-  const secret =
-    process.env.JWT_SECRET ||
-    (process.env.NODE_ENV !== 'production' ? 'pisales-jwt-secret-change-in-production' : '');
-  return new TextEncoder().encode(secret);
+  return new TextEncoder().encode(getJwtSecretString());
 }
 
 interface SessionPayload {
@@ -46,20 +46,33 @@ async function getSession(request: NextRequest): Promise<SessionPayload | null> 
 const PRIVILEGED_ROLES = new Set(['owner', 'admin', 'manager', 'ceo']);
 
 // --- Brute-force protection for credential endpoints -----------------------
-// Fixed-window, per-IP, in-memory. Good enough for a single instance; swap
-// for the Redis limiter when scaling horizontally.
+// Fixed-window, per-IP. When Upstash Redis REST is configured the limit is
+// enforced globally (works across instances on the Edge runtime); otherwise it
+// degrades gracefully to a per-instance in-memory window.
 const RATE_LIMITED_PATHS = ['/api/auth/login', '/api/auth/register', '/api/auth/forgot-password'];
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX = 10;
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
 
-function isRateLimited(request: NextRequest, pathname: string): boolean {
-  if (!RATE_LIMITED_PATHS.includes(pathname)) return false;
-  const ip =
+// Distributed limiter — created once if Upstash env vars are present.
+const upstashLimiter =
+  process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN
+    ? new Ratelimit({
+        redis: Redis.fromEnv(),
+        limiter: Ratelimit.fixedWindow(RATE_LIMIT_MAX, '60 s'),
+        prefix: 'pisales:ratelimit',
+      })
+    : null;
+
+function clientIp(request: NextRequest): string {
+  return (
     request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
     request.headers.get('x-real-ip') ||
-    'unknown';
-  const key = `${ip}:${pathname}`;
+    'unknown'
+  );
+}
+
+function isRateLimitedInMemory(key: string): boolean {
   const now = Date.now();
   const bucket = rateBuckets.get(key);
   if (!bucket || now > bucket.resetAt) {
@@ -70,6 +83,22 @@ function isRateLimited(request: NextRequest, pathname: string): boolean {
   }
   bucket.count += 1;
   return bucket.count > RATE_LIMIT_MAX;
+}
+
+async function isRateLimited(request: NextRequest, pathname: string): Promise<boolean> {
+  if (!RATE_LIMITED_PATHS.includes(pathname)) return false;
+  const key = `${clientIp(request)}:${pathname}`;
+
+  if (upstashLimiter) {
+    try {
+      const { success } = await upstashLimiter.limit(key);
+      return !success;
+    } catch {
+      // If Redis is unreachable, fail open to in-memory rather than locking users out.
+      return isRateLimitedInMemory(key);
+    }
+  }
+  return isRateLimitedInMemory(key);
 }
 
 // Routes that should redirect to platform if already authenticated
@@ -91,7 +120,7 @@ export async function middleware(request: NextRequest) {
 
   // API routes: require a verified JWT unless explicitly public.
   if (pathname.startsWith('/api')) {
-    if (isRateLimited(request, pathname)) {
+    if (await isRateLimited(request, pathname)) {
       return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
     }
     const isPublic = PUBLIC_API_PREFIXES.some(

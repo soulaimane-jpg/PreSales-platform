@@ -48,12 +48,10 @@ class ArchitectureStateRepository(abc.ABC):
     """Load/save the per-session architecture state dict."""
 
     @abc.abstractmethod
-    def load(self, session_id: str) -> Dict[str, Any]:
-        ...
+    def load(self, session_id: str) -> Dict[str, Any]: ...
 
     @abc.abstractmethod
-    def save(self, session_id: str, arch: Dict[str, Any]) -> None:
-        ...
+    def save(self, session_id: str, arch: Dict[str, Any]) -> None: ...
 
 
 class FilesystemArchitectureStateRepository(ArchitectureStateRepository):
@@ -90,10 +88,12 @@ def _get_connection_manager():
     """Resolve the shared DB manager lazily (mirrors agents.persistence)."""
     try:
         from database import db_manager  # type: ignore
+
         return db_manager
     except Exception:
         try:
             from database import DatabaseManager  # type: ignore
+
             return DatabaseManager()
         except Exception as exc:  # noqa: BLE001
             logger.debug("no DB manager available: %s", exc)
@@ -118,7 +118,9 @@ class PostgresArchitectureStateRepository(ArchitectureStateRepository):
                     )
                     row = cur.fetchone()
                     if row and row[0]:
-                        return row[0] if isinstance(row[0], dict) else json.loads(row[0])
+                        return (
+                            row[0] if isinstance(row[0], dict) else json.loads(row[0])
+                        )
                 finally:
                     cur.close()
         except Exception as exc:  # noqa: BLE001
@@ -128,7 +130,9 @@ class PostgresArchitectureStateRepository(ArchitectureStateRepository):
     def save(self, session_id: str, arch: Dict[str, Any]) -> None:
         manager = _get_connection_manager()
         if manager is None:
-            logger.warning("no DB manager; architecture state NOT persisted for %s", session_id)
+            logger.warning(
+                "no DB manager; architecture state NOT persisted for %s", session_id
+            )
             return
         try:
             with manager.get_connection() as conn:
@@ -154,7 +158,9 @@ class PostgresArchitectureStateRepository(ArchitectureStateRepository):
 _singleton: Optional[ArchitectureStateRepository] = None
 
 
-def get_architecture_state_repository(base_dir: Optional[str] = None) -> ArchitectureStateRepository:
+def get_architecture_state_repository(
+    base_dir: Optional[str] = None,
+) -> ArchitectureStateRepository:
     """Return the process-wide repository, selected by env (cached)."""
     global _singleton
     if _singleton is not None:

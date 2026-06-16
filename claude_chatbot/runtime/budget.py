@@ -36,7 +36,9 @@ def price_for_model(model: str) -> Tuple[float, float]:
 
 def estimate_cost_usd(model: str, input_tokens: int, output_tokens: int) -> float:
     price_in, price_out = price_for_model(model)
-    return (input_tokens / 1_000_000.0) * price_in + (output_tokens / 1_000_000.0) * price_out
+    return (input_tokens / 1_000_000.0) * price_in + (
+        output_tokens / 1_000_000.0
+    ) * price_out
 
 
 def _int_or_none(value: Optional[str]) -> Optional[int]:
@@ -88,7 +90,9 @@ class BudgetTracker:
     def add(self, *, model: str, input_tokens: int = 0, output_tokens: int = 0) -> None:
         self.input_tokens += max(0, int(input_tokens))
         self.output_tokens += max(0, int(output_tokens))
-        self.cost_usd += estimate_cost_usd(model, max(0, int(input_tokens)), max(0, int(output_tokens)))
+        self.cost_usd += estimate_cost_usd(
+            model, max(0, int(input_tokens)), max(0, int(output_tokens))
+        )
 
     def reason(self) -> Optional[str]:
         b = self.budget

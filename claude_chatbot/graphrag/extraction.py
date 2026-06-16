@@ -4,11 +4,12 @@ import json
 import os
 import re
 from dataclasses import dataclass
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List
 
 from anthropic import Anthropic
 
 from config.models import model_work
+
 from .config import get_schema
 from .models import GraphEntity, GraphRelationship
 
@@ -89,7 +90,12 @@ def extract_entities_and_relationships(text: str, source: str) -> ExtractionResu
     resp = client.messages.create(
         model=os.getenv("CLAUDE_EXTRACT_MODEL") or model_work(),
         max_tokens=2000,
-        messages=[{"role": "user", "content": f"Extract a presales knowledge graph from this content. Return ONLY valid JSON.\n\n{json.dumps(prompt)}"}],
+        messages=[
+            {
+                "role": "user",
+                "content": f"Extract a presales knowledge graph from this content. Return ONLY valid JSON.\n\n{json.dumps(prompt)}",
+            }
+        ],
     )
 
     raw = resp.content[0].text if resp and resp.content else "{}"
@@ -130,5 +136,9 @@ def extract_entities_and_relationships(text: str, source: str) -> ExtractionResu
         except Exception:
             continue
 
-    conf = float(data.get("confidence") or (0.0 if not entities and not relationships else 0.6))
-    return ExtractionResult(entities=entities, relationships=relationships, confidence=conf)
+    conf = float(
+        data.get("confidence") or (0.0 if not entities and not relationships else 0.6)
+    )
+    return ExtractionResult(
+        entities=entities, relationships=relationships, confidence=conf
+    )

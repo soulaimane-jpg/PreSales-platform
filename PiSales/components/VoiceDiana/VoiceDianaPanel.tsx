@@ -163,8 +163,8 @@ export function VoiceDianaPanel({
             onJoinMeeting={handleJoinMeeting}
             onLeaveMeeting={handleLeaveMeeting}
             projects={projects}
-            selectedProjectId={selectedProjectId}
-            onProjectChange={onProjectChange}
+            {...(selectedProjectId !== undefined ? { selectedProjectId } : {})}
+            {...(onProjectChange ? { onProjectChange } : {})}
           />
 
           {/* Transcript */}
@@ -187,7 +187,7 @@ export function VoiceDianaPanel({
         <div className="px-4 py-3">
           <p className="text-xs text-slate-500 truncate">
             {transcript.length > 0 
-              ? `${transcript[transcript.length - 1].speaker}: ${transcript[transcript.length - 1].text}`
+              ? `${transcript[transcript.length - 1]?.speaker}: ${transcript[transcript.length - 1]?.text}`
               : 'Listening to meeting...'}
           </p>
         </div>

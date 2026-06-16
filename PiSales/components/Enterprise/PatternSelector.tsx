@@ -102,7 +102,7 @@ export default function PatternSelector({
     if (!acc[pattern.category]) {
       acc[pattern.category] = [];
     }
-    acc[pattern.category].push(pattern);
+    acc[pattern.category]!.push(pattern);
     return acc;
   }, {} as Record<string, Pattern[]>);
 

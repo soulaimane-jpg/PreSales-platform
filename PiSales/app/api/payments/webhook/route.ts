@@ -79,7 +79,6 @@ export async function POST(request: NextRequest) {
     const payload: WebhookPayload = JSON.parse(rawBody);
     const eventName = payload.meta.event_name;
     const customData = payload.meta.custom_data;
-    const subscriptionData = payload.data.attributes;
 
     console.log(`Processing webhook event: ${eventName}`);
 
@@ -183,7 +182,7 @@ async function handleSubscriptionCreated(
 
 async function handleSubscriptionUpdated(
   payload: WebhookPayload,
-  customData?: WebhookPayload['meta']['custom_data']
+  _customData?: WebhookPayload['meta']['custom_data']
 ) {
   const subscriptionId = payload.data.id;
   const status = payload.data.attributes.status;
@@ -204,7 +203,7 @@ async function handleSubscriptionUpdated(
 
 async function handleSubscriptionCancelled(
   payload: WebhookPayload,
-  customData?: WebhookPayload['meta']['custom_data']
+  _customData?: WebhookPayload['meta']['custom_data']
 ) {
   const subscriptionId = payload.data.id;
   const endsAt = payload.data.attributes.ends_at;
@@ -237,7 +236,7 @@ async function handleSubscriptionCancelled(
 
 async function handlePaymentSuccess(
   payload: WebhookPayload,
-  customData?: WebhookPayload['meta']['custom_data']
+  _customData?: WebhookPayload['meta']['custom_data']
 ) {
   const subscriptionId = payload.data.id;
 
@@ -259,7 +258,7 @@ async function handlePaymentSuccess(
 
 async function handlePaymentFailed(
   payload: WebhookPayload,
-  customData?: WebhookPayload['meta']['custom_data']
+  _customData?: WebhookPayload['meta']['custom_data']
 ) {
   const subscriptionId = payload.data.id;
 
@@ -288,7 +287,7 @@ async function handlePaymentFailed(
 
 async function handleSubscriptionPaused(
   payload: WebhookPayload,
-  customData?: WebhookPayload['meta']['custom_data']
+  _customData?: WebhookPayload['meta']['custom_data']
 ) {
   const subscriptionId = payload.data.id;
 
@@ -307,7 +306,7 @@ async function handleSubscriptionPaused(
 
 async function handleSubscriptionResumed(
   payload: WebhookPayload,
-  customData?: WebhookPayload['meta']['custom_data']
+  _customData?: WebhookPayload['meta']['custom_data']
 ) {
   const subscriptionId = payload.data.id;
   const status = payload.data.attributes.status;

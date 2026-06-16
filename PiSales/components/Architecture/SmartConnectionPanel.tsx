@@ -123,7 +123,6 @@ export function SmartConnectionPanel({ selectedNodeId }: SmartConnectionPanelPro
 function generateSuggestions(selectedNode: any, allNodes: any[], existingEdges: any[]): ConnectionSuggestion[] {
   const suggestions: ConnectionSuggestion[] = [];
   const serviceKey = selectedNode.data?.serviceKey?.toLowerCase() || '';
-  const cluster = selectedNode.data?.cluster?.toLowerCase() || '';
   
   // Already connected nodes
   const connectedNodeIds = new Set(

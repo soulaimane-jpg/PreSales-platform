@@ -8,7 +8,6 @@ specialist still has something useful to reason about during dev.
 from __future__ import annotations
 
 import asyncio
-import os
 from typing import Any, Dict, List, Optional
 
 from ..base import Tool, ToolResult
@@ -36,7 +35,9 @@ class GcpBillingTool(Tool):
         },
     }
 
-    async def _run(self, tenant_id: Optional[str], inputs: Dict[str, Any]) -> ToolResult:
+    async def _run(
+        self, tenant_id: Optional[str], inputs: Dict[str, Any]
+    ) -> ToolResult:
         action = (inputs.get("action") or "summary").lower()
         lookback = int(inputs.get("lookback_days") or 30)
         creds = get_gcp_creds(tenant_id)
@@ -51,15 +52,23 @@ class GcpBillingTool(Tool):
             from google.cloud.billing_v1 import CloudBillingClient
             from google.oauth2 import service_account
 
-            sa_creds = service_account.Credentials.from_service_account_file(creds.service_account_path)
+            sa_creds = service_account.Credentials.from_service_account_file(
+                creds.service_account_path
+            )
             client = CloudBillingClient(credentials=sa_creds)
             accounts: List[Dict[str, Any]] = []
-            for ba in await asyncio.to_thread(lambda: list(client.list_billing_accounts())):
-                accounts.append({"name": ba.name, "display_name": ba.display_name, "open": ba.open_})
+            for ba in await asyncio.to_thread(
+                lambda: list(client.list_billing_accounts())
+            ):
+                accounts.append(
+                    {"name": ba.name, "display_name": ba.display_name, "open": ba.open_}
+                )
             # Deeper aggregation requires the BQ billing export which is a
             # tenant-specific table; if we don't have it, fall back to a
             # mock breakdown but mark the response real-credentialed.
-            payload = self._mock_payload(action, tenant_id, inputs, project_id, lookback)
+            payload = self._mock_payload(
+                action, tenant_id, inputs, project_id, lookback
+            )
             payload["billing_accounts"] = accounts
             payload["live_credentials"] = True
             payload["note"] = (
@@ -109,8 +118,18 @@ class GcpBillingTool(Tool):
                 "lookback_days": lookback,
                 "by_project": [
                     {"project_id": project_id or "prod-main", "cost_usd": total},
-                    {"project_id": "prod-data", "cost_usd": deterministic_int(2000, 12000, tenant_id, inputs, "prj2")},
-                    {"project_id": "staging", "cost_usd": deterministic_int(500, 3500, tenant_id, inputs, "prj3")},
+                    {
+                        "project_id": "prod-data",
+                        "cost_usd": deterministic_int(
+                            2000, 12000, tenant_id, inputs, "prj2"
+                        ),
+                    },
+                    {
+                        "project_id": "staging",
+                        "cost_usd": deterministic_int(
+                            500, 3500, tenant_id, inputs, "prj3"
+                        ),
+                    },
                 ],
             }
         if action == "anomalies":
@@ -118,9 +137,15 @@ class GcpBillingTool(Tool):
                 "lookback_days": lookback,
                 "anomalies": [
                     {
-                        "service": deterministic_choice([s for s, _ in services], tenant_id, inputs, "an"),
-                        "delta_pct": deterministic_int(15, 320, tenant_id, inputs, "delta"),
-                        "detected_at": utc_ago(hours=deterministic_int(1, 72, tenant_id, inputs, "det")),
+                        "service": deterministic_choice(
+                            [s for s, _ in services], tenant_id, inputs, "an"
+                        ),
+                        "delta_pct": deterministic_int(
+                            15, 320, tenant_id, inputs, "delta"
+                        ),
+                        "detected_at": utc_ago(
+                            hours=deterministic_int(1, 72, tenant_id, inputs, "det")
+                        ),
                         "likely_cause": deterministic_choice(
                             [
                                 "new deployment doubled replica count",

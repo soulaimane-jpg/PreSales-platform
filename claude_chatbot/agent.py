@@ -1,17 +1,19 @@
-from anthropic import Anthropic
-from typing import List, Dict, Any
-import os
-import json
 import hashlib
+import json
+import os
 import time
+from typing import Any, Dict, List
+
 import requests
+from anthropic import Anthropic
 
-from graphrag.embeddings_jina import get_jina_client_from_env
-
-from tools.perplexity_search import perplexity_search
-from graphrag.retrieval import get_vector_retriever_from_env
 from config.models import model_work
+from graphrag.retrieval import get_vector_retriever_from_env
+from logging_config import get_logger
 from repositories.architecture_state import get_architecture_state_repository
+from tools.perplexity_search import perplexity_search
+
+logger = get_logger(__name__)
 
 
 def _truncate_text(text: Any, max_chars: int) -> str:
@@ -57,50 +59,49 @@ class GraphRAGKnowledgeBase:
 
 class ResponseCache:
     """Simple in-memory cache for repeated questions"""
-    
+
     def __init__(self, max_size: int = 100, ttl_seconds: int = 3600):
         self.cache: Dict[str, Dict] = {}
         self.max_size = max_size
         self.ttl_seconds = ttl_seconds
-    
+
     def _hash_query(self, query: str, session_id: str = "") -> str:
         """Create a hash of the query for cache key with session context"""
         # Include session_id to avoid cross-session cache collisions
         # Use SHA256 for better collision resistance
         normalized = f"{session_id}:{query.lower().strip()}"
         return hashlib.sha256(normalized.encode()).hexdigest()[:16]
-    
+
     def get(self, query: str, session_id: str = "") -> Dict | None:
         """Get cached response if exists and not expired"""
         key = self._hash_query(query, session_id)
         if key in self.cache:
             entry = self.cache[key]
-            if time.time() - entry['timestamp'] < self.ttl_seconds:
-                print(f"⚡ Cache HIT for: {query[:50]}...")
-                return entry['response']
+            if time.time() - entry["timestamp"] < self.ttl_seconds:
+                logger.info(f"⚡ Cache HIT for: {query[:50]}...")
+                return entry["response"]
             else:
                 # Expired, remove it
                 del self.cache[key]
         return None
-    
+
     def set(self, query: str, response: Dict, session_id: str = ""):
         """Cache a response"""
         # Evict oldest if at max size
         if len(self.cache) >= self.max_size:
-            oldest_key = min(self.cache.keys(), key=lambda k: self.cache[k]['timestamp'])
+            oldest_key = min(
+                self.cache.keys(), key=lambda k: self.cache[k]["timestamp"]
+            )
             del self.cache[oldest_key]
-        
+
         key = self._hash_query(query, session_id)
-        self.cache[key] = {
-            'response': response,
-            'timestamp': time.time()
-        }
-        print(f"💾 Cached response for: {query[:50]}...")
-    
+        self.cache[key] = {"response": response, "timestamp": time.time()}
+        logger.info(f"💾 Cached response for: {query[:50]}...")
+
     def clear(self):
         """Clear all cached responses"""
         self.cache.clear()
-        print("🧹 Cache cleared")
+        logger.info("🧹 Cache cleared")
 
 
 class CloudArchitectureAgent:
@@ -108,39 +109,45 @@ class CloudArchitectureAgent:
         self.client = Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
         self.model = model_work()
         self.max_tokens = int(os.getenv("DIANA_AGENT_MAX_TOKENS") or "16384")
-        
+
         # Directory for storing architecture states
-        self.architecture_dir = os.path.join(os.path.dirname(__file__), "architecture_states")
+        self.architecture_dir = os.path.join(
+            os.path.dirname(__file__), "architecture_states"
+        )
         os.makedirs(self.architecture_dir, exist_ok=True)
         # Per-session architecture state behind a swappable repository so the
         # backend (filesystem | postgres) is multi-replica configurable (WS0.1).
-        self.architecture_state_repo = get_architecture_state_repository(self.architecture_dir)
-        
+        self.architecture_state_repo = get_architecture_state_repository(
+            self.architecture_dir
+        )
+
         # Response cache for repeated questions (1 hour TTL)
         self.response_cache = ResponseCache(
             max_size=int(os.getenv("DIANA_AGENT_RESPONSE_CACHE_MAX_SIZE") or "1000"),
-            ttl_seconds=int(os.getenv("DIANA_AGENT_RESPONSE_CACHE_TTL_SECONDS") or "21600"),
+            ttl_seconds=int(
+                os.getenv("DIANA_AGENT_RESPONSE_CACHE_TTL_SECONDS") or "21600"
+            ),
         )
-        print("✅ Response caching enabled")
-        
+        logger.info("✅ Response caching enabled")
+
         # Enable prompt caching for system prompt and tools
         self.use_prompt_caching = True
-        print("✅ Prompt caching enabled")
-        
+        logger.info("✅ Prompt caching enabled")
+
         # Initialize RAG system with Jina embeddings
         try:
             self.knowledge_base = GraphRAGKnowledgeBase()
             self.rag_enabled = True
-            print("✅ RAG system initialized with Qdrant Vector + Jina")
+            logger.info("✅ RAG system initialized with Qdrant Vector + Jina")
         except Exception as e:
-            print(f"⚠️ RAG system disabled: {e}")
+            logger.warning(f"⚠️ RAG system disabled: {e}")
             self.knowledge_base = None
             self.rag_enabled = False
-        
+
         self.learning_system = None
         self.conversation_buffer = []
         self.learning_enabled = False
-        
+
         # Define tools for Claude
         self.tools = [
             {
@@ -151,11 +158,11 @@ class CloudArchitectureAgent:
                     "properties": {
                         "query": {
                             "type": "string",
-                            "description": "The search query - be specific about cloud provider and topic"
+                            "description": "The search query - be specific about cloud provider and topic",
                         }
                     },
-                    "required": ["query"]
-                }
+                    "required": ["query"],
+                },
             },
             {
                 "name": "search_documents",
@@ -165,11 +172,11 @@ class CloudArchitectureAgent:
                     "properties": {
                         "query": {
                             "type": "string",
-                            "description": "The query to search in the knowledge base"
+                            "description": "The query to search in the knowledge base",
                         }
                     },
-                    "required": ["query"]
-                }
+                    "required": ["query"],
+                },
             },
             {
                 "name": "query_cloud_icons",
@@ -179,43 +186,39 @@ class CloudArchitectureAgent:
                     "properties": {
                         "provider": {
                             "type": "string",
-                            "description": "Cloud provider: aws|azure|gcp"
+                            "description": "Cloud provider: aws|azure|gcp",
                         },
                         "q": {
                             "type": "string",
-                            "description": "Optional search query for service names (substring match)"
+                            "description": "Optional search query for service names (substring match)",
                         },
                         "name": {
                             "type": "string",
-                            "description": "Optional exact service name match"
+                            "description": "Optional exact service name match",
                         },
                         "name_ci": {
                             "type": "boolean",
-                            "description": "If true, exact name match is case-insensitive"
+                            "description": "If true, exact name match is case-insensitive",
                         },
                         "limit": {
                             "type": "integer",
-                            "description": "Max results (1-200)"
+                            "description": "Max results (1-200)",
                         },
                         "offset": {
                             "type": "integer",
-                            "description": "Pagination offset"
-                        }
+                            "description": "Pagination offset",
+                        },
                     },
-                    "required": ["provider"]
-                }
+                    "required": ["provider"],
+                },
             },
             {
                 "name": "get_current_architecture",
                 "description": "Get the current architecture that was previously generated. Use this FIRST when the user wants to UPDATE or MODIFY an existing diagram. Returns the current services and connections.",
-                "input_schema": {
-                    "type": "object",
-                    "properties": {},
-                    "required": []
-                }
-            }
+                "input_schema": {"type": "object", "properties": {}, "required": []},
+            },
         ]
-        
+
         self.system_message = """
 ##############################################################################
 #          CRITICAL: REQUIREMENT GATHERING IS MANDATORY - NO EXCEPTIONS       #
@@ -663,7 +666,9 @@ Key response rules:
             "Use this provider's managed services unless the user explicitly requests otherwise."
         )
 
-    def _get_world_model_snapshot(self, query: str, max_entities: int = 12, max_chars: int = 2400) -> str:
+    def _get_world_model_snapshot(
+        self, query: str, max_entities: int = 12, max_chars: int = 2400
+    ) -> str:
         """Compact snapshot of the in-memory NetworkX graph (Neo4j removed).
 
         Best-effort: returns an empty string when nothing relevant has been
@@ -687,7 +692,9 @@ Key response rules:
             rels_out = []
             seen = set()
             for i in range(len(found) - 1):
-                for pth in graph.paths_between(found[i].id, found[i + 1].id, max_hops=2, limit=2):
+                for pth in graph.paths_between(
+                    found[i].id, found[i + 1].id, max_hops=2, limit=2
+                ):
                     for r in pth.relationships:
                         key = (r.from_id, r.type, r.to_id)
                         if key in seen:
@@ -700,29 +707,31 @@ Key response rules:
 
             out = "World model entities:\n" + "\n".join(entities_out[:max_entities])
             if rels_out:
-                out += "\n\nWorld model relations:\n" + "\n".join(rels_out[: max_entities * 2])
+                out += "\n\nWorld model relations:\n" + "\n".join(
+                    rels_out[: max_entities * 2]
+                )
             return out[:max_chars]
         except Exception:
             return ""
-    
+
     def _get_architecture_path(self, session_id: str) -> str:
         """Get the path to the architecture state file for a session"""
         safe_id = session_id.replace("/", "_").replace("\\", "_")
         return os.path.join(self.architecture_dir, f"{safe_id}.json")
-    
+
     def _load_architecture(self, session_id: str) -> dict:
         """Load architecture state for a session (via the state repository)."""
         return self.architecture_state_repo.load(session_id)
-    
+
     def _save_architecture(self, session_id: str, arch: dict):
         """Save architecture state for a session (via the state repository)."""
         # Add timestamp to history
         if arch.get("services"):
             history_entry = {
-                "timestamp": json.dumps({"time": str(os.popen('date').read().strip())}),
+                "timestamp": json.dumps({"time": str(os.popen("date").read().strip())}),
                 "services": arch["services"].copy(),
                 "connections": arch["connections"].copy(),
-                "description": arch["description"]
+                "description": arch["description"],
             }
             if "history" not in arch:
                 arch["history"] = []
@@ -730,13 +739,15 @@ Key response rules:
             arch["history"] = arch["history"][-9:] + [history_entry]
 
         self.architecture_state_repo.save(session_id, arch)
-    
-    def _execute_tool(self, tool_name: str, tool_input: Dict[str, Any], session_id: str = None) -> str:
+
+    def _execute_tool(
+        self, tool_name: str, tool_input: Dict[str, Any], session_id: str = None
+    ) -> str:
         """Execute a tool and return the result"""
         try:
             if tool_name == "search_web":
                 return perplexity_search(tool_input["query"])
-            
+
             elif tool_name == "search_documents":
                 query = str(tool_input.get("query") or "").strip()
                 if not query:
@@ -744,7 +755,9 @@ Key response rules:
 
                 parts = []
                 if self.rag_enabled and self.knowledge_base:
-                    ctx = self.knowledge_base.get_context(query, cloud_provider=getattr(self, "_cloud_provider", None))
+                    ctx = self.knowledge_base.get_context(
+                        query, cloud_provider=getattr(self, "_cloud_provider", None)
+                    )
                     if ctx:
                         parts.append("GraphRAG context:\n" + ctx)
 
@@ -760,7 +773,9 @@ Key response rules:
             elif tool_name == "query_cloud_icons":
                 provider = (tool_input.get("provider") or "").strip().lower()
                 if provider not in {"aws", "azure", "gcp"}:
-                    return json.dumps({"error": "Invalid provider. Use aws, azure, or gcp."})
+                    return json.dumps(
+                        {"error": "Invalid provider. Use aws, azure, or gcp."}
+                    )
 
                 params = {
                     "provider": provider,
@@ -786,7 +801,9 @@ Key response rules:
                     "http://pisales:3000",
                     "http://localhost:3000",
                 ]
-                base_urls = [b for b in base_candidates if isinstance(b, str) and b.strip()]
+                base_urls = [
+                    b for b in base_candidates if isinstance(b, str) and b.strip()
+                ]
 
                 last_err = None
                 for base in base_urls:
@@ -801,152 +818,231 @@ Key response rules:
                         last_err = str(e)
                         continue
 
-                return json.dumps({"error": "Failed to query cloud icons", "details": last_err, "tried": base_urls})
-            
+                return json.dumps(
+                    {
+                        "error": "Failed to query cloud icons",
+                        "details": last_err,
+                        "tried": base_urls,
+                    }
+                )
+
             elif tool_name == "get_current_architecture":
                 # Return the current architecture state from persistent storage
                 if not session_id:
                     return "No session ID provided. Cannot retrieve architecture."
-                
+
                 arch = self._load_architecture(session_id)
                 if not arch["services"]:
                     return "No architecture has been generated yet in this session. Please generate a new architecture first."
-                
-                return json.dumps({
-                    "description": arch["description"],
-                    "services": arch["services"],
-                    "connections": arch["connections"],
-                    "history_count": len(arch.get("history", [])),
-                    "message": "Current architecture retrieved. Use action tags to modify: remove_connection, remove_service, service, connection"
-                }, indent=2)
-            
+
+                return json.dumps(
+                    {
+                        "description": arch["description"],
+                        "services": arch["services"],
+                        "connections": arch["connections"],
+                        "history_count": len(arch.get("history", [])),
+                        "message": "Current architecture retrieved. Use action tags to modify: remove_connection, remove_service, service, connection",
+                    },
+                    indent=2,
+                )
+
             else:
                 return f"Unknown tool: {tool_name}"
-        
+
         except Exception as e:
             return f"Error executing {tool_name}: {str(e)}"
-    
-    async def process_message(self, message: str, chat_history: List[Dict] = None, force_web_search: bool = False, session_id: str = None, cloud_provider: str = None) -> tuple[str, bool, List[Dict], Dict]:
+
+    async def process_message(
+        self,
+        message: str,
+        chat_history: List[Dict] = None,
+        force_web_search: bool = False,
+        session_id: str = None,
+        cloud_provider: str = None,
+    ) -> tuple[str, bool, List[Dict], Dict]:
         """Process message using Claude with tool calling
-        
+
         Args:
             message: User message
             chat_history: Previous messages
             force_web_search: Force web search
             session_id: Session ID for architecture persistence
             cloud_provider: Optional cloud provider hint (gcp|aws|azure) for provider-aware retrieval
-        
+
         Returns:
             tuple: (response_text, used_web_search, steps, token_usage)
         """
-        
+
         # Store session_id for tool execution
         self._current_session_id = session_id
 
         # Store cloud provider hint for tool execution (best-effort)
         self._cloud_provider = cloud_provider
-        
+
         # Reset token usage for this request
-        self._token_usage = {'input': 0, 'output': 0, 'cached': 0, 'cost': 0}
-        
+        self._token_usage = {"input": 0, "output": 0, "cached": 0, "cost": 0}
+
         # Check response cache first (for repeated questions)
         # BUT skip cache for update requests - they need fresh processing!
         message_lower = message.lower()
-        is_update_request = any(word in message_lower for word in ['remove', 'delete', 'add', 'modify', 'change', 'update', 'connect', 'disconnect', 'replace', 'move', 'rename'])
-        
+        is_update_request = any(
+            word in message_lower
+            for word in [
+                "remove",
+                "delete",
+                "add",
+                "modify",
+                "change",
+                "update",
+                "connect",
+                "disconnect",
+                "replace",
+                "move",
+                "rename",
+            ]
+        )
+
         cached_response = self.response_cache.get(message, session_id or "")
         if cached_response and not force_web_search and not is_update_request:
-            print(f"⚡ Returning cached response for: {message[:50]}...")
+            logger.info(f"⚡ Returning cached response for: {message[:50]}...")
             # Keep lightweight buffer for optional context, not for learning
-            self.conversation_buffer.append({"role": "assistant", "content": cached_response['response']})
-            return (
-                cached_response['response'],
-                cached_response.get('used_web_search', False),
-                [{"type": "cache", "description": "Retrieved from cache"}],
-                cached_response.get('token_usage', {'input': 0, 'output': 0, 'cached': 0, 'cost': 0})
+            self.conversation_buffer.append(
+                {"role": "assistant", "content": cached_response["response"]}
             )
-        
+            return (
+                cached_response["response"],
+                cached_response.get("used_web_search", False),
+                [{"type": "cache", "description": "Retrieved from cache"}],
+                cached_response.get(
+                    "token_usage", {"input": 0, "output": 0, "cached": 0, "cost": 0}
+                ),
+            )
+
         if is_update_request:
-            print(f"🔄 Skipping cache for update request: {message[:50]}...")
-        
+            logger.info(f"🔄 Skipping cache for update request: {message[:50]}...")
+
         # Keep lightweight buffer for optional context, not for learning
         self.conversation_buffer.append({"role": "user", "content": message})
-        
+
         used_web_search = False
         web_search_result = None
         steps = []  # Track steps for transparency
-        
+
         # Fast-path for simple greetings and introductions
         # Only apply to the raw user message, not prefixed messages from designer
         message_lower = message.lower().strip()
-        simple_greetings = ['hi', 'hello', 'hey', 'greetings', 'good morning', 'good afternoon', 
-                           'good evening', 'who are you', 'introduce yourself', 'tell me about yourself']
-        
+        simple_greetings = [
+            "hi",
+            "hello",
+            "hey",
+            "greetings",
+            "good morning",
+            "good afternoon",
+            "good evening",
+            "who are you",
+            "introduce yourself",
+            "tell me about yourself",
+        ]
+
         # Skip fast-path if message contains designer prefix or architecture keywords
-        is_designer_message = 'ARCHITECTURE DESIGNER' in message or 'ACTION MODE' in message
-        has_architecture_keywords = any(kw in message_lower for kw in ['design', 'architecture', 'diagram', 'build', 'create'])
-        
-        # Check for exact greeting match (word boundary) not substring match
-        is_simple_greeting = (
-            message_lower in simple_greetings or 
-            (len(message.split()) <= 3 and any(message_lower == g or message_lower.startswith(g + ' ') or message_lower.startswith(g + ',') for g in simple_greetings))
+        is_designer_message = (
+            "ARCHITECTURE DESIGNER" in message or "ACTION MODE" in message
         )
-        
-        if is_simple_greeting and not is_designer_message and not has_architecture_keywords:
-            print(f"⚡ Fast-path activated for greeting: '{message}'")
-            
+        has_architecture_keywords = any(
+            kw in message_lower
+            for kw in ["design", "architecture", "diagram", "build", "create"]
+        )
+
+        # Check for exact greeting match (word boundary) not substring match
+        is_simple_greeting = message_lower in simple_greetings or (
+            len(message.split()) <= 3
+            and any(
+                message_lower == g
+                or message_lower.startswith(g + " ")
+                or message_lower.startswith(g + ",")
+                for g in simple_greetings
+            )
+        )
+
+        if (
+            is_simple_greeting
+            and not is_designer_message
+            and not has_architecture_keywords
+        ):
+            logger.info(f"⚡ Fast-path activated for greeting: '{message}'")
+
             # Try to use RAG to get Diana's introduction from knowledge base
             intro_response = None
             if self.rag_enabled and self.knowledge_base:
                 try:
                     # Search for Diana's greeting specifically from the conversation flow
-                    intro_context = self.knowledge_base.get_context("Diana greeting hello introduction Flow 1 New User", k=3)
-                    
+                    intro_context = self.knowledge_base.get_context(
+                        "Diana greeting hello introduction Flow 1 New User", k=3
+                    )
+
                     if intro_context and len(intro_context) > 100:
                         # Extract Diana's response from the conversation flow
-                        lines = intro_context.split('\n')
+                        lines = intro_context.split("\n")
                         diana_response = []
                         capture = False
-                        
+
                         for line in lines:
                             line_clean = line.strip()
                             # Look for Diana's greeting in the flow
-                            if 'Diana:' in line and ('Hello' in line or 'cloud architecture' in line):
+                            if "Diana:" in line and (
+                                "Hello" in line or "cloud architecture" in line
+                            ):
                                 # Extract everything after "Diana:"
-                                diana_text = line.split('Diana:', 1)[1].strip()
+                                diana_text = line.split("Diana:", 1)[1].strip()
                                 diana_response.append(diana_text)
                                 capture = True
-                            elif capture and line_clean and not line_clean.startswith('[') and not line_clean.startswith('User:'):
+                            elif (
+                                capture
+                                and line_clean
+                                and not line_clean.startswith("[")
+                                and not line_clean.startswith("User:")
+                            ):
                                 # Continue capturing multi-line Diana response
-                                if 'Diana:' in line_clean or 'User:' in line_clean:
+                                if "Diana:" in line_clean or "User:" in line_clean:
                                     break
                                 diana_response.append(line_clean)
-                            elif 'User:' in line and capture:
+                            elif "User:" in line and capture:
                                 break
-                        
+
                         if diana_response:
-                            intro_response = ' '.join(diana_response)
-                            print(f"✅ Using RAG greeting from PDF ({len(intro_response)} chars)")
-                        
+                            intro_response = " ".join(diana_response)
+                            logger.info(
+                                f"✅ Using RAG greeting from PDF ({len(intro_response)} chars)"
+                            )
+
                 except Exception as e:
-                    print(f"⚠️  Fast-path RAG lookup failed: {e}")
-            
+                    logger.warning(f"⚠️  Fast-path RAG lookup failed: {e}")
+
             # Fallback to quick introduction matching the PDF format
             if not intro_response or len(intro_response) < 50:
                 intro_response = """Hello! I'm Diana, your cloud architecture assistant. I can help with designing cloud solutions, cost estimation, or answering technical questions about GCP, AWS, or Azure. What are you working on?"""
-                print("✅ Using fallback greeting (matches PDF format)")
-            
-            steps.append({
-                "step": "Quick Response",
-                "description": "Fast greeting response",
-                "status": "completed"
-            })
-            self.conversation_buffer.append({"role": "assistant", "content": intro_response})
-            return intro_response, False, steps, {'input': 0, 'output': 0, 'cached': 0, 'cost': 0}
-        
+                logger.info("✅ Using fallback greeting (matches PDF format)")
+
+            steps.append(
+                {
+                    "step": "Quick Response",
+                    "description": "Fast greeting response",
+                    "status": "completed",
+                }
+            )
+            self.conversation_buffer.append(
+                {"role": "assistant", "content": intro_response}
+            )
+            return (
+                intro_response,
+                False,
+                steps,
+                {"input": 0, "output": 0, "cached": 0, "cost": 0},
+            )
+
         # Base system prompt is large and should stay stable for caching.
         base_system = self.system_message
-        
+
         # AUTOMATIC GraphRAG: Always query the vector store for relevant presales/architecture context
         graphrag_context = ""
         if self.rag_enabled and self.knowledge_base:
@@ -955,53 +1051,71 @@ Key response rules:
                 graphrag_context = self.knowledge_base.get_context(
                     message,
                     k=4,
-                    max_chars=int(os.getenv("DIANA_AGENT_GRAPHRAG_MAX_CHARS") or "1800"),
-                    max_chunk_chars=int(os.getenv("DIANA_AGENT_GRAPHRAG_MAX_CHUNK_CHARS") or "600"),
+                    max_chars=int(
+                        os.getenv("DIANA_AGENT_GRAPHRAG_MAX_CHARS") or "1800"
+                    ),
+                    max_chunk_chars=int(
+                        os.getenv("DIANA_AGENT_GRAPHRAG_MAX_CHUNK_CHARS") or "600"
+                    ),
                 )
                 if graphrag_context and len(graphrag_context) > 50:
-                    print(f"🧠 GraphRAG: Retrieved {len(graphrag_context)} chars of relevant context from Qdrant")
-                    steps.append({
-                        "step": "Knowledge Retrieval",
-                        "description": "Retrieved relevant presales and architecture knowledge from Qdrant GraphRAG",
-                        "status": "completed"
-                    })
+                    logger.info(
+                        f"🧠 GraphRAG: Retrieved {len(graphrag_context)} chars of relevant context from Qdrant"
+                    )
+                    steps.append(
+                        {
+                            "step": "Knowledge Retrieval",
+                            "description": "Retrieved relevant presales and architecture knowledge from Qdrant GraphRAG",
+                            "status": "completed",
+                        }
+                    )
             except Exception as e:
-                print(f"⚠️ GraphRAG retrieval failed: {e}")
-        
+                logger.warning(f"⚠️ GraphRAG retrieval failed: {e}")
+
         # If force_web_search is enabled, search first then validate with Claude
         if force_web_search:
-            print("🌐 Force web search enabled - using Perplexity first")
-            steps.append({
-                "step": "Analyzing Question",
-                "description": "Determining the best search pathway for your question",
-                "status": "completed"
-            })
-            steps.append({
-                "step": "Searching Cloud Documentation",
-                "description": "Using Perplexity to search official documentation",
-                "status": "in_progress"
-            })
+            logger.info("🌐 Force web search enabled - using Perplexity first")
+            steps.append(
+                {
+                    "step": "Analyzing Question",
+                    "description": "Determining the best search pathway for your question",
+                    "status": "completed",
+                }
+            )
+            steps.append(
+                {
+                    "step": "Searching Cloud Documentation",
+                    "description": "Using Perplexity to search official documentation",
+                    "status": "in_progress",
+                }
+            )
             web_search_result = self._execute_tool("search_web", {"query": message})
             used_web_search = True
             steps[-1]["status"] = "completed"
-            steps.append({
-                "step": "Synthesizing Information",
-                "description": "Diana is analyzing and synthesizing the information",
-                "status": "in_progress"
-            })
-        
+            steps.append(
+                {
+                    "step": "Synthesizing Information",
+                    "description": "Diana is analyzing and synthesizing the information",
+                    "status": "in_progress",
+                }
+            )
+
         # Build messages for Claude
         messages = []
-        
+
         if chat_history:
             # Limit to last 10 messages to avoid token overflow
-            recent_history = chat_history[-10:] if len(chat_history) > 10 else chat_history
+            recent_history = (
+                chat_history[-10:] if len(chat_history) > 10 else chat_history
+            )
             for msg in recent_history:
-                messages.append({
-                    "role": msg["role"],
-                    "content": _truncate_text(msg["content"], 1400)
-                })
-        
+                messages.append(
+                    {
+                        "role": msg["role"],
+                        "content": _truncate_text(msg["content"], 1400),
+                    }
+                )
+
         # Add web search context if available
         if web_search_result:
             web_search_result = _truncate_text(web_search_result, 2000)
@@ -1011,21 +1125,15 @@ Key response rules:
 {web_search_result}
 
 Use this real-time information to provide an accurate response. Synthesize with your expertise."""
-            messages.append({
-                "role": "user",
-                "content": enhanced_message
-            })
+            messages.append({"role": "user", "content": enhanced_message})
         else:
-            messages.append({
-                "role": "user",
-                "content": message
-            })
-        
+            messages.append({"role": "user", "content": message})
+
         # Track diagram result to ensure it's included in final response
         diagram_result = None
         max_tool_calls = 5  # Limit tool calls to prevent infinite loops
         tool_call_count = 0
-        
+
         # Agentic loop: Claude decides which tools to use
         while tool_call_count < max_tool_calls:
             # Build request with prompt caching
@@ -1035,7 +1143,7 @@ Use this real-time information to provide an accurate response. Synthesize with 
                     {
                         "type": "text",
                         "text": base_system,
-                        "cache_control": {"type": "ephemeral"}
+                        "cache_control": {"type": "ephemeral"},
                     }
                 ]
 
@@ -1047,7 +1155,7 @@ Use this real-time information to provide an accurate response. Synthesize with 
                             "cache_control": {"type": "ephemeral"},
                         }
                     )
-                
+
                 # Add cache_control to the last tool for caching tools
                 tools_with_cache = []
                 for i, tool in enumerate(self.tools):
@@ -1055,24 +1163,24 @@ Use this real-time information to provide an accurate response. Synthesize with 
                     if i == len(self.tools) - 1:  # Last tool gets cache_control
                         tool_copy["cache_control"] = {"type": "ephemeral"}
                     tools_with_cache.append(tool_copy)
-                
+
                 response = self.client.messages.create(
                     model=self.model,
                     max_tokens=self.max_tokens,
                     system=system_with_cache,
                     tools=tools_with_cache,
                     messages=messages,
-                    extra_headers={"anthropic-beta": "prompt-caching-2024-07-31"}
+                    extra_headers={"anthropic-beta": "prompt-caching-2024-07-31"},
                 )
-                
+
                 # Log token usage and cache performance
-                if hasattr(response, 'usage'):
+                if hasattr(response, "usage"):
                     usage = response.usage
-                    input_tokens = getattr(usage, 'input_tokens', 0)
-                    output_tokens = getattr(usage, 'output_tokens', 0)
-                    cache_creation = getattr(usage, 'cache_creation_input_tokens', 0)
-                    cache_read = getattr(usage, 'cache_read_input_tokens', 0)
-                    
+                    input_tokens = getattr(usage, "input_tokens", 0)
+                    output_tokens = getattr(usage, "output_tokens", 0)
+                    cache_creation = getattr(usage, "cache_creation_input_tokens", 0)
+                    cache_read = getattr(usage, "cache_read_input_tokens", 0)
+
                     # Calculate costs (Claude Sonnet pricing)
                     # Input: $3/1M tokens, Output: $15/1M tokens
                     # Cached input read: $0.30/1M tokens (90% discount)
@@ -1081,23 +1189,34 @@ Use this real-time information to provide an accurate response. Synthesize with 
                     cached_cost = cache_read * 0.0000003
                     output_cost = output_tokens * 0.000015
                     total_cost = input_cost + cached_cost + output_cost
-                    
-                    print(f"📊 Token Usage:")
-                    print(f"   Input: {input_tokens} tokens (${input_cost:.4f})")
-                    print(f"   Output: {output_tokens} tokens (${output_cost:.4f})")
+
+                    logger.info("📊 Token Usage:")
+                    logger.info(f"   Input: {input_tokens} tokens (${input_cost:.4f})")
+                    logger.info(
+                        f"   Output: {output_tokens} tokens (${output_cost:.4f})"
+                    )
                     if cache_read > 0:
-                        print(f"   ⚡ Cache HIT: {cache_read} tokens (saved ${(cache_read * 0.0000027):.4f})")
+                        logger.info(
+                            f"   ⚡ Cache HIT: {cache_read} tokens (saved ${(cache_read * 0.0000027):.4f})"
+                        )
                     elif cache_creation > 0:
-                        print(f"   📝 Cache WRITE: {cache_creation} tokens cached")
-                    print(f"   💰 Total: ${total_cost:.4f}")
-                    
+                        logger.info(
+                            f"   📝 Cache WRITE: {cache_creation} tokens cached"
+                        )
+                    logger.info(f"   💰 Total: ${total_cost:.4f}")
+
                     # Store for response
-                    if not hasattr(self, '_token_usage'):
-                        self._token_usage = {'input': 0, 'output': 0, 'cached': 0, 'cost': 0}
-                    self._token_usage['input'] += input_tokens
-                    self._token_usage['output'] += output_tokens
-                    self._token_usage['cached'] += cache_read
-                    self._token_usage['cost'] += total_cost
+                    if not hasattr(self, "_token_usage"):
+                        self._token_usage = {
+                            "input": 0,
+                            "output": 0,
+                            "cached": 0,
+                            "cost": 0,
+                        }
+                    self._token_usage["input"] += input_tokens
+                    self._token_usage["output"] += output_tokens
+                    self._token_usage["cached"] += cache_read
+                    self._token_usage["cost"] += total_cost
             else:
                 system_no_cache = base_system
                 if graphrag_context:
@@ -1114,272 +1233,361 @@ Use this real-time information to provide an accurate response. Synthesize with 
                     max_tokens=self.max_tokens,
                     system=system_no_cache,
                     tools=self.tools,
-                    messages=messages
+                    messages=messages,
                 )
-            
+
             # Check if Claude wants to use tools
             if response.stop_reason == "tool_use":
                 # Extract tool calls
                 tool_results = []
-                
+
                 for content_block in response.content:
                     if content_block.type == "tool_use":
                         tool_name = content_block.name
                         tool_input = content_block.input
                         tool_id = content_block.id
-                        
-                        print(f"Diana is using tool: {tool_name} with input: {tool_input}")
-                        
+
+                        logger.info(
+                            f"Diana is using tool: {tool_name} with input: {tool_input}"
+                        )
+
                         # Track steps for transparency
                         if tool_name == "search_web":
                             used_web_search = True
-                            steps.append({
-                                "step": "Web Search",
-                                "description": f"Searching: {tool_input.get('query', 'N/A')[:60]}...",
-                                "status": "in_progress"
-                            })
+                            steps.append(
+                                {
+                                    "step": "Web Search",
+                                    "description": f"Searching: {tool_input.get('query', 'N/A')[:60]}...",
+                                    "status": "in_progress",
+                                }
+                            )
                         elif tool_name == "search_documents":
-                            steps.append({
-                                "step": "Knowledge Base Search",
-                                "description": "Searching internal documentation",
-                                "status": "in_progress"
-                            })
-                        
+                            steps.append(
+                                {
+                                    "step": "Knowledge Base Search",
+                                    "description": "Searching internal documentation",
+                                    "status": "in_progress",
+                                }
+                            )
+
                         # Execute the tool with session_id for architecture persistence
-                        result = self._execute_tool(tool_name, tool_input, self._current_session_id)
-                        
+                        result = self._execute_tool(
+                            tool_name, tool_input, self._current_session_id
+                        )
+
                         # Mark step as completed
                         if steps and steps[-1]["status"] == "in_progress":
                             steps[-1]["status"] = "completed"
-                        
-                        tool_results.append({
-                            "type": "tool_result",
-                            "tool_use_id": tool_id,
-                            "content": result
-                        })
-                
+
+                        tool_results.append(
+                            {
+                                "type": "tool_result",
+                                "tool_use_id": tool_id,
+                                "content": result,
+                            }
+                        )
+
                 # If diagram was generated, return immediately with explanation
                 # This prevents getting stuck in tool call loops
                 if diagram_result:
-                    print("✅ Diagram generated, returning with explanation")
-                    print(f"   📏 Diagram result length: {len(diagram_result)}")
-                    print(f"   🖼️ Has base64 image: {'data:image/png;base64' in diagram_result}")
-                    
+                    logger.info("✅ Diagram generated, returning with explanation")
+                    logger.info(f"   📏 Diagram result length: {len(diagram_result)}")
+                    logger.info(
+                        f"   🖼️ Has base64 image: {'data:image/png;base64' in diagram_result}"
+                    )
+
                     # Extract any text Claude already provided
                     explanation = ""
                     for content_block in response.content:
                         if hasattr(content_block, "text") and content_block.text:
                             explanation += content_block.text
-                    
-                    print(f"   📝 Explanation length: {len(explanation)}")
-                    
+
+                    logger.info(f"   📝 Explanation length: {len(explanation)}")
+
                     # Combine explanation with diagram
-                    final_response = f"{explanation}\n\n{diagram_result}" if explanation else diagram_result
-                    print(f"   📦 Final response length: {len(final_response)}")
-                    
-                    steps.append({
-                        "step": "Response Ready",
-                        "description": "Architecture diagram generated",
-                        "status": "completed"
-                    })
-                    self.conversation_buffer.append({"role": "assistant", "content": final_response})
+                    final_response = (
+                        f"{explanation}\n\n{diagram_result}"
+                        if explanation
+                        else diagram_result
+                    )
+                    logger.info(f"   📦 Final response length: {len(final_response)}")
+
+                    steps.append(
+                        {
+                            "step": "Response Ready",
+                            "description": "Architecture diagram generated",
+                            "status": "completed",
+                        }
+                    )
+                    self.conversation_buffer.append(
+                        {"role": "assistant", "content": final_response}
+                    )
                     return final_response, used_web_search, steps, self._token_usage
-                
+
                 # Add assistant's response and tool results to messages
-                messages.append({
-                    "role": "assistant",
-                    "content": response.content
-                })
-                
-                messages.append({
-                    "role": "user",
-                    "content": tool_results
-                })
-                
+                messages.append({"role": "assistant", "content": response.content})
+
+                messages.append({"role": "user", "content": tool_results})
+
                 # Continue the loop to let Claude process tool results
                 tool_call_count += 1
-                print(f"🔄 Tool call {tool_call_count}/{max_tool_calls}")
+                logger.info(f"🔄 Tool call {tool_call_count}/{max_tool_calls}")
                 continue
-            
+
             else:
                 # Claude has finished, return the final response
-                print(f"✅ Claude finished. Stop reason: {response.stop_reason}")
-                
+                logger.info(f"✅ Claude finished. Stop reason: {response.stop_reason}")
+
                 final_text = ""
                 for content_block in response.content:
                     if hasattr(content_block, "text"):
                         final_text += content_block.text
-                
-                print(f"📝 Final text length: {len(final_text)}")
-                
+
+                logger.info(f"📝 Final text length: {len(final_text)}")
+
                 # Parse and log action tags
-                import re
                 import json as json_lib
-                action_pattern = r'<action>(.*?)</action>'
+                import re
+
+                action_pattern = r"<action>(.*?)</action>"
                 actions = re.findall(action_pattern, final_text, re.DOTALL)
-                
+
                 # FORCE ACTION TAGS FOR UPDATE REQUESTS
                 # If user asked to remove something but Claude didn't emit action tag, inject it
                 message_lower = message.lower()
-                has_remove_action = any('"type": "remove_' in a or '"type":"remove_' in a for a in actions)
-                
-                print(f"🔍 DEBUG: has_remove_action={has_remove_action}, 'remove' in message={('remove' in message_lower)}")
-                
-                if not has_remove_action and ('remove' in message_lower or 'delete' in message_lower):
+                has_remove_action = any(
+                    '"type": "remove_' in a or '"type":"remove_' in a for a in actions
+                )
+
+                logger.info(
+                    f"🔍 DEBUG: has_remove_action={has_remove_action}, 'remove' in message={('remove' in message_lower)}"
+                )
+
+                if not has_remove_action and (
+                    "remove" in message_lower or "delete" in message_lower
+                ):
                     # Detect what to remove from user message
-                    print("🔧 FORCING remove action tag - Claude didn't emit one!")
-                    
+                    logger.info(
+                        "🔧 FORCING remove action tag - Claude didn't emit one!"
+                    )
+
                     # Try to extract service names from user message (case-insensitive)
                     # Pattern: "remove connection between X and Y" (flexible - can have words before "remove")
-                    conn_match = re.search(r'(?:remove|delete)\s+(?:the\s+)?connection\s+(?:between\s+)?([a-zA-Z]+(?:\s+[a-zA-Z]+)?)\s+(?:and|to)\s+([a-zA-Z]+(?:\s+[a-zA-Z]+)?)', message, re.IGNORECASE)
-                    
-                    print(f"🔍 Regex match result: {conn_match is not None}")
+                    conn_match = re.search(
+                        r"(?:remove|delete)\s+(?:the\s+)?connection\s+(?:between\s+)?([a-zA-Z]+(?:\s+[a-zA-Z]+)?)\s+(?:and|to)\s+([a-zA-Z]+(?:\s+[a-zA-Z]+)?)",
+                        message,
+                        re.IGNORECASE,
+                    )
+
+                    logger.info(f"🔍 Regex match result: {conn_match is not None}")
                     if not conn_match:
-                        print(f"🔍 User message was: {message}")
-                    
+                        logger.info(f"🔍 User message was: {message}")
+
                     if conn_match:
-                        from_service = conn_match.group(1).strip().lower().replace(' ', '_')
-                        to_service = conn_match.group(2).strip().lower().replace(' ', '_')
-                        
-                        print(f"🔍 Extracted services: from='{from_service}', to='{to_service}'")
-                        
+                        from_service = (
+                            conn_match.group(1).strip().lower().replace(" ", "_")
+                        )
+                        to_service = (
+                            conn_match.group(2).strip().lower().replace(" ", "_")
+                        )
+
+                        logger.info(
+                            f"🔍 Extracted services: from='{from_service}', to='{to_service}'"
+                        )
+
                         # Normalize common service names (all lowercase)
                         service_map = {
-                            'cloud_iam': 'identity_and_access_management', 'iam': 'identity_and_access_management', 'cloudiam': 'identity_and_access_management',
-                            'dataflow': 'dataflow', 'data_flow': 'dataflow',
-                            'bigquery': 'bigquery', 'big_query': 'bigquery', 'bq': 'bigquery',
-                            'pubsub': 'pubsub', 'pub_sub': 'pubsub', 'pub/sub': 'pubsub',
-                            'bigtable': 'bigtable', 'big_table': 'bigtable',
-                            'cloud_storage': 'cloud_storage', 'gcs': 'cloud_storage', 'storage': 'cloud_storage',
-                            'cloud_functions': 'cloud_functions', 'functions': 'cloud_functions',
-                            'cloud_run': 'cloud_run', 'run': 'cloud_run',
-                            'vertex_ai': 'vertex_ai', 'vertex': 'vertex_ai',
-                            'cloud_kms': 'key_management_service', 'kms': 'key_management_service',
-                            'firestore': 'firestore',
-                            'looker': 'looker',
+                            "cloud_iam": "identity_and_access_management",
+                            "iam": "identity_and_access_management",
+                            "cloudiam": "identity_and_access_management",
+                            "dataflow": "dataflow",
+                            "data_flow": "dataflow",
+                            "bigquery": "bigquery",
+                            "big_query": "bigquery",
+                            "bq": "bigquery",
+                            "pubsub": "pubsub",
+                            "pub_sub": "pubsub",
+                            "pub/sub": "pubsub",
+                            "bigtable": "bigtable",
+                            "big_table": "bigtable",
+                            "cloud_storage": "cloud_storage",
+                            "gcs": "cloud_storage",
+                            "storage": "cloud_storage",
+                            "cloud_functions": "cloud_functions",
+                            "functions": "cloud_functions",
+                            "cloud_run": "cloud_run",
+                            "run": "cloud_run",
+                            "vertex_ai": "vertex_ai",
+                            "vertex": "vertex_ai",
+                            "cloud_kms": "key_management_service",
+                            "kms": "key_management_service",
+                            "firestore": "firestore",
+                            "looker": "looker",
                         }
-                        
+
                         from_service = service_map.get(from_service, from_service)
                         to_service = service_map.get(to_service, to_service)
-                        
-                        print(f"🔍 Normalized services: from='{from_service}', to='{to_service}'")
-                        
+
+                        logger.info(
+                            f"🔍 Normalized services: from='{from_service}', to='{to_service}'"
+                        )
+
                         action_tag = f'<action>{{"type": "remove_connection", "from": "{from_service}", "to": "{to_service}", "message": "Removing connection between {from_service} and {to_service}"}}</action>'
-                        print(f"🔧 Injecting action: {action_tag}")
-                        
+                        logger.info(f"🔧 Injecting action: {action_tag}")
+
                         # Prepend action tag to response
                         final_text = action_tag + "\n\n" + final_text
                         actions = re.findall(action_pattern, final_text, re.DOTALL)
-                
+
                 if actions:
-                    print("\n" + "="*80)
-                    print("🎨 ARCHITECTURE ACTIONS DETECTED")
-                    print("="*80)
-                    print(f"📊 Total actions: {len(actions)}")
-                    
+                    logger.info("\n" + "=" * 80)
+                    logger.info("🎨 ARCHITECTURE ACTIONS DETECTED")
+                    logger.info("=" * 80)
+                    logger.info(f"📊 Total actions: {len(actions)}")
+
                     # Extract architecture data from actions
                     nodes = []
                     edges = []
                     action_types = {}
-                    
+
                     for action_json in actions:
                         try:
                             action = json_lib.loads(action_json.strip())
-                            action_type = action.get('type', 'unknown')
-                            action_types[action_type] = action_types.get(action_type, 0) + 1
-                            
-                            if action_type == 'service':
-                                print(f"  🔧 Service: {action.get('key', 'unknown')} - {action.get('label', '')}")
-                                nodes.append({
-                                    'id': action.get('key'),
-                                    'type': 'gcpService',
-                                    'data': {
-                                        'serviceKey': action.get('key'),
-                                        'label': action.get('label'),
-                                        'cluster': action.get('cluster', '')
-                                    },
-                                    'position': {'x': 0, 'y': 0}  # Will be layouted on frontend
-                                })
-                            elif action_type == 'cluster':
-                                print(f"  📦 Cluster: {action.get('name', 'unknown')}")
-                            elif action_type == 'connection':
-                                print(f"  🔗 Connection: {action.get('from', '?')} -> {action.get('to', '?')}")
-                                edges.append({
-                                    'id': f"{action.get('from')}-{action.get('to')}",
-                                    'source': action.get('from'),
-                                    'target': action.get('to'),
-                                    'label': action.get('label', '')
-                                })
-                            elif action_type == 'remove_connection':
-                                print(f"  🗑️ Remove Connection: {action.get('from', '?')} -> {action.get('to', '?')}")
+                            action_type = action.get("type", "unknown")
+                            action_types[action_type] = (
+                                action_types.get(action_type, 0) + 1
+                            )
+
+                            if action_type == "service":
+                                logger.info(
+                                    f"  🔧 Service: {action.get('key', 'unknown')} - {action.get('label', '')}"
+                                )
+                                nodes.append(
+                                    {
+                                        "id": action.get("key"),
+                                        "type": "gcpService",
+                                        "data": {
+                                            "serviceKey": action.get("key"),
+                                            "label": action.get("label"),
+                                            "cluster": action.get("cluster", ""),
+                                        },
+                                        "position": {
+                                            "x": 0,
+                                            "y": 0,
+                                        },  # Will be layouted on frontend
+                                    }
+                                )
+                            elif action_type == "cluster":
+                                logger.info(
+                                    f"  📦 Cluster: {action.get('name', 'unknown')}"
+                                )
+                            elif action_type == "connection":
+                                logger.info(
+                                    f"  🔗 Connection: {action.get('from', '?')} -> {action.get('to', '?')}"
+                                )
+                                edges.append(
+                                    {
+                                        "id": f"{action.get('from')}-{action.get('to')}",
+                                        "source": action.get("from"),
+                                        "target": action.get("to"),
+                                        "label": action.get("label", ""),
+                                    }
+                                )
+                            elif action_type == "remove_connection":
+                                logger.info(
+                                    f"  🗑️ Remove Connection: {action.get('from', '?')} -> {action.get('to', '?')}"
+                                )
                                 # Don't add to edges list - this removes it
-                            elif action_type == 'remove_service':
-                                print(f"  🗑️ Remove Service: {action.get('key', '?')}")
+                            elif action_type == "remove_service":
+                                logger.info(
+                                    f"  🗑️ Remove Service: {action.get('key', '?')}"
+                                )
                                 # Don't add to nodes list - this removes it
                         except Exception as e:
-                            print(f"  ⚠️ Failed to parse action: {str(e)[:50]}")
-                    
-                    print(f"\n📈 Summary:")
+                            logger.warning(
+                                f"  ⚠️ Failed to parse action: {str(e)[:50]}"
+                            )
+
+                    logger.info("\n📈 Summary:")
                     for atype, count in action_types.items():
-                        print(f"  {atype}: {count}")
-                    print("="*80 + "\n")
-                    
+                        logger.info(f"  {atype}: {count}")
+                    logger.info("=" * 80 + "\n")
+
                     # Detect if this is a NEW architecture (has clear action) or an update
-                    is_new_architecture = action_types.get('clear', 0) > 0
-                    
+                    is_new_architecture = action_types.get("clear", 0) > 0
+
                     # Save architecture to database if we have nodes and a session_id
                     if nodes and session_id:
                         try:
                             from database import db
+
                             architecture_data = {
-                                'nodes': nodes,
-                                'edges': edges,
-                                'timestamp': json.dumps({"time": str(os.popen('date').read().strip())})
+                                "nodes": nodes,
+                                "edges": edges,
+                                "timestamp": json.dumps(
+                                    {"time": str(os.popen("date").read().strip())}
+                                ),
                             }
-                            db.update_architecture(session_id, architecture_data, is_new=is_new_architecture)
-                            print(f"💾 Architecture saved to database: {len(nodes)} nodes, {len(edges)} edges (new={is_new_architecture})")
+                            db.update_architecture(
+                                session_id,
+                                architecture_data,
+                                is_new=is_new_architecture,
+                            )
+                            logger.info(
+                                f"💾 Architecture saved to database: {len(nodes)} nodes, {len(edges)} edges (new={is_new_architecture})"
+                            )
                         except Exception as e:
-                            print(f"❌ Failed to save architecture to database: {e}")
-                
+                            logger.error(
+                                f"❌ Failed to save architecture to database: {e}"
+                            )
+
                 # If diagram was generated but not included in response, append it
                 if diagram_result and "![" not in final_text:
-                    print(f"📊 Appending diagram result ({len(diagram_result)} chars)")
+                    logger.info(
+                        f"📊 Appending diagram result ({len(diagram_result)} chars)"
+                    )
                     # Append the full diagram result
                     final_text += f"\n\n{diagram_result}"
-                
+
                 # If still empty but we have a diagram, use just the diagram
                 if not final_text.strip() and diagram_result:
-                    print("⚠️ Empty response, using diagram result only")
+                    logger.warning("⚠️ Empty response, using diagram result only")
                     final_text = diagram_result
-                
+
                 # Mark final step as completed
                 if steps and steps[-1]["status"] == "in_progress":
                     steps[-1]["status"] = "completed"
-                
-                steps.append({
-                    "step": "Response Ready",
-                    "description": "Analysis complete",
-                    "status": "completed"
-                })
-                
+
+                steps.append(
+                    {
+                        "step": "Response Ready",
+                        "description": "Analysis complete",
+                        "status": "completed",
+                    }
+                )
+
                 # Learning system disabled in GraphRAG-only mode
-                
+
                 # Cache the response for repeated questions
                 # BUT don't cache if it has action tags - those are dynamic and shouldn't be reused
-                has_action_tags = '<action>' in final_text
+                has_action_tags = "<action>" in final_text
                 if not has_action_tags:
-                    self.response_cache.set(message, {
-                        'response': final_text,
-                        'used_web_search': used_web_search,
-                        'token_usage': self._token_usage.copy()
-                    }, session_id or "")
+                    self.response_cache.set(
+                        message,
+                        {
+                            "response": final_text,
+                            "used_web_search": used_web_search,
+                            "token_usage": self._token_usage.copy(),
+                        },
+                        session_id or "",
+                    )
                 else:
-                    print("🚫 Not caching response - contains action tags")
-                
+                    logger.info("🚫 Not caching response - contains action tags")
+
                 return final_text, used_web_search, steps, self._token_usage
-    
+
     def learn_from_conversation(self):
         return {"processed": False, "reason": "Learning system disabled"}
-    
+
     def get_learning_stats(self):
         return {"error": "Learning system disabled"}

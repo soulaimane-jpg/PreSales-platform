@@ -20,7 +20,12 @@ def test_filesystem_roundtrip(tmp_path):
         "description": "",
         "history": [],
     }
-    arch = {"services": [{"id": "a"}], "connections": [], "description": "x", "history": []}
+    arch = {
+        "services": [{"id": "a"}],
+        "connections": [],
+        "description": "x",
+        "history": [],
+    }
     repo.save("s1", arch)
     loaded = repo.load("s1")
     assert loaded["services"] == [{"id": "a"}]

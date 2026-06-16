@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { 
   X, Copy, Edit2, Trash2, Check, Clock, Eye, Trophy,
-  ChevronDown, ChevronRight, Plus, ExternalLink, History, Link2, Sparkles, Layers
+  ChevronDown, ChevronRight, Plus, ExternalLink, History, Link2, Layers
 } from "lucide-react";
 import { KnowledgeEntry, KnowledgeVariation, KnowledgePricingLink, getFreshnessStatus, getConfidenceLevel } from "@/lib/database/schemas/knowledge-bank-enhanced";
 

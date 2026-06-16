@@ -62,7 +62,9 @@ def _load_skill(skill_md: Path) -> Optional[Skill]:
         description=str(meta.get("description") or "").strip(),
         category=str(meta.get("category") or "specialist"),
         allowed_tools=[str(t) for t in tools],
-        triggers=[str(t).lower() for t in (meta.get("triggers") or []) if str(t).strip()],
+        triggers=[
+            str(t).lower() for t in (meta.get("triggers") or []) if str(t).strip()
+        ],
         body=body,
         path=str(skill_md),
     )

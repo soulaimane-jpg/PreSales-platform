@@ -66,7 +66,12 @@ async def test_run_delegates_and_maps_result():
     assert result.used_web_search is True
     assert result.steps == [{"type": "tool"}]
     assert result.token_usage == {"input": 10, "output": 5}
-    assert result.as_legacy_tuple() == ("answer", True, [{"type": "tool"}], {"input": 10, "output": 5})
+    assert result.as_legacy_tuple() == (
+        "answer",
+        True,
+        [{"type": "tool"}],
+        {"input": 10, "output": 5},
+    )
 
     call = fake.calls[0]
     assert call["message"] == "hello"

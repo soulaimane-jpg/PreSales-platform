@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
+import Image from "next/image";
 import { motion } from "framer-motion";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -328,7 +329,7 @@ export default function ProjectDashboard() {
           <div className="flex items-center gap-4">
             <div className="w-14 h-14 bg-slate-100 rounded-xl flex items-center justify-center text-3xl overflow-hidden">
               {project.icon_url ? (
-                <img src={project.icon_url} alt={project.name} className="w-full h-full object-cover" />
+                <Image src={project.icon_url} alt={project.name} width={56} height={56} unoptimized className="w-full h-full object-cover" />
               ) : (
                 providerInfo.icon
               )}

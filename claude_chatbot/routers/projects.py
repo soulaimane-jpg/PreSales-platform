@@ -17,6 +17,9 @@ from pydantic import BaseModel
 
 from core.runtime import db
 from gcs_storage import create_project_folders
+from logging_config import get_logger
+
+logger = get_logger(__name__)
 
 router = APIRouter(tags=["projects"])
 
@@ -25,7 +28,7 @@ class ProjectCreate(BaseModel):
     name: str
     client_name: str
     organization_id: Optional[int] = None
-    provider: str = 'gcp'
+    provider: str = "gcp"
     purpose: Optional[str] = None
     description: Optional[str] = None
     architects: Optional[str] = None
@@ -53,7 +56,7 @@ async def get_projects(user_email: str, organization_id: Optional[int] = None):
         projects = db.get_user_projects(user_email, organization_id)
         return projects
     except Exception as e:
-        print(f"Error getting projects: {e}")
+        logger.info(f"Error getting projects: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -66,7 +69,7 @@ async def create_project(user_email: str, project: ProjectCreate):
         if project.organization_id:
             org = db.get_organization(project.organization_id, user_email)
             if org:
-                org_name = org.get('name')
+                org_name = org.get("name")
 
         new_project = db.create_project(
             user_email=user_email,
@@ -77,7 +80,7 @@ async def create_project(user_email: str, project: ProjectCreate):
             purpose=project.purpose,
             description=project.description,
             architects=project.architects,
-            service_account_loaded=project.service_account_loaded
+            service_account_loaded=project.service_account_loaded,
         )
 
         # Create project folders in GCS (files/ and images/)
@@ -87,20 +90,22 @@ async def create_project(user_email: str, project: ProjectCreate):
                     user_email=user_email,
                     org_name=org_name,
                     project_name=project.name,
-                    platform='custom_platform'
+                    platform="custom_platform",
                 )
-                if storage_result.get('success'):
-                    new_project['files_path'] = storage_result.get('files_path', '')
-                    new_project['images_path'] = storage_result.get('images_path', '')
-                    print(f"✅ Created GCS folders for project: {project.name}")
+                if storage_result.get("success"):
+                    new_project["files_path"] = storage_result.get("files_path", "")
+                    new_project["images_path"] = storage_result.get("images_path", "")
+                    logger.info(f"✅ Created GCS folders for project: {project.name}")
                 else:
-                    print(f"⚠️ Failed to create GCS folders for project: {project.name}")
+                    logger.warning(
+                        f"⚠️ Failed to create GCS folders for project: {project.name}"
+                    )
             except Exception as gcs_error:
-                print(f"⚠️ GCS folder creation error (non-fatal): {gcs_error}")
+                logger.warning(f"⚠️ GCS folder creation error (non-fatal): {gcs_error}")
 
         return new_project
     except Exception as e:
-        print(f"Error creating project: {e}")
+        logger.info(f"Error creating project: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -115,7 +120,7 @@ async def get_project(project_id: int, user_email: str):
     except HTTPException:
         raise
     except Exception as e:
-        print(f"Error getting project: {e}")
+        logger.info(f"Error getting project: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -124,16 +129,16 @@ async def update_project(project_id: int, user_email: str, project: ProjectUpdat
     """Update a project"""
     try:
         update_data = {k: v for k, v in project.dict().items() if v is not None}
-        print(f"🔍 UPDATE PROJECT {project_id} - Received data: {update_data}")
+        logger.info(f"🔍 UPDATE PROJECT {project_id} - Received data: {update_data}")
         updated = db.update_project(project_id, user_email, **update_data)
-        print(f"✅ UPDATE PROJECT {project_id} - Result: {updated}")
+        logger.info(f"✅ UPDATE PROJECT {project_id} - Result: {updated}")
         if not updated:
             raise HTTPException(status_code=404, detail="Project not found")
         return updated
     except HTTPException:
         raise
     except Exception as e:
-        print(f"Error updating project: {e}")
+        logger.info(f"Error updating project: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -148,5 +153,5 @@ async def delete_project(project_id: int, user_email: str):
     except HTTPException:
         raise
     except Exception as e:
-        print(f"Error deleting project: {e}")
+        logger.info(f"Error deleting project: {e}")
         raise HTTPException(status_code=500, detail=str(e))

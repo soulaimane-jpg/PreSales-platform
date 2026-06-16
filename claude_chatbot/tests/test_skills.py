@@ -38,7 +38,9 @@ def test_discovery_picks_right_skill():
     assert "network" in reg.discover("Is the load balancer dropping TLS sessions?")
     assert "security" in reg.discover("Are there any over-privileged IAM bindings?")
     assert "compliance" in reg.discover("How do I evidence SOC 2 CC6.1?")
-    assert "platform_eng" in reg.discover("Bootstrap a new service from the golden path")
+    assert "platform_eng" in reg.discover(
+        "Bootstrap a new service from the golden path"
+    )
     assert "solutions_architect" in reg.discover("Design a multi-region architecture")
     # Out-of-scope -> no skill (runtime would clarify).
     assert reg.discover("Tell me a joke") == []
@@ -52,7 +54,11 @@ def test_discovery_matches_golden_set_at_parity():
     cases = load_routing_cases()
     assert cases, "golden routing set should be non-empty"
     accuracy = metrics.mean(
-        1.0 if metrics.routing_passed(c.expected, reg.discover(c.query), c.mode) else 0.0
+        (
+            1.0
+            if metrics.routing_passed(c.expected, reg.discover(c.query), c.mode)
+            else 0.0
+        )
         for c in cases
     )
     # Skill discovery must be at least as accurate as the legacy coordinator.

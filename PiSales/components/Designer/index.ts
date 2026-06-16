@@ -8,8 +8,6 @@ export { default as ArchitectureValidation } from './ArchitectureValidation';
 
 export { default as KeyboardShortcuts } from './KeyboardShortcuts';
 
-export { default as CostEstimator } from './CostEstimator';
-
 export { default as ArchitectureScore } from './ArchitectureScore';
 
 export { default as SmartSuggestions } from './SmartSuggestions';

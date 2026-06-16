@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X, Plus, Trash2 } from "lucide-react";
+import { X } from "lucide-react";
 import { KnowledgeEntry, KnowledgeCategory } from "@/lib/database/schemas/knowledge-bank-enhanced";
 
 interface CreateEditModalProps {
@@ -46,8 +46,8 @@ export default function CreateEditModal({
     onSave({
       question: formData.question,
       answer: formData.answer,
-      short_answer: formData.short_answer || undefined,
-      category: formData.category || undefined,
+      ...(formData.short_answer ? { short_answer: formData.short_answer } : {}),
+      ...(formData.category ? { category: formData.category } : {}),
       tags: formData.tags ? formData.tags.split(',').map(t => t.trim()).filter(Boolean) : [],
     });
     onClose();

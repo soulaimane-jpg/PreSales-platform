@@ -28,7 +28,11 @@ def collect_routes(app) -> List[str]:
         path = getattr(route, "path", None)
         if not path:
             continue
-        methods = sorted(m for m in (getattr(route, "methods", None) or []) if m not in _IGNORED_METHODS)
+        methods = sorted(
+            m
+            for m in (getattr(route, "methods", None) or [])
+            if m not in _IGNORED_METHODS
+        )
         if not methods:
             # Mounts (e.g. StaticFiles) have no methods; record the path alone.
             rows.add(f"{'MOUNT':6} {path}")

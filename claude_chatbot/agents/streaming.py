@@ -13,7 +13,6 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Dict, Optional
 
-
 # Event type vocabulary -----------------------------------------------------
 
 EVENT_ROUTE_DECISION = "route.decision"

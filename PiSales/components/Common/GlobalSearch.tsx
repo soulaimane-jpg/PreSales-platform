@@ -107,13 +107,17 @@ export default function GlobalSearch() {
     } else if (e.key === "Enter") {
       e.preventDefault();
       if (query.length < 2) {
-        if (QUICK_LINKS[selectedIndex]) {
-          router.push(QUICK_LINKS[selectedIndex].path);
+        const quickLink = QUICK_LINKS[selectedIndex];
+        if (quickLink) {
+          router.push(quickLink.path);
           setIsOpen(false);
         }
-      } else if (results[selectedIndex]) {
-        router.push(results[selectedIndex].path);
-        setIsOpen(false);
+      } else {
+        const result = results[selectedIndex];
+        if (result) {
+          router.push(result.path);
+          setIsOpen(false);
+        }
       }
     }
   };

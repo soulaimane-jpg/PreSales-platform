@@ -15,7 +15,10 @@ class JinaEmbeddingsClient:
     timeout_s: float = 60.0
 
     def _headers(self) -> dict:
-        return {"Content-Type": "application/json", "Authorization": f"Bearer {self.api_key}"}
+        return {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {self.api_key}",
+        }
 
     def _payload(self, texts: List[str], task: str) -> dict:
         return {
@@ -28,14 +31,22 @@ class JinaEmbeddingsClient:
 
     def embed_texts(self, texts: List[str], task: str) -> List[List[float]]:
         with httpx.Client(timeout=self.timeout_s) as client:
-            r = client.post(self.api_url, headers=self._headers(), json=self._payload(texts, task=task))
+            r = client.post(
+                self.api_url,
+                headers=self._headers(),
+                json=self._payload(texts, task=task),
+            )
             r.raise_for_status()
             data = r.json()
             return [item["embedding"] for item in data.get("data", [])]
 
     async def aembed_texts(self, texts: List[str], task: str) -> List[List[float]]:
         async with httpx.AsyncClient(timeout=self.timeout_s) as client:
-            r = await client.post(self.api_url, headers=self._headers(), json=self._payload(texts, task=task))
+            r = await client.post(
+                self.api_url,
+                headers=self._headers(),
+                json=self._payload(texts, task=task),
+            )
             r.raise_for_status()
             data = r.json()
             return [item["embedding"] for item in data.get("data", [])]

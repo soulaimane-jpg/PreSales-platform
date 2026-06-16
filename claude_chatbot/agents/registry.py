@@ -14,7 +14,7 @@ SDKs are instantiated lazily inside individual tool calls.
 from __future__ import annotations
 
 import logging
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, List, Optional
 
 from .base import Specialist, Tool
 from .settings import AgentsSettings, get_settings
@@ -34,10 +34,26 @@ _CATALOG: List[Dict[str, object]] = [
         "title": "FinOps Agent",
         "description": "Cost optimisation, anomaly detection, commitment planning across GCP.",
         "capabilities": (
-            "cost", "spend", "billing", "budget", "savings", "rightsizing",
-            "commitments", "anomaly", "forecast", "fin-ops", "finops",
-            "expensive", "invoice", "discount", "cud", "sud", "reservation",
-            "month", "monthly", "spend",
+            "cost",
+            "spend",
+            "billing",
+            "budget",
+            "savings",
+            "rightsizing",
+            "commitments",
+            "anomaly",
+            "forecast",
+            "fin-ops",
+            "finops",
+            "expensive",
+            "invoice",
+            "discount",
+            "cud",
+            "sud",
+            "reservation",
+            "month",
+            "monthly",
+            "spend",
         ),
         "category": "operations",
         "tools": ("gcp.billing", "gcp.monitoring", "github.prs"),
@@ -47,22 +63,62 @@ _CATALOG: List[Dict[str, object]] = [
         "title": "Site Reliability Agent",
         "description": "Production health, incident triage, SLO/SLI analysis, deployment correlation.",
         "capabilities": (
-            "incident", "latency", "error", "outage", "slo", "sli",
-            "5xx", "deployment", "rollback", "runbook", "reliability", "uptime",
-            "cpu", "memory", "pod", "spike", "spiking", "crash", "restart",
-            "oom", "downtime", "alert", "pager", "p95", "p99", "monitoring",
-            "metric", "log",
+            "incident",
+            "latency",
+            "error",
+            "outage",
+            "slo",
+            "sli",
+            "5xx",
+            "deployment",
+            "rollback",
+            "runbook",
+            "reliability",
+            "uptime",
+            "cpu",
+            "memory",
+            "pod",
+            "spike",
+            "spiking",
+            "crash",
+            "restart",
+            "oom",
+            "downtime",
+            "alert",
+            "pager",
+            "p95",
+            "p99",
+            "monitoring",
+            "metric",
+            "log",
         ),
         "category": "operations",
-        "tools": ("gcp.logging", "gcp.monitoring", "tracing", "deployments", "runbooks"),
+        "tools": (
+            "gcp.logging",
+            "gcp.monitoring",
+            "tracing",
+            "deployments",
+            "runbooks",
+        ),
     },
     {
         "id": "network",
         "title": "Network Reliability Agent",
         "description": "DNS, load balancers, edge routing, TLS, IaC drift on network resources.",
         "capabilities": (
-            "dns", "load balancer", "lb", "tls", "ssl", "cdn", "vpc",
-            "subnet", "firewall", "routing", "egress", "ingress", "network",
+            "dns",
+            "load balancer",
+            "lb",
+            "tls",
+            "ssl",
+            "cdn",
+            "vpc",
+            "subnet",
+            "firewall",
+            "routing",
+            "egress",
+            "ingress",
+            "network",
         ),
         "category": "operations",
         "tools": ("gcp.logging", "github.repo", "github.prs", "dns", "iac_state"),
@@ -72,9 +128,19 @@ _CATALOG: List[Dict[str, object]] = [
         "title": "Cloud Security Agent",
         "description": "IAM hygiene, audit-log anomalies, SCC findings, secrets and posture.",
         "capabilities": (
-            "iam", "permission", "least privilege", "audit", "scc",
-            "vulnerability", "cve", "posture", "secret", "key rotation",
-            "compromise", "exfiltration", "security",
+            "iam",
+            "permission",
+            "least privilege",
+            "audit",
+            "scc",
+            "vulnerability",
+            "cve",
+            "posture",
+            "secret",
+            "key rotation",
+            "compromise",
+            "exfiltration",
+            "security",
         ),
         "category": "operations",
         "tools": ("gcp.iam", "gcp.audit", "gcp.scc", "posture", "secrets", "tickets"),
@@ -84,8 +150,17 @@ _CATALOG: List[Dict[str, object]] = [
         "title": "Compliance & Governance Agent",
         "description": "Control-framework evidence (SOC 2 / ISO / HIPAA), policy drift, audit prep.",
         "capabilities": (
-            "soc2", "soc 2", "iso", "hipaa", "pci", "compliance", "audit",
-            "policy", "governance", "evidence", "control",
+            "soc2",
+            "soc 2",
+            "iso",
+            "hipaa",
+            "pci",
+            "compliance",
+            "audit",
+            "policy",
+            "governance",
+            "evidence",
+            "control",
         ),
         "category": "operations",
         "tools": ("gcp.audit", "gcp.iam", "gcp.asset", "internal_docs", "tickets"),
@@ -95,19 +170,43 @@ _CATALOG: List[Dict[str, object]] = [
         "title": "Platform Engineering Agent",
         "description": "Developer-platform health, golden-path templates, CI/CD, internal docs.",
         "capabilities": (
-            "platform", "developer experience", "dx", "golden path", "template",
-            "scaffold", "ci", "cd", "pipeline", "backstage", "k8s", "kubernetes",
+            "platform",
+            "developer experience",
+            "dx",
+            "golden path",
+            "template",
+            "scaffold",
+            "ci",
+            "cd",
+            "pipeline",
+            "backstage",
+            "k8s",
+            "kubernetes",
         ),
         "category": "operations",
-        "tools": ("github.repo", "github.prs", "github.actions", "container_orch", "internal_docs"),
+        "tools": (
+            "github.repo",
+            "github.prs",
+            "github.actions",
+            "container_orch",
+            "internal_docs",
+        ),
     },
     {
         "id": "solutions_architect",
         "title": "Diana — Solutions Architect",
         "description": "Design and reason about target-state cloud architectures (Diana's existing role).",
         "capabilities": (
-            "architecture", "design", "diagram", "blueprint", "migration",
-            "well-architected", "review", "what-if", "designer", "canvas",
+            "architecture",
+            "design",
+            "diagram",
+            "blueprint",
+            "migration",
+            "well-architected",
+            "review",
+            "what-if",
+            "designer",
+            "canvas",
         ),
         "category": "design",
         "tools": (),  # Solutions Architect re-uses Diana's existing tool loop.
@@ -128,13 +227,13 @@ class SpecialistRegistry:
 
     def _build_specialists(self) -> None:
         # Imports are inline to avoid circular imports at module load.
-        from .specialists.finops import FinOpsSpecialist
-        from .specialists.sre import SreSpecialist
-        from .specialists.network import NetworkSpecialist
-        from .specialists.security import SecuritySpecialist
         from .specialists.compliance import ComplianceSpecialist
+        from .specialists.finops import FinOpsSpecialist
+        from .specialists.network import NetworkSpecialist
         from .specialists.platform_eng import PlatformEngineeringSpecialist
+        from .specialists.security import SecuritySpecialist
         from .specialists.solutions_architect import SolutionsArchitectSpecialist
+        from .specialists.sre import SreSpecialist
 
         cls_by_id = {
             "finops": FinOpsSpecialist,
@@ -165,7 +264,9 @@ class SpecialistRegistry:
         return [str(c["id"]) for c in _CATALOG]
 
     def all(self) -> List[Specialist]:
-        return [self._specialists[sid] for sid in self.ids() if sid in self._specialists]
+        return [
+            self._specialists[sid] for sid in self.ids() if sid in self._specialists
+        ]
 
     def get(self, specialist_id: str) -> Optional[Specialist]:
         return self._specialists.get(specialist_id)
@@ -191,7 +292,11 @@ class SpecialistRegistry:
                     "capabilities": list(entry["capabilities"]),  # type: ignore[arg-type]
                     "category": entry["category"],
                     "tools": [self._tools[t].describe() for t in entry["tools"] if t in self._tools],  # type: ignore[union-attr]
-                    "model": specialist.model() if specialist else self.settings.default_model,
+                    "model": (
+                        specialist.model()
+                        if specialist
+                        else self.settings.default_model
+                    ),
                     "available": specialist is not None,
                 }
             )

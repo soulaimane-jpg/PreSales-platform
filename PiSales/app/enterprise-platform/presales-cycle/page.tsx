@@ -95,7 +95,7 @@ export default function PresalesCyclePage() {
         const transformedDeals = data.map((deal: any) => {
           const createdAt = deal.created_at ? new Date(deal.created_at) : new Date();
           const daysInStage = Math.floor((new Date().getTime() - createdAt.getTime()) / (1000 * 60 * 60 * 24));
-          let dueDate = deal.due_date || new Date(createdAt.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+          const dueDate = deal.due_date || new Date(createdAt.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
           return {
             id: deal.id.toString(),
             clientName: deal.client_name || projectInfo?.client_name || 'Client',

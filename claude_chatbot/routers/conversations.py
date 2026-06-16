@@ -15,6 +15,9 @@ from __future__ import annotations
 from fastapi import APIRouter, Body, HTTPException
 
 from core.runtime import db
+from logging_config import get_logger
+
+logger = get_logger(__name__)
 
 router = APIRouter(tags=["conversations"])
 
@@ -30,7 +33,9 @@ async def get_user_conversations(user_email: str):
 
 
 @router.get("/conversation/{conversation_id}/messages")
-async def get_conversation_messages(conversation_id: int, platform: str = 'custom_platform'):
+async def get_conversation_messages(
+    conversation_id: int, platform: str = "custom_platform"
+):
     """Get all messages for a specific conversation"""
     try:
         messages = db.get_conversation_messages(conversation_id, platform)
@@ -40,14 +45,18 @@ async def get_conversation_messages(conversation_id: int, platform: str = 'custo
 
 
 @router.delete("/conversation/{conversation_id}")
-async def delete_conversation(conversation_id: int, user_email: str, platform: str = 'custom_platform'):
+async def delete_conversation(
+    conversation_id: int, user_email: str, platform: str = "custom_platform"
+):
     """Delete a conversation"""
     try:
         success = db.delete_conversation(conversation_id, user_email, platform)
         if success:
             return {"message": "Conversation deleted successfully"}
         else:
-            raise HTTPException(status_code=404, detail="Conversation not found or unauthorized")
+            raise HTTPException(
+                status_code=404, detail="Conversation not found or unauthorized"
+            )
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -78,63 +87,77 @@ async def save_architecture_for_conversation(payload: dict = Body(...)):
             "edges": payload.get("edges") or [],
             "timestamp": datetime.now().isoformat(),
         }
-        db.update_architecture(conversation["session_id"], architecture, platform=platform)
-        print(f"💾 Saved architecture for conversation {conversation_id}: "
-              f"{len(architecture['nodes'])} nodes, {len(architecture['edges'])} edges")
-        return {"success": True, "message": f"Architecture saved for conversation {conversation_id}"}
+        db.update_architecture(
+            conversation["session_id"], architecture, platform=platform
+        )
+        logger.info(
+            f"💾 Saved architecture for conversation {conversation_id}: "
+            f"{len(architecture['nodes'])} nodes, {len(architecture['edges'])} edges"
+        )
+        return {
+            "success": True,
+            "message": f"Architecture saved for conversation {conversation_id}",
+        }
     except HTTPException:
         raise
     except Exception as e:
-        print(f"❌ Error saving architecture: {e}")
+        logger.error(f"❌ Error saving architecture: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.post("/architecture/{session_id}")
-async def save_architecture(session_id: str, architecture: dict = Body(...), platform: str = 'custom_platform'):
+async def save_architecture(
+    session_id: str, architecture: dict = Body(...), platform: str = "custom_platform"
+):
     """Save architecture for a conversation"""
     try:
-        print(f"📥 Saving architecture for session: {session_id}")
-        print(f"   Nodes: {len(architecture.get('nodes', []))}, Edges: {len(architecture.get('edges', []))}")
+        logger.info(f"📥 Saving architecture for session: {session_id}")
+        logger.info(
+            f"   Nodes: {len(architecture.get('nodes', []))}, Edges: {len(architecture.get('edges', []))}"
+        )
         db.update_architecture(session_id, architecture, platform=platform)
         return {"message": "Architecture saved successfully"}
     except Exception as e:
-        print(f"❌ Error saving architecture: {e}")
+        logger.error(f"❌ Error saving architecture: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.get("/architecture/{identifier}")
-async def get_architecture(identifier: str, platform: str = 'custom_platform'):
+async def get_architecture(identifier: str, platform: str = "custom_platform"):
     """Get architecture for a conversation by session_id OR conversation_id"""
     try:
         # First try as session_id
         architecture = db.get_architecture(identifier, platform)
         if architecture:
-            return {"nodes": architecture.get('nodes', []), "edges": architecture.get('edges', [])}
+            return {
+                "nodes": architecture.get("nodes", []),
+                "edges": architecture.get("edges", []),
+            }
 
         # Try as conversation_id (integer)
         try:
             conv_id = int(identifier)
             conversation = db.get_conversation_by_id(conv_id, platform)
-            if conversation and conversation.get('architecture'):
-                arch = conversation['architecture']
-                return {"nodes": arch.get('nodes', []), "edges": arch.get('edges', [])}
+            if conversation and conversation.get("architecture"):
+                arch = conversation["architecture"]
+                return {"nodes": arch.get("nodes", []), "edges": arch.get("edges", [])}
         except (ValueError, TypeError):
             pass
 
         return {"nodes": [], "edges": []}
     except Exception as e:
-        print(f"Error loading architecture: {e}")
+        logger.info(f"Error loading architecture: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.get("/chat/history/{session_id}")
-async def get_history(session_id: str, platform: str = 'custom_platform'):
+async def get_history(session_id: str, platform: str = "custom_platform"):
     """Legacy endpoint - get conversation by session_id"""
     try:
         conversation = db.get_conversation_by_session(session_id, platform)
         if not conversation:
             return {"messages": []}
-        messages = db.get_conversation_messages(conversation['id'], platform)
+        messages = db.get_conversation_messages(conversation["id"], platform)
         return {"messages": messages}
-    except Exception as e:
+    except Exception:
         return {"messages": []}

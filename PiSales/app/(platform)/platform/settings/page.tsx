@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, Suspense, useRef } from "react";
+import Image from "next/image";
 import { useAuth } from "@/app/context/AuthContext";
 import { useSearchParams } from "next/navigation";
 import { 
@@ -385,7 +386,7 @@ function SettingsPageContent() {
                 <div className="relative">
                   <div className="w-24 h-24 rounded-full bg-gradient-to-br from-[#6A5ACD] to-[#5a4abd] flex items-center justify-center overflow-hidden">
                     {profileForm.profile_picture_url ? (
-                      <img src={profileForm.profile_picture_url} alt="Profile" className="w-full h-full object-cover" />
+                      <Image src={profileForm.profile_picture_url} alt="Profile" width={96} height={96} unoptimized className="w-full h-full object-cover" />
                     ) : (
                       <span className="text-3xl font-bold text-white">{profileForm.name?.charAt(0)?.toUpperCase() || 'U'}</span>
                     )}

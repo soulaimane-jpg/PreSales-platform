@@ -15,47 +15,122 @@ from typing import Any, Dict, List, Optional, Tuple
 
 # Source systems usable in migration diagrams (always allowed).
 SOURCE_SYSTEM_KEYS = {
-    "sap", "oracle", "salesforce", "mysql", "postgresql", "mongodb",
-    "kafka", "on_premise", "legacy_system",
+    "sap",
+    "oracle",
+    "salesforce",
+    "mysql",
+    "postgresql",
+    "mongodb",
+    "kafka",
+    "on_premise",
+    "legacy_system",
 }
 
 # External/third-party systems (rendered as external nodes).
 EXTERNAL_SYSTEM_KEYS = {
-    "payment_gateway", "external_api", "identity_provider", "email_provider",
+    "payment_gateway",
+    "external_api",
+    "identity_provider",
+    "email_provider",
 }
 
 # Cross-provider operational services.
 COMMON_SERVICE_KEYS = {
-    "cloud_monitoring", "cloud_logging", "secret_manager", "cloud_kms",
+    "cloud_monitoring",
+    "cloud_logging",
+    "secret_manager",
+    "cloud_kms",
 }
 
 PROVIDER_SERVICE_KEYS: Dict[str, set] = {
     "gcp": {
-        "cloud_run", "cloud_sql", "bigquery", "pubsub", "dataflow",
-        "cloud_storage", "cloud_cdn", "cloud_load_balancing", "memorystore",
-        "cloud_armor", "vertex_ai", "cloud_functions", "gke", "compute_engine",
-        "cloud_spanner", "firestore", "api_gateway", "cloud_composer",
-        "dataproc", "cloud_bigtable", "vertex_ai_search", "cloud_dns", "vpc",
-        "cloud_nat", "cloud_vpn", "cloud_interconnect", "filestore",
-        "cloud_tasks", "cloud_scheduler", "artifact_registry", "cloud_build",
+        "cloud_run",
+        "cloud_sql",
+        "bigquery",
+        "pubsub",
+        "dataflow",
+        "cloud_storage",
+        "cloud_cdn",
+        "cloud_load_balancing",
+        "memorystore",
+        "cloud_armor",
+        "vertex_ai",
+        "cloud_functions",
+        "gke",
+        "compute_engine",
+        "cloud_spanner",
+        "firestore",
+        "api_gateway",
+        "cloud_composer",
+        "dataproc",
+        "cloud_bigtable",
+        "vertex_ai_search",
+        "cloud_dns",
+        "vpc",
+        "cloud_nat",
+        "cloud_vpn",
+        "cloud_interconnect",
+        "filestore",
+        "cloud_tasks",
+        "cloud_scheduler",
+        "artifact_registry",
+        "cloud_build",
     },
     "aws": {
-        "lambda", "ec2", "rds", "dynamodb", "s3", "cloudfront", "elb",
-        "elasticache", "waf", "sagemaker", "api_gateway", "eks", "ecs",
-        "aurora", "sns", "sqs", "kinesis", "emr", "redshift", "eventbridge",
-        "route53", "opensearch",
+        "lambda",
+        "ec2",
+        "rds",
+        "dynamodb",
+        "s3",
+        "cloudfront",
+        "elb",
+        "elasticache",
+        "waf",
+        "sagemaker",
+        "api_gateway",
+        "eks",
+        "ecs",
+        "aurora",
+        "sns",
+        "sqs",
+        "kinesis",
+        "emr",
+        "redshift",
+        "eventbridge",
+        "route53",
+        "opensearch",
     },
     "azure": {
-        "azure_functions", "azure_vm", "azure_sql", "cosmos_db",
-        "blob_storage", "azure_cdn", "azure_lb", "azure_cache", "azure_waf",
-        "azure_ml", "azure_api_management", "aks", "azure_container_apps",
-        "synapse", "event_hub", "service_bus", "azure_databricks",
-        "azure_dns", "azure_cognitive_search",
+        "azure_functions",
+        "azure_vm",
+        "azure_sql",
+        "cosmos_db",
+        "blob_storage",
+        "azure_cdn",
+        "azure_lb",
+        "azure_cache",
+        "azure_waf",
+        "azure_ml",
+        "azure_api_management",
+        "aks",
+        "azure_container_apps",
+        "synapse",
+        "event_hub",
+        "service_bus",
+        "azure_databricks",
+        "azure_dns",
+        "azure_cognitive_search",
     },
 }
 
 # Clusters that intentionally hold unconnected (global) services.
-UNCONNECTED_CLUSTER_HINTS = ("security", "operations", "observability", "identity", "monitoring")
+UNCONNECTED_CLUSTER_HINTS = (
+    "security",
+    "operations",
+    "observability",
+    "identity",
+    "monitoring",
+)
 
 # Known hallucination traps: service variants that DO NOT exist, even though
 # suffix-stripping would resolve them to a valid base key.
@@ -104,10 +179,18 @@ class ValidationReport:
     def issues(self) -> List[str]:
         out: List[str] = []
         out.extend(f"Malformed action skipped: {e}" for e in self.parse_errors)
-        out.extend(f"Unknown service key '{k}' (not a real service for this provider)" for k in self.unknown_services)
-        out.extend(f"Duplicate service key '{k}' (connections may attach to the wrong node)" for k in self.duplicate_keys)
+        out.extend(
+            f"Unknown service key '{k}' (not a real service for this provider)"
+            for k in self.unknown_services
+        )
+        out.extend(
+            f"Duplicate service key '{k}' (connections may attach to the wrong node)"
+            for k in self.duplicate_keys
+        )
         out.extend(self.broken_connections)
-        out.extend(f"Orphan service '{k}' has no connections" for k in self.orphan_services)
+        out.extend(
+            f"Orphan service '{k}' has no connections" for k in self.orphan_services
+        )
         return out
 
     @property
@@ -175,7 +258,7 @@ def validate_architecture(
                 report.unknown_services.append(key)
             else:
                 # Catch known-nonexistent variants hidden in the suffix.
-                suffix = key.lower()[len(base):]
+                suffix = key.lower()[len(base) :]
                 forbidden = IMPOSSIBLE_VARIANTS.get(base, set())
                 if any(word in suffix for word in forbidden):
                     report.unknown_services.append(key)
@@ -229,7 +312,9 @@ def actions_from_canvas(
         icon = s.get("cloudIcon") or {}
         if str(s.get("type") or "") != "cloud-icon" and not icon:
             continue
-        raw = str(icon.get("name") or s.get("serviceKey") or s.get("text") or "").strip()
+        raw = str(
+            icon.get("name") or s.get("serviceKey") or s.get("text") or ""
+        ).strip()
         shape_id = str(s.get("id") or "").strip()
         if not raw or not shape_id:
             continue
@@ -240,12 +325,14 @@ def actions_from_canvas(
         used[key] = count + 1
         unique = key if count == 0 else f"{key}_{count + 1}"
         id_to_key[shape_id] = unique
-        actions.append({
-            "type": "service",
-            "key": unique,
-            "label": icon.get("name") or s.get("text") or raw,
-            "cluster": str(icon.get("category") or s.get("cluster") or ""),
-        })
+        actions.append(
+            {
+                "type": "service",
+                "key": unique,
+                "label": icon.get("name") or s.get("text") or raw,
+                "cluster": str(icon.get("category") or s.get("cluster") or ""),
+            }
+        )
 
     for c in connections or []:
         if not isinstance(c, dict):

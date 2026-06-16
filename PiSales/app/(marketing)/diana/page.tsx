@@ -1436,9 +1436,12 @@ function DianaPageLegacy() {
                     {uploadedImages.map((file, idx) => (
                       <div key={`img-${idx}`} className="relative group">
                         <div className="w-16 h-16 rounded-lg overflow-hidden border border-white/20 bg-white/5">
-                          <img 
-                            src={URL.createObjectURL(file)} 
+                          <Image
+                            src={URL.createObjectURL(file)}
                             alt={file.name}
+                            width={64}
+                            height={64}
+                            unoptimized
                             className="w-full h-full object-cover"
                           />
                         </div>

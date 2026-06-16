@@ -498,7 +498,7 @@ export default function HomePage() {
                 whileHover={{ y: -5 }}
               >
                 <div className="w-14 h-14 bg-[#1a1a1a] border border-gray-800 rounded-xl flex items-center justify-center mb-4">
-                  <img src={cap.icon} alt={cap.title} className="w-8 h-8" />
+                  <Image src={cap.icon} alt={cap.title} width={32} height={32} unoptimized className="w-8 h-8" />
                 </div>
                 <h3 className="text-lg font-semibold text-white mb-2">{cap.title}</h3>
                 <p className="text-gray-400 text-sm leading-relaxed">{cap.description}</p>

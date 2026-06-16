@@ -8,8 +8,6 @@ explicitly by setting the env var inside the test body.
 
 from __future__ import annotations
 
-import os
-
 import pytest
 
 

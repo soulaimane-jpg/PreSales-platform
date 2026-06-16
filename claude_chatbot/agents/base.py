@@ -14,7 +14,15 @@ import logging
 import time
 import uuid
 from dataclasses import dataclass, field
-from typing import Any, AsyncIterator, Awaitable, Callable, Dict, List, Optional, Sequence
+from typing import (
+    Any,
+    Awaitable,
+    Callable,
+    Dict,
+    List,
+    Optional,
+    Sequence,
+)
 
 from .settings import AgentsSettings, get_settings
 
@@ -89,7 +97,9 @@ class Tool(abc.ABC):
     # -- subclass hooks ----------------------------------------------------
 
     @abc.abstractmethod
-    async def _run(self, tenant_id: Optional[str], inputs: Dict[str, Any]) -> ToolResult:
+    async def _run(
+        self, tenant_id: Optional[str], inputs: Dict[str, Any]
+    ) -> ToolResult:
         """Subclasses implement the actual call here."""
 
     # -- public surface ----------------------------------------------------
@@ -143,7 +153,9 @@ class Tool(abc.ABC):
             result = ToolResult(status="ok", data=result, mock=self.is_mock)
         if not result.tool:
             result.tool = self.name
-        result.latency_ms = result.latency_ms or int((time.perf_counter() - start) * 1000)
+        result.latency_ms = result.latency_ms or int(
+            (time.perf_counter() - start) * 1000
+        )
         result.tenant_id = tenant_id
         if result.mock is False and self.is_mock:
             result.mock = True
@@ -200,7 +212,9 @@ class SpecialistResponse:
 EventEmitter = Callable[[str, Dict[str, Any]], Awaitable[None]]
 
 
-async def _noop_emitter(event: str, payload: Dict[str, Any]) -> None:  # pragma: no cover
+async def _noop_emitter(
+    event: str, payload: Dict[str, Any]
+) -> None:  # pragma: no cover
     return None
 
 

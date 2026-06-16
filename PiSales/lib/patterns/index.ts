@@ -16,7 +16,6 @@ import { dddPatterns } from './ddd';
 import { microservicesPatterns } from './microservices';
 import { securityPatterns } from './security';
 import { eaiPatterns } from './eai';
-import { aiArchitecturePatterns, AI_ICON_REGISTRY, ACTOR_TYPES, CLUSTER_STYLES } from './ai-ml';
 
 // Export all types
 export * from './types';
@@ -350,7 +349,7 @@ export function suggestPatterns(userMessage: string): PatternSuggestion[] {
   
   // Sort by priority
   const priorityOrder: Record<string, number> = { high: 0, medium: 1, low: 2 };
-  return suggestions.sort((a, b) => priorityOrder[a.priority] - priorityOrder[b.priority]);
+  return suggestions.sort((a, b) => (priorityOrder[a.priority] ?? 99) - (priorityOrder[b.priority] ?? 99));
 }
 
 /**

@@ -42,7 +42,9 @@ class EvidenceEntry(BaseModel):
 
 
 @router.get("/api/mental-model/{client_id}")
-async def get_mental_model(client_id: str, user_email: str, platform: str = 'custom_platform'):
+async def get_mental_model(
+    client_id: str, user_email: str, platform: str = "custom_platform"
+):
     """Get the mental model for a specific client"""
     try:
         model = db.get_mental_model(client_id, user_email, platform)
@@ -56,7 +58,9 @@ async def get_mental_model(client_id: str, user_email: str, platform: str = 'cus
 
 
 @router.post("/api/mental-model")
-async def create_mental_model(data: MentalModelCreate, user_email: str, platform: str = 'custom_platform'):
+async def create_mental_model(
+    data: MentalModelCreate, user_email: str, platform: str = "custom_platform"
+):
     """Create a new mental model for a client"""
     try:
         model = db.create_mental_model(
@@ -64,7 +68,7 @@ async def create_mental_model(data: MentalModelCreate, user_email: str, platform
             user_email=user_email,
             project_id=data.project_id,
             initial_data=data.initial_data,
-            platform=platform
+            platform=platform,
         )
         return model
     except Exception as e:
@@ -72,7 +76,12 @@ async def create_mental_model(data: MentalModelCreate, user_email: str, platform
 
 
 @router.put("/api/mental-model/{client_id}")
-async def update_mental_model(client_id: str, data: MentalModelUpdate, user_email: str, platform: str = 'custom_platform'):
+async def update_mental_model(
+    client_id: str,
+    data: MentalModelUpdate,
+    user_email: str,
+    platform: str = "custom_platform",
+):
     """Update specific fields of a mental model"""
     try:
         updates = {k: v for k, v in data.dict().items() if v is not None}
@@ -90,7 +99,12 @@ async def update_mental_model(client_id: str, data: MentalModelUpdate, user_emai
 
 
 @router.post("/api/mental-model/{client_id}/evidence")
-async def add_evidence(client_id: str, evidence: EvidenceEntry, user_email: str, platform: str = 'custom_platform'):
+async def add_evidence(
+    client_id: str,
+    evidence: EvidenceEntry,
+    user_email: str,
+    platform: str = "custom_platform",
+):
     """Add evidence to a mental model's evidence log"""
     try:
         # Ensure mental model exists first
@@ -107,7 +121,7 @@ async def add_evidence(client_id: str, evidence: EvidenceEntry, user_email: str,
             field=evidence.field,
             confidence=evidence.confidence,
             source=evidence.source,
-            platform=platform
+            platform=platform,
         )
         return model
     except Exception as e:
@@ -115,7 +129,9 @@ async def add_evidence(client_id: str, evidence: EvidenceEntry, user_email: str,
 
 
 @router.get("/api/mental-model/{client_id}/behavior-policy")
-async def get_behavior_policy(client_id: str, user_email: str, platform: str = 'custom_platform'):
+async def get_behavior_policy(
+    client_id: str, user_email: str, platform: str = "custom_platform"
+):
     """Get the derived behavior policy for Diana based on client mental model"""
     try:
         policy = db.get_behavior_policy_for_client(client_id, user_email, platform)
@@ -125,7 +141,9 @@ async def get_behavior_policy(client_id: str, user_email: str, platform: str = '
 
 
 @router.get("/api/project/{project_id}/mental-models")
-async def get_project_mental_models(project_id: int, user_email: str, platform: str = 'custom_platform'):
+async def get_project_mental_models(
+    project_id: int, user_email: str, platform: str = "custom_platform"
+):
     """Get all mental models for a project"""
     try:
         models = db.get_mental_models_for_project(project_id, user_email, platform)
@@ -135,7 +153,9 @@ async def get_project_mental_models(project_id: int, user_email: str, platform: 
 
 
 @router.delete("/api/mental-model/{client_id}")
-async def delete_mental_model(client_id: str, user_email: str, platform: str = 'custom_platform'):
+async def delete_mental_model(
+    client_id: str, user_email: str, platform: str = "custom_platform"
+):
     """Delete a mental model"""
     try:
         deleted = db.delete_mental_model(client_id, user_email, platform)

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import Image from "next/image";
 import { useAuth } from "@/app/context/AuthContext";
 import { motion } from "framer-motion";
 import {
@@ -356,7 +357,7 @@ export default function TeamDashboardPage() {
                   <div key={m.membership_id} className="bg-white rounded-xl border border-gray-200 p-4 flex items-center gap-4 hover:shadow-md transition-all">
                     <div className="w-12 h-12 bg-gradient-to-br from-purple-400 to-indigo-500 rounded-full flex items-center justify-center text-white font-bold text-sm flex-shrink-0">
                       {m.profile_picture ? (
-                        <img src={m.profile_picture} alt="" className="w-12 h-12 rounded-full object-cover" />
+                        <Image src={m.profile_picture} alt="" width={48} height={48} unoptimized className="w-12 h-12 rounded-full object-cover" />
                       ) : (
                         (m.name || m.email)[0]?.toUpperCase()
                       )}

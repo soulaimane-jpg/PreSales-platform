@@ -105,7 +105,7 @@ export async function generateProposal(
     warnings.push(...templateValidation.warnings);
     
     // Use only valid replacements
-    let finalReplacements = templateValidation.valid;
+    const finalReplacements = templateValidation.valid;
     
     console.log(`[pipeline] ${finalReplacements.length} valid replacements after cleanup`);
     

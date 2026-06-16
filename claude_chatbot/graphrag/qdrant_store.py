@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 """Qdrant-backed vector store for Diana GraphRAG.
 
 Replaces the previous Neo4j vector index (``chunk_embedding``). The public
@@ -17,9 +15,11 @@ Embeddings are produced by Jina (see ``embeddings_jina``); dimension defaults
 to 2048 to match ``jina-embeddings-v4``.
 """
 
+from __future__ import annotations
+
 import os
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 from .embeddings_jina import get_jina_client_from_env
 
@@ -95,7 +95,9 @@ def upsert_points(client, collection: str, points: List[Dict[str, Any]]) -> int:
         return 0
 
 
-def search_points(client, collection: str, vector: List[float], top_k: int, query_filter=None) -> List[Any]:
+def search_points(
+    client, collection: str, vector: List[float], top_k: int, query_filter=None
+) -> List[Any]:
     """Vector search returning Qdrant scored points (newest API, with fallback)."""
     try:
         res = client.query_points(
@@ -124,7 +126,12 @@ def search_points(client, collection: str, vector: List[float], top_k: int, quer
 class QdrantVectorRetriever:
     """Vector retriever over a Qdrant collection of text chunks."""
 
-    def __init__(self, client, collection: str = DEFAULT_COLLECTION, embedding_dim: int = DEFAULT_DIM):
+    def __init__(
+        self,
+        client,
+        collection: str = DEFAULT_COLLECTION,
+        embedding_dim: int = DEFAULT_DIM,
+    ):
         self._client = client
         self._collection = collection
         self._dim = int(embedding_dim)

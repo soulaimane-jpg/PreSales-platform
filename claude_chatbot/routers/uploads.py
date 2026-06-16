@@ -16,6 +16,9 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
 from core.runtime import db
+from logging_config import get_logger
+
+logger = get_logger(__name__)
 
 router = APIRouter(tags=["uploads"])
 
@@ -37,11 +40,11 @@ async def upload_logo(file: UploadFile = File(...)):
     """Upload organization logo"""
     try:
         # Validate file type
-        if not file.content_type.startswith('image/'):
+        if not file.content_type.startswith("image/"):
             raise HTTPException(status_code=400, detail="File must be an image")
 
         # Generate unique filename
-        ext = Path(file.filename).suffix or '.png'
+        ext = Path(file.filename).suffix or ".png"
         filename = f"{uuid.uuid4()}{ext}"
         filepath = UPLOAD_DIR / "logos" / filename
 
@@ -53,7 +56,7 @@ async def upload_logo(file: UploadFile = File(...)):
     except HTTPException:
         raise
     except Exception as e:
-        print(f"Error uploading logo: {e}")
+        logger.info(f"Error uploading logo: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -61,10 +64,10 @@ async def upload_logo(file: UploadFile = File(...)):
 async def upload_icon(file: UploadFile = File(...)):
     """Upload project icon"""
     try:
-        if not file.content_type.startswith('image/'):
+        if not file.content_type.startswith("image/"):
             raise HTTPException(status_code=400, detail="File must be an image")
 
-        ext = Path(file.filename).suffix or '.png'
+        ext = Path(file.filename).suffix or ".png"
         filename = f"{uuid.uuid4()}{ext}"
         filepath = UPLOAD_DIR / "icons" / filename
 
@@ -75,7 +78,7 @@ async def upload_icon(file: UploadFile = File(...)):
     except HTTPException:
         raise
     except Exception as e:
-        print(f"Error uploading icon: {e}")
+        logger.info(f"Error uploading icon: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -83,7 +86,7 @@ async def upload_icon(file: UploadFile = File(...)):
 async def upload_service_account(file: UploadFile = File(...), project_id: int = None):
     """Upload service account JSON file"""
     try:
-        if not file.filename.endswith('.json'):
+        if not file.filename.endswith(".json"):
             raise HTTPException(status_code=400, detail="File must be a JSON file")
 
         # Read and validate JSON
@@ -94,7 +97,11 @@ async def upload_service_account(file: UploadFile = File(...), project_id: int =
             raise HTTPException(status_code=400, detail="Invalid JSON file")
 
         # Save with project ID in filename
-        filename = f"sa_{project_id}_{uuid.uuid4()}.json" if project_id else f"sa_{uuid.uuid4()}.json"
+        filename = (
+            f"sa_{project_id}_{uuid.uuid4()}.json"
+            if project_id
+            else f"sa_{uuid.uuid4()}.json"
+        )
         filepath = UPLOAD_DIR / "service_accounts" / filename
 
         with open(filepath, "wb") as buffer:
@@ -108,7 +115,7 @@ async def upload_service_account(file: UploadFile = File(...), project_id: int =
     except HTTPException:
         raise
     except Exception as e:
-        print(f"Error uploading service account: {e}")
+        logger.info(f"Error uploading service account: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -118,14 +125,18 @@ async def upload_document(file: UploadFile = File(...), deal_id: str = None):
     try:
         docs_dir = UPLOAD_DIR / "documents"
         docs_dir.mkdir(parents=True, exist_ok=True)
-        ext = file.filename.split('.')[-1] if '.' in file.filename else 'file'
-        filename = f"doc_{deal_id}_{uuid.uuid4()}.{ext}" if deal_id else f"doc_{uuid.uuid4()}.{ext}"
+        ext = file.filename.split(".")[-1] if "." in file.filename else "file"
+        filename = (
+            f"doc_{deal_id}_{uuid.uuid4()}.{ext}"
+            if deal_id
+            else f"doc_{uuid.uuid4()}.{ext}"
+        )
         filepath = docs_dir / filename
         with open(filepath, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
         return {"url": f"/uploads/documents/{filename}", "filename": file.filename}
     except Exception as e:
-        print(f"Error uploading document: {e}")
+        logger.info(f"Error uploading document: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 

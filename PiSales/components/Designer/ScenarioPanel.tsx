@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState, useCallback, useRef, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import Image from "next/image";
+import { motion } from "framer-motion";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 interface Scenario {
@@ -153,7 +154,6 @@ export default function ScenarioPanel({
   isOpen,
   onClose,
   onArchitectureGenerate,
-  existingShapes,
   userEmail,
 }: ScenarioPanelProps) {
   // State
@@ -353,7 +353,7 @@ RULES:
     archSpec.nodes.forEach(n => {
       const t = n.tier || "core";
       if (!byTier[t]) byTier[t] = [];
-      byTier[t].push(n);
+      byTier[t]!.push(n);
     });
 
     const nodeWidth = 120;
@@ -432,7 +432,7 @@ RULES:
           data: { label: edge.label || "" },
         };
       })
-      .filter(Boolean) as Connection[];
+      .filter(Boolean) as unknown as Connection[];
 
     onArchitectureGenerate(newShapes, newConnections);
   }, [archSpec, onArchitectureGenerate]);
@@ -442,7 +442,7 @@ RULES:
     (scenarioIdx: number) => {
       if (!archSpec || !archSpec.flowSteps[scenarioIdx]) return;
 
-      const flow = archSpec.flowSteps[scenarioIdx];
+      const flow = archSpec.flowSteps[scenarioIdx]!;
       setSimulatingScenario(flow.scenarioId);
       setSimulationStep(-1);
       setHighlightedNodes(new Set());
@@ -460,7 +460,7 @@ RULES:
           return;
         }
 
-        const step = flow.steps[stepIdx];
+        const step = flow.steps[stepIdx]!;
         setSimulationStep(stepIdx);
         setHighlightedNodes(prev => new Set([...prev, step.nodeId]));
 
@@ -749,9 +749,12 @@ RULES:
                         : "border-slate-200 bg-white"
                     }`}
                   >
-                    <img
+                    <Image
                       src={resolveIconPath(node.provider, node.service)}
                       alt={node.service}
+                      width={28}
+                      height={28}
+                      unoptimized
                       className="h-7 w-7 object-contain"
                       onError={e => {
                         (e.currentTarget as HTMLImageElement).src = "/logo-cloud/gcp_svg/cloud_generic.svg";

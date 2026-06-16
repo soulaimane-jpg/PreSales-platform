@@ -4,7 +4,7 @@
  */
 
 import { platformPool } from '@/lib/database/platform-db';
-import { ComplianceRule, ComplianceCheckResult, RuleConfig } from '@/lib/database/schemas/compliance';
+import { ComplianceRule, RuleConfig } from '@/lib/database/schemas/compliance';
 
 export interface ComplianceCheckInput {
   tenantId: string;

@@ -20,7 +20,9 @@ from typing import Any, Dict, List, Optional
 
 from catalog import ALL_SERVICES
 from graphrag.retrieval import get_vector_retriever_from_env
-from graphrag.embeddings_jina import get_jina_client_from_env
+from logging_config import get_logger
+
+logger = get_logger(__name__)
 
 
 def _normalize_provider(raw: Optional[str]) -> str:
@@ -96,12 +98,16 @@ def _compact_simulation_summary(simulation_results: Any, max_chars: int = 1200) 
             },
             "evolution": {
                 "growth_rate": evolution.get("growth_rate"),
-                "top_scaling_recommendations": (evolution.get("scaling_recommendations") or [])[:3],
+                "top_scaling_recommendations": (
+                    evolution.get("scaling_recommendations") or []
+                )[:3],
             },
             "performance": {
                 "latency_target": performance.get("latency_target"),
                 "throughput_target": performance.get("throughput_target"),
-                "top_capacity_recommendations": (performance.get("capacity_recommendations") or [])[:3],
+                "top_capacity_recommendations": (
+                    performance.get("capacity_recommendations") or []
+                )[:3],
             },
         }
         return _compact_json(compact, max_chars)
@@ -109,15 +115,19 @@ def _compact_simulation_summary(simulation_results: Any, max_chars: int = 1200) 
         return _truncate_text(str(simulation_results), max_chars)
 
 
-def _log_prompt_stats(label: str, system_prompt: str, messages: List[Dict[str, str]]) -> None:
+def _log_prompt_stats(
+    label: str, system_prompt: str, messages: List[Dict[str, str]]
+) -> None:
     if str(os.getenv("DIANA_PROMPT_DEBUG") or "").strip() != "1":
         return
     try:
         sys_chars = len(system_prompt or "")
-        msg_chars = sum(len(str((m or {}).get("content") or "")) for m in (messages or []))
+        msg_chars = sum(
+            len(str((m or {}).get("content") or "")) for m in (messages or [])
+        )
         total_chars = sys_chars + msg_chars
         est_tokens = max(1, total_chars // 4)
-        print(
+        logger.info(
             f"🧮 prompt[{label}] messages={len(messages or [])} sys_chars={sys_chars} msg_chars={msg_chars} total_chars={total_chars} est_tokens~={est_tokens}"
         )
     except Exception:
@@ -172,7 +182,9 @@ def _get_service_key_index(services: Dict) -> Dict[str, str]:
     return index
 
 
-def _canonicalize_service_key(raw_key: str, services: Optional[Dict] = None, provider: Optional[str] = None) -> Optional[str]:
+def _canonicalize_service_key(
+    raw_key: str, services: Optional[Dict] = None, provider: Optional[str] = None
+) -> Optional[str]:
     if not raw_key:
         return None
 
@@ -251,7 +263,9 @@ def _get_graphrag_context(query: str, top_k: int = 5, max_chars: int = 2400) -> 
         return ""
 
 
-def _get_world_model_snapshot(query: str, max_entities: int = 12, max_chars: int = 2400) -> str:
+def _get_world_model_snapshot(
+    query: str, max_entities: int = 12, max_chars: int = 2400
+) -> str:
     """Return a compact snapshot of the in-memory NetworkX graph neighborhood.
 
     Neo4j has been removed (Qdrant handles vector retrieval); the graph +
@@ -278,7 +292,9 @@ def _get_world_model_snapshot(query: str, max_entities: int = 12, max_chars: int
         rels_out = []
         seen = set()
         for i in range(len(found) - 1):
-            for pth in graph.paths_between(found[i].id, found[i + 1].id, max_hops=2, limit=2):
+            for pth in graph.paths_between(
+                found[i].id, found[i + 1].id, max_hops=2, limit=2
+            ):
                 for r in pth.relationships:
                     key = (r.from_id, r.type, r.to_id)
                     if key in seen:
@@ -291,7 +307,9 @@ def _get_world_model_snapshot(query: str, max_entities: int = 12, max_chars: int
 
         out = "World model entities:\n" + "\n".join(entities_out[:max_entities])
         if rels_out:
-            out += "\n\nWorld model relations:\n" + "\n".join(rels_out[: max_entities * 2])
+            out += "\n\nWorld model relations:\n" + "\n".join(
+                rels_out[: max_entities * 2]
+            )
         return out[:max_chars]
     except Exception:
         return ""
@@ -324,7 +342,13 @@ def _score_architecture(service_keys: set) -> Dict:
     performance = 50
 
     # Secrets management (GCP / AWS / Azure equivalents)
-    if has("secret_manager", "secrets_manager", "aws_secrets_manager", "key_vault", "azure_key_vault"):
+    if has(
+        "secret_manager",
+        "secrets_manager",
+        "aws_secrets_manager",
+        "key_vault",
+        "azure_key_vault",
+    ):
         security += 12
     else:
         security -= 12
@@ -336,27 +360,51 @@ def _score_architecture(service_keys: set) -> Dict:
         security -= 8
 
     # Edge protection / WAF
-    if has("cloud_armor", "waf", "aws_waf", "azure_waf", "front_door", "azure_front_door"):
+    if has(
+        "cloud_armor", "waf", "aws_waf", "azure_waf", "front_door", "azure_front_door"
+    ):
         security += 8
 
     # Centralized logging
-    if has("cloud_logging", "cloudwatch", "amazon_cloudwatch", "azure_monitor", "log_analytics", "stackdriver"):
+    if has(
+        "cloud_logging",
+        "cloudwatch",
+        "amazon_cloudwatch",
+        "azure_monitor",
+        "log_analytics",
+        "stackdriver",
+    ):
         reliability += 8
     else:
         reliability -= 10
 
     # Monitoring / alerting
-    if has("cloud_monitoring", "cloudwatch", "amazon_cloudwatch", "azure_monitor", "application_insights"):
+    if has(
+        "cloud_monitoring",
+        "cloudwatch",
+        "amazon_cloudwatch",
+        "azure_monitor",
+        "application_insights",
+    ):
         reliability += 8
     else:
         reliability -= 10
 
     # Load balancing for failover
-    if has("cloud_load_balancing", "load_balancer", "elb", "elastic_load_balancing", "azure_lb", "application_gateway"):
+    if has(
+        "cloud_load_balancing",
+        "load_balancer",
+        "elb",
+        "elastic_load_balancing",
+        "azure_lb",
+        "application_gateway",
+    ):
         reliability += 6
 
     # Caching layer
-    if has("memorystore", "elasticache", "azure_cache", "redis", "azure_cache_for_redis"):
+    if has(
+        "memorystore", "elasticache", "azure_cache", "redis", "azure_cache_for_redis"
+    ):
         performance += 6
         cost += 4  # offloads repeated reads from paid database capacity
 
@@ -366,11 +414,21 @@ def _score_architecture(service_keys: set) -> Dict:
         cost += 4  # cached egress is cheaper than origin egress
 
     # Scale-to-zero compute avoids paying for idle capacity
-    if has("cloud_run", "cloud_functions", "lambda", "aws_lambda", "azure_functions", "azure_container_apps", "fargate"):
+    if has(
+        "cloud_run",
+        "cloud_functions",
+        "lambda",
+        "aws_lambda",
+        "azure_functions",
+        "azure_container_apps",
+        "fargate",
+    ):
         cost += 8
 
     # Always-on VM fleets without autoscaling signal cost less efficient
-    if has("compute_engine", "ec2", "azure_vm") and not has("instance_group", "auto_scaling", "autoscaler", "vm_scale_sets"):
+    if has("compute_engine", "ec2", "azure_vm") and not has(
+        "instance_group", "auto_scaling", "autoscaler", "vm_scale_sets"
+    ):
         cost -= 6
 
     def clamp(v: int) -> int:
@@ -394,7 +452,7 @@ def _score_architecture(service_keys: set) -> Dict:
     }
 
 
-def _build_draft(current_architecture: Optional[Dict], provider: str = 'gcp') -> Dict:
+def _build_draft(current_architecture: Optional[Dict], provider: str = "gcp") -> Dict:
     shapes = list((current_architecture or {}).get("shapes", []) or [])
     connections = list((current_architecture or {}).get("connections", []) or [])
     service_keys = _extract_service_keys({"shapes": shapes, "connections": connections})
@@ -457,7 +515,10 @@ def _build_draft(current_architecture: Optional[Dict], provider: str = 'gcp') ->
         },
     )
 
-    has_internet_entry = any(k in service_keys for k in {"cloud_load_balancing", "load_balancer", "api_gateway", "apigee"})
+    has_internet_entry = any(
+        k in service_keys
+        for k in {"cloud_load_balancing", "load_balancer", "api_gateway", "apigee"}
+    )
     if has_internet_entry:
         propose(
             "cloud_armor",
@@ -473,15 +534,22 @@ def _build_draft(current_architecture: Optional[Dict], provider: str = 'gcp') ->
     operations = []
     new_shapes = []
     for idx, service_key in enumerate(proposed_services):
-        service_info = ALL_SERVICES.get(service_key, {
-            "name": service_key.replace("_", " ").title(),
-            "category": "General",
-            "icon": f"{service_key}.svg",
-        })
+        service_info = ALL_SERVICES.get(
+            service_key,
+            {
+                "name": service_key.replace("_", " ").title(),
+                "category": "General",
+                "icon": f"{service_key}.svg",
+            },
+        )
 
         is_external = service_info.get("external", False)
         icon_file = service_info.get("icon", f"{service_key}.svg")
-        service_provider = _normalize_provider(service_info.get("provider") if isinstance(service_info.get("provider"), str) else provider)
+        service_provider = _normalize_provider(
+            service_info.get("provider")
+            if isinstance(service_info.get("provider"), str)
+            else provider
+        )
         icon_path = None
         if is_external:
             icon_path = f"/logo-cloud/{icon_file}"
@@ -523,19 +591,27 @@ def _build_draft(current_architecture: Optional[Dict], provider: str = 'gcp') ->
     future = []
 
     if "cloud_logging" in proposed_services or "cloud_monitoring" in proposed_services:
-        present.append("Improved observability (faster incident detection and troubleshooting).")
+        present.append(
+            "Improved observability (faster incident detection and troubleshooting)."
+        )
         future.append("Define SLOs and alert thresholds to avoid noisy paging.")
 
     if "secret_manager" in proposed_services:
         present.append("Reduced credential sprawl by centralizing secrets.")
-        future.append("Plan secret rotation and least-privilege IAM policies for access.")
+        future.append(
+            "Plan secret rotation and least-privilege IAM policies for access."
+        )
 
     if "cloud_kms" in proposed_services:
         present.append("Introduced a path to customer-managed encryption keys (CMEK).")
-        future.append("Decide which datasets/buckets/databases need CMEK vs Google-managed keys.")
+        future.append(
+            "Decide which datasets/buckets/databases need CMEK vs Google-managed keys."
+        )
 
     if "cloud_armor" in proposed_services:
-        present.append("Reduced exposure for internet-facing workloads via edge protection.")
+        present.append(
+            "Reduced exposure for internet-facing workloads via edge protection."
+        )
         future.append("Tune WAF rules and rate limits based on traffic patterns.")
 
     return {

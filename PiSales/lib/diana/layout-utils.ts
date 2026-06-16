@@ -86,15 +86,20 @@ function serviceKeyFromShape(shape: any): string {
 /** Resolve the architectural phase tier for a Diana service shape. */
 export function tierForShape(shape: any): string {
   const key = serviceKeyFromShape(shape);
-  if (key && TIER_BY_KEY[key]) return TIER_BY_KEY[key];
+  const directTier = key ? TIER_BY_KEY[key] : undefined;
+  if (directTier) return directTier;
 
   // Partial key match (e.g. "cloud_sql_postgres" -> cloud_sql).
   for (const k of Object.keys(TIER_BY_KEY)) {
-    if (key && (key.includes(k) || k.includes(key))) return TIER_BY_KEY[k];
+    if (key && (key.includes(k) || k.includes(key))) {
+      const partialTier = TIER_BY_KEY[k];
+      if (partialTier) return partialTier;
+    }
   }
 
   const category = String(shape?.cloudIcon?.category || '').trim().toLowerCase();
-  if (category && TIER_BY_CATEGORY[category]) return TIER_BY_CATEGORY[category];
+  const categoryTier = category ? TIER_BY_CATEGORY[category] : undefined;
+  if (categoryTier) return categoryTier;
 
   return 'compute';
 }
@@ -145,7 +150,7 @@ export function layoutTieredPhases(
   const byTier = new Map<number, any[]>();
   for (const s of serviceShapes) {
     const tierKey = tierForShape(s);
-    const tierIdx = PHASE_INDEX[tierKey] ?? PHASE_INDEX['compute'];
+    const tierIdx = PHASE_INDEX[tierKey] ?? PHASE_INDEX['compute'] ?? 0;
     if (!byTier.has(tierIdx)) byTier.set(tierIdx, []);
     byTier.get(tierIdx)!.push(s);
   }
@@ -222,15 +227,16 @@ export function layoutTieredPhases(
       });
     });
 
+    const phaseTier = PHASE_TIERS[t]!;
     headerShapes.push({
-      id: `phase-header-${PHASE_TIERS[t].key}`,
+      id: `phase-header-${phaseTier.key}`,
       type: PHASE_HEADER_TYPE,
       isPhaseHeader: true,
       x,
       y: Math.min(colStartY, START_Y) - HEADER_OFFSET,
       width: NODE_W,
       height: 34,
-      text: PHASE_TIERS[t].label,
+      text: phaseTier.label,
     });
   }
 
@@ -654,20 +660,10 @@ export function calculateHierarchicalLayout<T extends Node, U extends Edge>(
 
   // Professional blue color for edges (like Picture 1)
   const EDGE_COLOR = '#4A90D9';
-  const EDGE_COLOR_DASHED = '#4A90D9';
 
   // Update edges with orthogonal routing (smoothstep) for professional look
   const anchoredEdges = assignEdgeAnchors(layoutedNodes, safeEdges);
   const layoutedEdges = anchoredEdges.map((edge) => {
-    // Determine if this is a "middle" connection (direct horizontal flow)
-    // Middle connections use straight arrows, outer connections use orthogonal
-    const sourceNode = layoutedNodes.find(n => n.id === edge.source);
-    const targetNode = layoutedNodes.find(n => n.id === edge.target);
-    
-    const sourceLayer = sourceNode ? layers.get(sourceNode.id) || 0 : 0;
-    const targetLayer = targetNode ? layers.get(targetNode.id) || 0 : 0;
-    const isDirectFlow = Math.abs(targetLayer - sourceLayer) === 1;
-    
     // Use smoothstep for orthogonal routing (professional look like Picture 1)
     return {
       ...edge,

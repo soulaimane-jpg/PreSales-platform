@@ -22,8 +22,16 @@ class SolutionsArchitectSpecialist(Specialist):
     title = "Diana — Solutions Architect"
     description = "Design and reason about target-state cloud architectures."
     capabilities = (
-        "architecture", "design", "diagram", "blueprint", "migration",
-        "well-architected", "review", "what-if", "designer", "canvas",
+        "architecture",
+        "design",
+        "diagram",
+        "blueprint",
+        "migration",
+        "well-architected",
+        "review",
+        "what-if",
+        "designer",
+        "canvas",
     )
     category = "design"
 
@@ -102,7 +110,9 @@ class SolutionsArchitectSpecialist(Specialist):
             )
 
         final_text, used_web_search, steps, token_usage = (
-            result if isinstance(result, tuple) and len(result) == 4 else (str(result), False, [], {})
+            result
+            if isinstance(result, tuple) and len(result) == 4
+            else (str(result), False, [], {})
         )
 
         tools_used: List[Dict[str, Any]] = []
@@ -118,7 +128,15 @@ class SolutionsArchitectSpecialist(Specialist):
                     }
                 )
         if used_web_search:
-            tools_used.append({"tool": "perplexity_search", "input": {}, "status": "ok", "latency_ms": 0, "mock": False})
+            tools_used.append(
+                {
+                    "tool": "perplexity_search",
+                    "input": {},
+                    "status": "ok",
+                    "latency_ms": 0,
+                    "mock": False,
+                }
+            )
 
         for t in tools_used:
             await context.emit(

@@ -25,13 +25,17 @@ async def run_routing_suite(cases: List[RoutingCase]) -> SuiteResult:
     (with an API key present) to exercise the production LLM router instead.
     """
     if not cases:
-        return SuiteResult(name="routing", skipped=True, skip_reason="no routing golden cases")
+        return SuiteResult(
+            name="routing", skipped=True, skip_reason="no routing golden cases"
+        )
 
     from agents.coordinator import Coordinator
 
     coordinator = Coordinator()
     catalog = coordinator.registry.catalog()
-    use_llm = os.getenv("EVAL_ROUTING_USE_LLM") == "1" and bool(os.getenv("ANTHROPIC_API_KEY"))
+    use_llm = os.getenv("EVAL_ROUTING_USE_LLM") == "1" and bool(
+        os.getenv("ANTHROPIC_API_KEY")
+    )
 
     results: List[CaseResult] = []
     set_pairs: List[dict] = []
@@ -78,13 +82,19 @@ async def run_routing_suite(cases: List[RoutingCase]) -> SuiteResult:
 def run_skill_discovery_suite(cases: List[RoutingCase]) -> SuiteResult:
     """Score the SKILL.md registry's discovery against the golden routing set."""
     if not cases:
-        return SuiteResult(name="skill_discovery", skipped=True, skip_reason="no routing golden cases")
+        return SuiteResult(
+            name="skill_discovery", skipped=True, skip_reason="no routing golden cases"
+        )
     try:
         from skills.loader import SkillRegistry
 
         registry = SkillRegistry()
     except Exception as exc:  # noqa: BLE001
-        return SuiteResult(name="skill_discovery", skipped=True, skip_reason=f"skill registry unavailable: {exc}")
+        return SuiteResult(
+            name="skill_discovery",
+            skipped=True,
+            skip_reason=f"skill registry unavailable: {exc}",
+        )
 
     results: List[CaseResult] = []
     set_pairs: List[dict] = []
@@ -93,7 +103,14 @@ def run_skill_discovery_suite(cases: List[RoutingCase]) -> SuiteResult:
         passed = metrics.routing_passed(case.expected, predicted, case.mode)
         set_pairs.append(metrics.set_scores(case.expected, predicted))
         results.append(
-            CaseResult(case.id, case.query, case.expected, predicted, passed, detail="skill discovery")
+            CaseResult(
+                case.id,
+                case.query,
+                case.expected,
+                predicted,
+                passed,
+                detail="skill discovery",
+            )
         )
     micro = metrics.aggregate_micro(set_pairs)
     return SuiteResult(
@@ -130,17 +147,27 @@ def _chunk_id(chunk: Any) -> str:
 def run_retrieval_suite(cases: List[RetrievalCase]) -> SuiteResult:
     """Score retrieval recall@k.  Skipped when no cases or no live retriever."""
     if not cases:
-        return SuiteResult(name="retrieval", skipped=True, skip_reason="no retrieval golden cases")
+        return SuiteResult(
+            name="retrieval", skipped=True, skip_reason="no retrieval golden cases"
+        )
 
     try:
         from graphrag.retrieval import get_vector_retriever_from_env
 
         retriever = get_vector_retriever_from_env()
     except Exception as exc:  # noqa: BLE001
-        return SuiteResult(name="retrieval", skipped=True, skip_reason=f"retriever import failed: {exc}")
+        return SuiteResult(
+            name="retrieval",
+            skipped=True,
+            skip_reason=f"retriever import failed: {exc}",
+        )
 
     if retriever is None:
-        return SuiteResult(name="retrieval", skipped=True, skip_reason="no GraphRAG retriever configured")
+        return SuiteResult(
+            name="retrieval",
+            skipped=True,
+            skip_reason="no GraphRAG retriever configured",
+        )
 
     results: List[CaseResult] = []
     recalls: List[float] = []
@@ -152,7 +179,14 @@ def run_retrieval_suite(cases: List[RetrievalCase]) -> SuiteResult:
         except Exception as exc:  # noqa: BLE001
             failures += 1
             results.append(
-                CaseResult(case.id, case.query, case.relevant, [], False, detail=f"retrieve error: {exc}")
+                CaseResult(
+                    case.id,
+                    case.query,
+                    case.relevant,
+                    [],
+                    False,
+                    detail=f"retrieve error: {exc}",
+                )
             )
             continue
         recall = metrics.recall_at_k(case.relevant, ranked, case.k)
@@ -162,7 +196,11 @@ def run_retrieval_suite(cases: List[RetrievalCase]) -> SuiteResult:
             failures += 1
         results.append(
             CaseResult(
-                case.id, case.query, case.relevant, ranked[: case.k], passed,
+                case.id,
+                case.query,
+                case.relevant,
+                ranked[: case.k],
+                passed,
                 detail=f"recall@{case.k}={recall:.2f}",
             )
         )

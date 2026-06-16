@@ -81,7 +81,7 @@ export function extractIAPUser(request: NextRequest): IAPUser | null {
   return {
     email: cleanEmail,
     userId: cleanUserId,
-    jwtAssertion: jwtAssertion || undefined,
+    ...(jwtAssertion ? { jwtAssertion } : {}),
     verified: false, // Will be set to true after JWT validation
   };
 }
@@ -126,10 +126,10 @@ export async function validateIAPJWT(jwtAssertion: string): Promise<{
 
     // Decode header and payload (without verification first)
     const header: JWTHeader = JSON.parse(
-      Buffer.from(parts[0], 'base64url').toString()
+      Buffer.from(parts[0]!, 'base64url').toString()
     );
     const payload: JWTPayload = JSON.parse(
-      Buffer.from(parts[1], 'base64url').toString()
+      Buffer.from(parts[1]!, 'base64url').toString()
     );
 
     // Check expiration
@@ -185,7 +185,7 @@ async function verifyJWTSignature(jwt: string, keyId: string): Promise<boolean> 
     const crypto = await import('crypto');
     const parts = jwt.split('.');
     const signatureInput = `${parts[0]}.${parts[1]}`;
-    const signature = Buffer.from(parts[2], 'base64url');
+    const signature = Buffer.from(parts[2]!, 'base64url');
 
     // Convert JWK to PEM format for verification
     // This is simplified - use a proper library in production
@@ -247,7 +247,7 @@ export async function requireIAPAuth(
 export async function getOrCreateIAPUser(
   user: IAPUser,
   pool: any, // Platform or Enterprise pool
-  platform: 'platform' | 'enterprise' = 'platform'
+  _platform: 'platform' | 'enterprise' = 'platform'
 ): Promise<any> {
   const client = await pool.connect();
   

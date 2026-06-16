@@ -12,12 +12,15 @@ from evals import metrics
 from evals.runners import run_retrieval_suite, run_routing_suite
 from evals.schema import ScoreCard, load_routing_cases
 
-
 # --- metric unit tests -----------------------------------------------------
 
 
 def test_set_scores_perfect_and_empty():
-    assert metrics.set_scores(["a"], ["a"]) == {"precision": 1.0, "recall": 1.0, "f1": 1.0}
+    assert metrics.set_scores(["a"], ["a"]) == {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+    }
     assert metrics.set_scores([], []) == {"precision": 1.0, "recall": 1.0, "f1": 1.0}
 
 

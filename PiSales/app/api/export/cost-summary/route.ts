@@ -67,8 +67,7 @@ export async function POST(request: NextRequest) {
     const categories: Record<string, ServiceExport[]> = {};
     services.forEach(service => {
       const cat = service.category || 'Other Resources';
-      if (!categories[cat]) categories[cat] = [];
-      categories[cat].push(service);
+      (categories[cat] ??= []).push(service);
     });
     
     const categoryOrder = [
@@ -86,7 +85,8 @@ export async function POST(request: NextRequest) {
     let total3yr = 0;
     
     for (const category of categoryOrder) {
-      if (!categories[category] || categories[category].length === 0) continue;
+      const categoryServices = categories[category];
+      if (!categoryServices || categoryServices.length === 0) continue;
       
       // Category header
       worksheet.mergeCells(`A${row}:F${row}`);
@@ -98,7 +98,7 @@ export async function POST(request: NextRequest) {
       row++;
       
       // Services
-      for (const service of categories[category]) {
+      for (const service of categoryServices) {
         const config = service.configuration || {};
         const cost = service.cost || 0;
         

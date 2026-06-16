@@ -25,4 +25,6 @@ def github_client(token: Optional[str], timeout: float = 10.0) -> httpx.AsyncCli
     }
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    return httpx.AsyncClient(base_url=github_api_base(), headers=headers, timeout=timeout)
+    return httpx.AsyncClient(
+        base_url=github_api_base(), headers=headers, timeout=timeout
+    )

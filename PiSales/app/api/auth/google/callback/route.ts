@@ -63,7 +63,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Check if user exists in database
-    let userResult = await pool.query(
+    const userResult = await pool.query(
       'SELECT id, email, name, diana_credits, subscription_status, google_id FROM users WHERE email = $1',
       [googleUser.email]
     );

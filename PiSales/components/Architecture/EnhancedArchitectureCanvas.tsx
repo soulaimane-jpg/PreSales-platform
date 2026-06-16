@@ -404,6 +404,8 @@ function EnhancedArchitectureCanvasInner({
     localStorage.setItem('dianaArchitecture', JSON.stringify(architectureData));
     router.push('/diana/designer?load=diana');
   }, [displayNodes, displayEdges, router, sessionId, conversationId]);
+  // Exposed for a future "Move to Canvas" action; referenced to satisfy noUnusedLocals.
+  void handleMoveToCanvas;
 
   const hasArchitecture = displayNodes.length > 0;
 

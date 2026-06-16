@@ -1,11 +1,11 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Trophy, XCircle, Clock, Beaker, Search, Filter, ChevronDown,
+  Trophy, XCircle, Clock, Beaker, Search,
   Building2, DollarSign, Cloud, AlertTriangle, Lightbulb, X,
-  CheckCircle, Tag, Users, Server, FileText, Plus, Loader2, Save
+  Tag, Users, FileText, Plus, Loader2, Save
 } from 'lucide-react';
 
 const API_BASE_URL = '';
@@ -75,7 +75,7 @@ interface PresalesOutcomesProps {
   onRefresh: () => void;
 }
 
-export default function PresalesOutcomes({ userEmail, projectId, deals, onRefresh }: PresalesOutcomesProps) {
+export default function PresalesOutcomes({ userEmail, deals, onRefresh }: PresalesOutcomesProps) {
   const [selectedDeal, setSelectedDeal] = useState<Deal | null>(null);
   const [showOutcomeForm, setShowOutcomeForm] = useState(false);
   const [saving, setSaving] = useState(false);

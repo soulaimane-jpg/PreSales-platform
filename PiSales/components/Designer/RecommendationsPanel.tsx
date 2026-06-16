@@ -56,8 +56,7 @@ export default function RecommendationsPanel({
   connections,
   onShapesUpdate,
   onConnectionsUpdate,
-  architectureId,
-  architectureName
+  architectureId
 }: RecommendationsPanelProps) {
   const { user } = useAuth();
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -102,12 +101,6 @@ export default function RecommendationsPanel({
     setAnalysisComplete(false);
     
     try {
-      // Build a temporary architecture object from current canvas state
-      const architectureData = {
-        shapes: shapes,
-        connections: connections
-      };
-      
       // Extract service names for the analysis
       const serviceNames = shapes
         .filter(s => s.type === 'cloud-icon' && s.cloudIcon)

@@ -8,8 +8,18 @@ class SecuritySpecialist(LLMSpecialist):
     title = "Cloud Security Agent"
     description = "IAM hygiene, audit-log anomalies, SCC findings, secrets and posture."
     capabilities = (
-        "iam", "permission", "least privilege", "audit", "scc",
-        "vulnerability", "cve", "posture", "secret", "key rotation",
-        "compromise", "exfiltration", "security",
+        "iam",
+        "permission",
+        "least privilege",
+        "audit",
+        "scc",
+        "vulnerability",
+        "cve",
+        "posture",
+        "secret",
+        "key rotation",
+        "compromise",
+        "exfiltration",
+        "security",
     )
     category = "operations"

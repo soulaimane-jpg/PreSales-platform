@@ -41,21 +41,25 @@ class DianaFeedbackRequest(BaseModel):
 async def diana_query(request: DianaQueryRequest):
     """Process query with Diana's cognitive capabilities"""
     if not DIANA_COGNITIVE_AVAILABLE or diana_core is None:
-        raise HTTPException(status_code=503, detail="Diana Cognitive Core not available")
+        raise HTTPException(
+            status_code=503, detail="Diana Cognitive Core not available"
+        )
 
     try:
         response = diana_core.process_query(
             query=request.query,
             architecture=request.architecture,
             simulation_results=request.simulation_results,
-            context=request.context
+            context=request.context,
         )
 
         return {
             "query": response.query,
             "response": response.response_text,
             "confidence": response.confidence,
-            "reasoning_hops": response.reasoning.total_hops if response.reasoning else 0,
+            "reasoning_hops": (
+                response.reasoning.total_hops if response.reasoning else 0
+            ),
             "sources": response.reasoning.sources if response.reasoning else [],
             "predictions": {
                 k: {"value": v.predicted_value, "confidence": v.confidence}
@@ -63,10 +67,11 @@ async def diana_query(request: DianaQueryRequest):
             },
             "recommendations": response.recommendations,
             "insights": response.insights,
-            "timestamp": response.timestamp
+            "timestamp": response.timestamp,
         }
     except Exception as e:
         import traceback
+
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -75,13 +80,15 @@ async def diana_query(request: DianaQueryRequest):
 async def diana_generate_plan(request: DianaPlanRequest):
     """Generate architecture improvement plan"""
     if not DIANA_COGNITIVE_AVAILABLE or diana_core is None:
-        raise HTTPException(status_code=503, detail="Diana Cognitive Core not available")
+        raise HTTPException(
+            status_code=503, detail="Diana Cognitive Core not available"
+        )
 
     try:
         plan, validation = diana_core.generate_architecture_plan(
             goal=request.goal,
             architecture=request.architecture,
-            simulation_results=request.simulation_results
+            simulation_results=request.simulation_results,
         )
 
         actions = diana_core.planner.convert_plan_to_actions(plan)
@@ -96,11 +103,12 @@ async def diana_generate_plan(request: DianaPlanRequest):
                 "is_valid": validation.is_valid,
                 "score": validation.score,
                 "issues": validation.issues,
-                "suggestions": validation.suggestions
-            }
+                "suggestions": validation.suggestions,
+            },
         }
     except Exception as e:
         import traceback
+
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -109,17 +117,20 @@ async def diana_generate_plan(request: DianaPlanRequest):
 async def diana_improve_architecture(request: DianaPlanRequest):
     """Autonomously improve architecture"""
     if not DIANA_COGNITIVE_AVAILABLE or diana_core is None:
-        raise HTTPException(status_code=503, detail="Diana Cognitive Core not available")
+        raise HTTPException(
+            status_code=503, detail="Diana Cognitive Core not available"
+        )
 
     try:
         result = diana_core.improve_architecture(
             architecture=request.architecture,
             simulation_results=request.simulation_results or {},
-            optimization_target=request.optimization_target
+            optimization_target=request.optimization_target,
         )
         return result
     except Exception as e:
         import traceback
+
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -128,14 +139,16 @@ async def diana_improve_architecture(request: DianaPlanRequest):
 async def diana_record_feedback(request: DianaFeedbackRequest):
     """Record feedback for learning"""
     if not DIANA_COGNITIVE_AVAILABLE or diana_core is None:
-        raise HTTPException(status_code=503, detail="Diana Cognitive Core not available")
+        raise HTTPException(
+            status_code=503, detail="Diana Cognitive Core not available"
+        )
 
     try:
         diana_core.record_feedback(
             architecture=request.architecture,
             outcome_metrics=request.outcome_metrics,
             feedback_score=request.feedback_score,
-            metadata=request.metadata
+            metadata=request.metadata,
         )
         return {"status": "recorded", "message": "Feedback recorded for learning"}
     except Exception as e:
@@ -146,13 +159,7 @@ async def diana_record_feedback(request: DianaFeedbackRequest):
 async def diana_status():
     """Check Diana cognitive status"""
     if not DIANA_COGNITIVE_AVAILABLE or diana_core is None:
-        return {
-            "available": False,
-            "engines": {}
-        }
+        return {"available": False, "engines": {}}
 
     status = diana_core.get_status()
-    return {
-        "available": True,
-        "engines": status
-    }
+    return {"available": True, "engines": status}

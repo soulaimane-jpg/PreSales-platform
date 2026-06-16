@@ -12,6 +12,9 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from core.runtime import db
+from logging_config import get_logger
+
+logger = get_logger(__name__)
 
 router = APIRouter(tags=["organizations"])
 
@@ -35,7 +38,7 @@ async def get_organizations(user_email: str):
         organizations = db.get_user_organizations(user_email)
         return organizations
     except Exception as e:
-        print(f"Error getting organizations: {e}")
+        logger.info(f"Error getting organizations: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -47,11 +50,11 @@ async def create_organization(user_email: str, org: OrganizationCreate):
             user_email=user_email,
             name=org.name,
             description=org.description,
-            logo_url=org.logo_url
+            logo_url=org.logo_url,
         )
         return new_org
     except Exception as e:
-        print(f"Error creating organization: {e}")
+        logger.info(f"Error creating organization: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -66,7 +69,7 @@ async def get_organization(org_id: int, user_email: str):
     except HTTPException:
         raise
     except Exception as e:
-        print(f"Error getting organization: {e}")
+        logger.info(f"Error getting organization: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -82,7 +85,7 @@ async def update_organization(org_id: int, user_email: str, org: OrganizationUpd
     except HTTPException:
         raise
     except Exception as e:
-        print(f"Error updating organization: {e}")
+        logger.info(f"Error updating organization: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -97,5 +100,5 @@ async def delete_organization(org_id: int, user_email: str):
     except HTTPException:
         raise
     except Exception as e:
-        print(f"Error deleting organization: {e}")
+        logger.info(f"Error deleting organization: {e}")
         raise HTTPException(status_code=500, detail=str(e))

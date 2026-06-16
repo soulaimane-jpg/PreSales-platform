@@ -141,7 +141,7 @@ export function extractJsonFromResponse(response: string): Record<string, unknow
       return JSON.parse(jsonMatch[0]);
     } catch {
       // Try to repair common issues
-      let repaired = jsonMatch[0]
+      const repaired = jsonMatch[0]
         .replace(/,\s*}/g, '}')
         .replace(/,\s*]/g, ']')
         .replace(/(['"])?([a-zA-Z_][a-zA-Z0-9_]*)\1\s*:/g, '"$2":')

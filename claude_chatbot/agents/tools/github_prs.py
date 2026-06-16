@@ -31,14 +31,20 @@ class GithubPrsTool(Tool):
         "required": ["action"],
     }
 
-    async def _run(self, tenant_id: Optional[str], inputs: Dict[str, Any]) -> ToolResult:
+    async def _run(
+        self, tenant_id: Optional[str], inputs: Dict[str, Any]
+    ) -> ToolResult:
         action = (inputs.get("action") or "list").lower()
         token = get_github_token(tenant_id)
         repo = inputs.get("repo") or ""
         if not token:
-            return ToolResult(status="ok", data=self._mock(action, repo, inputs, tenant_id), mock=True)
+            return ToolResult(
+                status="ok", data=self._mock(action, repo, inputs, tenant_id), mock=True
+            )
         try:
-            async with github_client(token, timeout=self.settings.tool_timeout_s) as client:
+            async with github_client(
+                token, timeout=self.settings.tool_timeout_s
+            ) as client:
                 if action == "list":
                     params = {"state": inputs.get("state") or "open", "per_page": 20}
                     resp = await client.get(f"/repos/{repo}/pulls", params=params)
@@ -65,19 +71,32 @@ class GithubPrsTool(Tool):
                 if action == "comment":
                     num = int(inputs["number"])
                     body = inputs.get("body") or ""
-                    resp = await client.post(f"/repos/{repo}/issues/{num}/comments", json={"body": body})
+                    resp = await client.post(
+                        f"/repos/{repo}/issues/{num}/comments", json={"body": body}
+                    )
                     resp.raise_for_status()
                     j = resp.json()
-                    return ToolResult(status="ok", data={"id": j.get("id"), "html_url": j.get("html_url")})
+                    return ToolResult(
+                        status="ok",
+                        data={"id": j.get("id"), "html_url": j.get("html_url")},
+                    )
                 return ToolResult(status="error", error=f"unknown action {action}")
         except httpx.HTTPStatusError as exc:
-            return ToolResult(status="error", error=f"github http {exc.response.status_code}: {exc.response.text[:200]}")
+            return ToolResult(
+                status="error",
+                error=f"github http {exc.response.status_code}: {exc.response.text[:200]}",
+            )
         except Exception as exc:
             return ToolResult(status="error", error=str(exc))
 
-    def _mock(self, action: str, repo: str, inputs: Dict[str, Any], tenant_id: Optional[str]) -> Dict[str, Any]:
+    def _mock(
+        self, action: str, repo: str, inputs: Dict[str, Any], tenant_id: Optional[str]
+    ) -> Dict[str, Any]:
         if action == "comment":
-            return {"id": deterministic_int(100000, 999999, tenant_id, inputs, "c"), "html_url": f"https://github.com/{repo or 'example/repo'}/pull/0#comment-mock"}
+            return {
+                "id": deterministic_int(100000, 999999, tenant_id, inputs, "c"),
+                "html_url": f"https://github.com/{repo or 'example/repo'}/pull/0#comment-mock",
+            }
         if action == "get":
             return {
                 "number": int(inputs.get("number") or 1),
@@ -94,7 +113,17 @@ class GithubPrsTool(Tool):
             "prs": [
                 {
                     "number": i,
-                    "title": deterministic_choice(["Add tracing", "Fix flaky test", "Refactor router", "Bump deps"], tenant_id, inputs, f"t{i}"),
+                    "title": deterministic_choice(
+                        [
+                            "Add tracing",
+                            "Fix flaky test",
+                            "Refactor router",
+                            "Bump deps",
+                        ],
+                        tenant_id,
+                        inputs,
+                        f"t{i}",
+                    ),
                     "state": "open",
                     "user": "ci-bot" if i % 2 else "dev@example.com",
                     "updated_at": utc_ago(hours=i * 4),

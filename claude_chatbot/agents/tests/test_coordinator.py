@@ -4,8 +4,8 @@ import pytest
 
 from agents.coordinator import Coordinator
 from agents.streaming import (
-    EVENT_RUN_COMPLETE,
     EVENT_ROUTE_DECISION,
+    EVENT_RUN_COMPLETE,
     EVENT_SYNTHESIS_COMPLETE,
     StreamBus,
 )
@@ -21,7 +21,7 @@ async def test_full_run_offline_streams_expected_events():
         async for chunk in bus.stream():
             for line in chunk.splitlines():
                 if line.startswith("event: "):
-                    seen.append(line[len("event: "):].strip())
+                    seen.append(line[len("event: ") :].strip())
 
     import asyncio
 
@@ -61,4 +61,7 @@ async def test_out_of_scope_returns_clarification_text():
     # Heuristic router returns no specialists → coordinator emits a polite
     # "I'm not sure which area this falls under" answer.
     assert run.decision.specialists == []
-    assert "not sure" in run.synthesized_text.lower() or "could you tell me" in run.synthesized_text.lower()
+    assert (
+        "not sure" in run.synthesized_text.lower()
+        or "could you tell me" in run.synthesized_text.lower()
+    )

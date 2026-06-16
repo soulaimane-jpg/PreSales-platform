@@ -73,6 +73,29 @@ dev = [
     "build>=1.2",
 ]
 
+[tool.ruff]
+target-version = "py311"
+line-length = 88
+extend-exclude = [".venv", "migrations", "static"]
+
+[tool.ruff.lint]
+# Default (E, F) plus import-sorting (I). Broader rule families (B/UP) can be
+# enabled in a later milestone to avoid a large non-mechanical fix burden now.
+select = ["E", "F", "I"]
+# E501 (line length) is owned by the formatter; keep it off the linter.
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# These modules intentionally perform module-level imports after executable
+# bootstrap code (app/router registration, graceful-degradation singletons).
+"main.py" = ["E402"]
+"core/runtime.py" = ["E402"]
+
+[tool.black]
+target-version = ["py311"]
+line-length = 88
+extend-exclude = "/(\\.venv|migrations|static)/"
+
 [tool.pytest.ini_options]
 # Discover the agents suite, the architecture-overhaul safety net, and the
 # answer-quality eval harness (WS0.4).

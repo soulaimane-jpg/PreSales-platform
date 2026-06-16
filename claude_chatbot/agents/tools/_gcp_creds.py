@@ -30,7 +30,9 @@ class GcpCreds:
 
     @property
     def configured(self) -> bool:
-        return bool(self.service_account_path and os.path.exists(self.service_account_path))
+        return bool(
+            self.service_account_path and os.path.exists(self.service_account_path)
+        )
 
 
 def _resolve_sa_path() -> Optional[str]:
@@ -38,7 +40,10 @@ def _resolve_sa_path() -> Optional[str]:
         v = os.getenv(env_var)
         if v and os.path.exists(v):
             return v
-    for path in ("/app/mistio-account.json", os.path.join(os.getcwd(), "mistio-account.json")):
+    for path in (
+        "/app/mistio-account.json",
+        os.path.join(os.getcwd(), "mistio-account.json"),
+    ):
         if os.path.exists(path):
             return path
     return None

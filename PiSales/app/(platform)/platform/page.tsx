@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
+import Image from "next/image";
 import { motion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/app/context/AuthContext";
@@ -306,7 +307,7 @@ export default function OrganizationsPage() {
                 <div className="flex items-center gap-4">
                   <div className="w-16 h-16 bg-slate-100 rounded-xl flex items-center justify-center overflow-hidden">
                     {editingOrg.logo_url ? (
-                      <img src={editingOrg.logo_url} alt="Logo" className="w-full h-full object-cover" />
+                      <Image src={editingOrg.logo_url} alt="Logo" width={64} height={64} unoptimized className="w-full h-full object-cover" />
                     ) : (
                       <ImageIcon className="w-6 h-6 text-slate-400" />
                     )}
@@ -361,7 +362,7 @@ export default function OrganizationsPage() {
             <div className="flex items-center gap-4">
               <div className="w-20 h-20 bg-slate-100 rounded-xl flex items-center justify-center overflow-hidden border-2 border-dashed border-slate-300">
                 {logoPreview ? (
-                  <img src={logoPreview} alt="Logo Preview" className="w-full h-full object-cover" />
+                  <Image src={logoPreview} alt="Logo Preview" width={80} height={80} unoptimized className="w-full h-full object-cover" />
                 ) : (
                   <ImageIcon className="w-8 h-8 text-slate-400" />
                 )}
@@ -433,7 +434,7 @@ export default function OrganizationsPage() {
                     <div className="flex items-center gap-4">
                       <div className="w-12 h-12 bg-amber-100 rounded-xl flex items-center justify-center overflow-hidden">
                         {org.logo_url ? (
-                          <img src={org.logo_url} alt={org.name} className="w-full h-full object-cover" />
+                          <Image src={org.logo_url} alt={org.name} width={48} height={48} unoptimized className="w-full h-full object-cover" />
                         ) : (
                           <Building2 className="w-6 h-6 text-amber-600" />
                         )}

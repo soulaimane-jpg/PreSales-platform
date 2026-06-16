@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from typing import Iterable, List, Optional
 
-from .models import GraphEntity, GraphPath, GraphRelationship
 from .graph_store import GraphStore
+from .models import GraphEntity, GraphPath, GraphRelationship
 
 
 class Neo4jGraphStore(GraphStore):
@@ -12,7 +12,9 @@ class Neo4jGraphStore(GraphStore):
     Instantiating it is an error \u2014 use ``NetworkXGraphStore`` instead."""
 
     def __init__(self, *args, **kwargs):
-        raise RuntimeError("Neo4j removed — use NetworkXGraphStore (graphrag.networkx_store) instead")
+        raise RuntimeError(
+            "Neo4j removed — use NetworkXGraphStore (graphrag.networkx_store) instead"
+        )
 
     def _ensure_constraints(self) -> None:
         cypher = """
@@ -87,7 +89,22 @@ class Neo4jGraphStore(GraphStore):
                 id=props.get("id"),
                 type=props.get("type") or "Entity",
                 name=props.get("name") or props.get("id"),
-                properties={k: v for k, v in props.items() if k not in {"id", "type", "name", "aliases", "confidence", "observed_at", "valid_from", "valid_to", "source"}},
+                properties={
+                    k: v
+                    for k, v in props.items()
+                    if k
+                    not in {
+                        "id",
+                        "type",
+                        "name",
+                        "aliases",
+                        "confidence",
+                        "observed_at",
+                        "valid_from",
+                        "valid_to",
+                        "source",
+                    }
+                },
                 aliases=list(props.get("aliases") or []),
                 confidence=float(props.get("confidence") or 0.7),
                 observed_at=props.get("observed_at"),
@@ -102,7 +119,22 @@ class Neo4jGraphStore(GraphStore):
             id=props.get("id"),
             type=props.get("type") or "Entity",
             name=props.get("name") or props.get("id"),
-            properties={k: v for k, v in props.items() if k not in {"id", "type", "name", "aliases", "confidence", "observed_at", "valid_from", "valid_to", "source"}},
+            properties={
+                k: v
+                for k, v in props.items()
+                if k
+                not in {
+                    "id",
+                    "type",
+                    "name",
+                    "aliases",
+                    "confidence",
+                    "observed_at",
+                    "valid_from",
+                    "valid_to",
+                    "source",
+                }
+            },
             aliases=list(props.get("aliases") or []),
             confidence=float(props.get("confidence") or 0.7),
             observed_at=props.get("observed_at"),
@@ -132,7 +164,22 @@ class Neo4jGraphStore(GraphStore):
                         id=props.get("id"),
                         type=props.get("type") or "Entity",
                         name=props.get("name") or props.get("id"),
-                        properties={k: v for k, v in props.items() if k not in {"id", "type", "name", "aliases", "confidence", "observed_at", "valid_from", "valid_to", "source"}},
+                        properties={
+                            k: v
+                            for k, v in props.items()
+                            if k
+                            not in {
+                                "id",
+                                "type",
+                                "name",
+                                "aliases",
+                                "confidence",
+                                "observed_at",
+                                "valid_from",
+                                "valid_to",
+                                "source",
+                            }
+                        },
                         aliases=list(props.get("aliases") or []),
                         confidence=float(props.get("confidence") or 0.7),
                         observed_at=props.get("observed_at"),
@@ -143,7 +190,9 @@ class Neo4jGraphStore(GraphStore):
                 )
             return out
 
-    def paths_between(self, from_id: str, to_id: str, max_hops: int = 3, limit: int = 5) -> List[GraphPath]:
+    def paths_between(
+        self, from_id: str, to_id: str, max_hops: int = 3, limit: int = 5
+    ) -> List[GraphPath]:
         cypher = """
         MATCH (a:Entity {id:$from_id}), (b:Entity {id:$to_id})
         MATCH p = (a)-[*1..$max_hops]->(b)
@@ -151,7 +200,9 @@ class Neo4jGraphStore(GraphStore):
         LIMIT $limit
         """
         with self._driver.session() as s:
-            res = s.run(cypher, from_id=from_id, to_id=to_id, max_hops=max_hops, limit=limit)
+            res = s.run(
+                cypher, from_id=from_id, to_id=to_id, max_hops=max_hops, limit=limit
+            )
             out: List[GraphPath] = []
             for rec in res:
                 p = rec["p"]
@@ -164,7 +215,22 @@ class Neo4jGraphStore(GraphStore):
                             id=props.get("id"),
                             type=props.get("type") or "Entity",
                             name=props.get("name") or props.get("id"),
-                            properties={k: v for k, v in props.items() if k not in {"id", "type", "name", "aliases", "confidence", "observed_at", "valid_from", "valid_to", "source"}},
+                            properties={
+                                k: v
+                                for k, v in props.items()
+                                if k
+                                not in {
+                                    "id",
+                                    "type",
+                                    "name",
+                                    "aliases",
+                                    "confidence",
+                                    "observed_at",
+                                    "valid_from",
+                                    "valid_to",
+                                    "source",
+                                }
+                            },
                             aliases=list(props.get("aliases") or []),
                             confidence=float(props.get("confidence") or 0.7),
                             observed_at=props.get("observed_at"),
@@ -177,11 +243,24 @@ class Neo4jGraphStore(GraphStore):
                     props = dict(r)
                     rels.append(
                         GraphRelationship(
-                            id=props.get("id") or f"{r.start_node.id}-{r.type}-{r.end_node.id}",
+                            id=props.get("id")
+                            or f"{r.start_node.id}-{r.type}-{r.end_node.id}",
                             type=r.type,
                             from_id=r.start_node["id"],
                             to_id=r.end_node["id"],
-                            properties={k: v for k, v in props.items() if k not in {"id", "confidence", "observed_at", "valid_from", "valid_to", "source"}},
+                            properties={
+                                k: v
+                                for k, v in props.items()
+                                if k
+                                not in {
+                                    "id",
+                                    "confidence",
+                                    "observed_at",
+                                    "valid_from",
+                                    "valid_to",
+                                    "source",
+                                }
+                            },
                             confidence=float(props.get("confidence") or 0.7),
                             observed_at=props.get("observed_at"),
                             valid_from=props.get("valid_from"),

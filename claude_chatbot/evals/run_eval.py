@@ -13,7 +13,6 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import sys
 from pathlib import Path
 from typing import List, Optional
 
@@ -54,14 +53,18 @@ def _print_scorecard(card: ScoreCard) -> None:
         for key, val in suite.metrics.items():
             print(f"      {key:14s} = {val:.4f}")
     if not judge_available():
-        print("  [note] LLM-as-judge unavailable (no ANTHROPIC_API_KEY) — "
-              "answer-quality scoring skipped.")
+        print(
+            "  [note] LLM-as-judge unavailable (no ANTHROPIC_API_KEY) — "
+            "answer-quality scoring skipped."
+        )
     print()
 
 
 def _check_regression(card: ScoreCard, tolerance: float) -> int:
     if not _BASELINE.exists():
-        print("No baseline recorded yet — run: python -m evals.run_eval --update-baseline")
+        print(
+            "No baseline recorded yet — run: python -m evals.run_eval --update-baseline"
+        )
         return 0
     baseline = json.loads(_BASELINE.read_text(encoding="utf-8")).get("metrics", {})
     current = card.flat_metrics()
@@ -74,13 +77,16 @@ def _check_regression(card: ScoreCard, tolerance: float) -> int:
             continue
         if any(key.endswith(s) for s in _LOWER_IS_BETTER):
             if cur_val > base_val + tolerance:
-                regressed.append(f"  {key}: baseline={base_val:.4f} now={cur_val:.4f} (worse)")
+                regressed.append(
+                    f"  {key}: baseline={base_val:.4f} now={cur_val:.4f} (worse)"
+                )
         else:
             if cur_val < base_val - tolerance:
-                regressed.append(f"  {key}: baseline={base_val:.4f} now={cur_val:.4f} (worse)")
+                regressed.append(
+                    f"  {key}: baseline={base_val:.4f} now={cur_val:.4f} (worse)"
+                )
     if regressed:
-        print("EVAL REGRESSION detected (beyond tolerance "
-              f"{tolerance}):")
+        print("EVAL REGRESSION detected (beyond tolerance " f"{tolerance}):")
         print("\n".join(regressed))
         return 1
     print(f"Eval check passed — no regression beyond tolerance {tolerance}.")
@@ -89,19 +95,32 @@ def _check_regression(card: ScoreCard, tolerance: float) -> int:
 
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Diana answer-quality eval gate")
-    parser.add_argument("--update-baseline", action="store_true",
-                        help="record the current scores as the regression baseline")
-    parser.add_argument("--check", action="store_true",
-                        help="exit non-zero if any metric regressed beyond --tolerance")
-    parser.add_argument("--tolerance", type=float, default=0.02,
-                        help="allowed absolute metric drop before failing --check")
-    parser.add_argument("--json", action="store_true", help="print the scorecard as JSON")
+    parser.add_argument(
+        "--update-baseline",
+        action="store_true",
+        help="record the current scores as the regression baseline",
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="exit non-zero if any metric regressed beyond --tolerance",
+    )
+    parser.add_argument(
+        "--tolerance",
+        type=float,
+        default=0.02,
+        help="allowed absolute metric drop before failing --check",
+    )
+    parser.add_argument(
+        "--json", action="store_true", help="print the scorecard as JSON"
+    )
     args = parser.parse_args(argv)
 
     # Load .env for local runs so ANTHROPIC_API_KEY / EVAL_* are picked up
     # (CI passes these as real environment variables instead).
     try:
         from dotenv import load_dotenv
+
         load_dotenv()
     except Exception:
         pass

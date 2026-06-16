@@ -18,11 +18,15 @@ def set_scores(expected: Sequence[str], predicted: Sequence[str]) -> Dict[str, f
     tp = len(e & p)
     precision = tp / len(p) if p else 0.0
     recall = tp / len(e) if e else 0.0
-    f1 = (2 * precision * recall / (precision + recall)) if (precision + recall) else 0.0
+    f1 = (
+        (2 * precision * recall / (precision + recall)) if (precision + recall) else 0.0
+    )
     return {"precision": precision, "recall": recall, "f1": f1}
 
 
-def routing_passed(expected: Sequence[str], predicted: Sequence[str], mode: str) -> bool:
+def routing_passed(
+    expected: Sequence[str], predicted: Sequence[str], mode: str
+) -> bool:
     """Pass logic mirroring the existing routing tests.
 
     * ``exact``  — predicted set equals expected set.

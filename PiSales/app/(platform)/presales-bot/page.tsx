@@ -29,7 +29,6 @@ import dynamic from "next/dynamic";
 import { useArchitectureBuilder } from "@/hooks/useArchitectureBuilder";
 import { motion, AnimatePresence } from "framer-motion";
 import { htmlToMarkdown, htmlHasRichStructure } from "@/lib/htmlToMarkdown";
-import { useCalculationSync, detectCalculationIntent } from "@/hooks/useCalculationSync";
 import { useDianaContext, type Message as DianaMessage, type ArchitectureSnapshot } from "@/app/context/DianaContext";
 import ArchitecturePreviewCard from "@/components/Chat/ArchitecturePreviewCard";
 import { useRouter } from "next/navigation";
@@ -316,19 +315,6 @@ function PreSalesBotContent() {
   const [voiceInterimText, setVoiceInterimText] = useState('');
   const voiceRecognitionRef = useRef<any>(null);
   const voiceSilenceTimerRef = useRef<NodeJS.Timeout | null>(null);
-
-  // Calculator sync hook
-  const {
-    mode: calculatorMode,
-    dianaRecommendations,
-    calculationResults,
-    triggerCalculation,
-    resetToChat: resetCalculator,
-    setDianaRecommendations,
-    currentEstimate,
-    removeFromEstimate,
-    clearEstimate
-  } = useCalculationSync();
 
   // Architecture builder hook
   const {
@@ -1236,7 +1222,7 @@ function PreSalesBotContent() {
       // and are silently dropped — losing text mid-stream and sometimes the
       // stream.end event itself (truncated messages, missing end card).
       let sseBuffer = '';
-      let streamMetadata: {
+      const streamMetadata: {
         session_id?: string;
         conversation_id?: number;
         used_web_search?: boolean;
@@ -1811,10 +1797,13 @@ function PreSalesBotContent() {
                                           const base64Match = message.content.match(/!\[([^\]]*)\]\((data:image\/png;base64,[^)]+)\)/);
                                           if (base64Match) {
                                             return (
-                                              <img
-                                                src={base64Match[2]}
+                                              <Image
+                                                src={base64Match[2]!}
                                                 alt={base64Match[1] || 'Architecture Diagram'}
-                                                className="max-w-full rounded-xl shadow-lg border border-slate-200 my-6 block"
+                                                width={800}
+                                                height={600}
+                                                unoptimized
+                                                className="max-w-full h-auto rounded-xl shadow-lg border border-slate-200 my-6 block"
                                               />
                                             );
                                           }
@@ -2240,7 +2229,7 @@ function PreSalesBotContent() {
 
 
             {/* Right Side: Enhanced Architecture Canvas with Learning Panel (60%) */}
-            {calculatorMode !== 'split' && (showCanvas || nodes.length > 0) && (
+            {(showCanvas || nodes.length > 0) && (
               <div className="w-[60%] bg-[#FAFAFA] relative flex flex-col transition-all duration-500 ease-in-out">
                 {nodes.length > 0 ? (
                   <EnhancedArchitectureCanvas

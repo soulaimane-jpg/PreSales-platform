@@ -3,7 +3,7 @@
  * Enterprise security patterns for authentication, authorization, and protection
  */
 
-import type { SecurityPattern, SecurityFlow } from '../types';
+import type { SecurityPattern } from '../types';
 
 export const securityPatterns: SecurityPattern[] = [
   {

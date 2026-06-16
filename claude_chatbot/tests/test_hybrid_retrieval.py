@@ -7,9 +7,21 @@ from graphrag.fusion import fuse_results, reciprocal_rank_fusion
 from graphrag.hybrid_retriever import HybridRetriever, retrieval_hybrid_enabled
 
 DOCS = [
-    {"id": "a", "text": "general overview of cloud storage classes and options", "source": "doc1"},
-    {"id": "b", "text": "the error code SKU-4096 indicates a quota exceeded condition", "source": "doc2"},
-    {"id": "c", "text": "networking and load balancing best practices", "source": "doc3"},
+    {
+        "id": "a",
+        "text": "general overview of cloud storage classes and options",
+        "source": "doc1",
+    },
+    {
+        "id": "b",
+        "text": "the error code SKU-4096 indicates a quota exceeded condition",
+        "source": "doc2",
+    },
+    {
+        "id": "c",
+        "text": "networking and load balancing best practices",
+        "source": "doc3",
+    },
 ]
 
 
@@ -17,7 +29,13 @@ class _FakeDense:
     """Dense retriever stub that always returns chunk 'a' (semantic-ish hit)."""
 
     def retrieve(self, query, top_k=6):
-        return [{"text": "general", "score": 0.9, "metadata": {"chunk_id": "a", "source": "doc1"}}]
+        return [
+            {
+                "text": "general",
+                "score": 0.9,
+                "metadata": {"chunk_id": "a", "source": "doc1"},
+            }
+        ]
 
 
 def test_tokenize_keeps_identifiers():
@@ -45,7 +63,9 @@ def test_rrf_ranks_shared_docs_above_singletons():
 
 
 def test_fuse_results_dedupes_by_chunk_id():
-    dense = [{"text": "x", "score": 0.9, "metadata": {"chunk_id": "a", "source": "doc1"}}]
+    dense = [
+        {"text": "x", "score": 0.9, "metadata": {"chunk_id": "a", "source": "doc1"}}
+    ]
     sparse = [
         {"text": "y", "score": 4.2, "metadata": {"chunk_id": "b", "source": "doc2"}},
         {"text": "x", "score": 1.0, "metadata": {"chunk_id": "a", "source": "doc1"}},

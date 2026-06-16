@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+# Cancel superseded runs on the same ref.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Frontend (PiSales)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: PiSales
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      # NOTE: package-lock.json is currently gitignored, so `npm ci` is not
+      # usable yet. Switch to `npm ci` (and enable npm cache) once the lockfile
+      # is committed.
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      # Informational until Milestone 5 (the 477 type errors / lint problems are
+      # fixed incrementally). Flip continue-on-error to false in M5 to enforce.
+      - name: Type check
+        run: npm run type-check
+        continue-on-error: true
+
+      - name: Lint
+        run: npm run lint
+        continue-on-error: true
+
+      # Required: the production build must succeed.
+      - name: Build
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+
+  backend:
+    name: Backend (claude_chatbot)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: claude_chatbot
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          python-version: "3.11"
+
+      - name: Sync dependencies (incl. dev)
+        run: uv sync --extra dev
+
+      # Required gates — green as of Milestone 1.
+      - name: Ruff (lint)
+        run: uv run ruff check .
+
+      - name: Black (format check)
+        run: uv run black --check .
+
+      - name: Pytest
+        run: uv run pytest -q

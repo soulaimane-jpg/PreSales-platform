@@ -15,7 +15,7 @@ export default function VoiceChatBubble() {
   const [isActive, setIsActive] = useState(false); // Session active (continuous listening mode)
   const [dianaState, setDianaState] = useState<DianaState>('IDLE');
   const [messages, setMessages] = useState<Message[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [, setError] = useState<string | null>(null);
   
   // Deepgram-based recording refs
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);

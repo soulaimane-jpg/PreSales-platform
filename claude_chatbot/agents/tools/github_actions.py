@@ -13,7 +13,9 @@ from ._mock_helpers import deterministic_choice, deterministic_int, utc_ago
 
 class GithubActionsTool(Tool):
     name = "github.actions"
-    description = "List GitHub Actions workflow runs and inspect one run's status / conclusion."
+    description = (
+        "List GitHub Actions workflow runs and inspect one run's status / conclusion."
+    )
     requires_integration = "github"
     input_schema = {
         "type": "object",
@@ -27,14 +29,20 @@ class GithubActionsTool(Tool):
         "required": ["action"],
     }
 
-    async def _run(self, tenant_id: Optional[str], inputs: Dict[str, Any]) -> ToolResult:
+    async def _run(
+        self, tenant_id: Optional[str], inputs: Dict[str, Any]
+    ) -> ToolResult:
         action = (inputs.get("action") or "list_runs").lower()
         token = get_github_token(tenant_id)
         repo = inputs.get("repo") or ""
         if not token:
-            return ToolResult(status="ok", data=self._mock(action, repo, inputs, tenant_id), mock=True)
+            return ToolResult(
+                status="ok", data=self._mock(action, repo, inputs, tenant_id), mock=True
+            )
         try:
-            async with github_client(token, timeout=self.settings.tool_timeout_s) as client:
+            async with github_client(
+                token, timeout=self.settings.tool_timeout_s
+            ) as client:
                 if action == "get_run":
                     rid = int(inputs["run_id"])
                     resp = await client.get(f"/repos/{repo}/actions/runs/{rid}")
@@ -44,9 +52,14 @@ class GithubActionsTool(Tool):
                 if inputs.get("status"):
                     params["status"] = inputs["status"]
                 if inputs.get("workflow"):
-                    resp = await client.get(f"/repos/{repo}/actions/workflows/{inputs['workflow']}/runs", params=params)
+                    resp = await client.get(
+                        f"/repos/{repo}/actions/workflows/{inputs['workflow']}/runs",
+                        params=params,
+                    )
                 else:
-                    resp = await client.get(f"/repos/{repo}/actions/runs", params=params)
+                    resp = await client.get(
+                        f"/repos/{repo}/actions/runs", params=params
+                    )
                 resp.raise_for_status()
                 runs = [
                     {
@@ -62,17 +75,26 @@ class GithubActionsTool(Tool):
                 ]
                 return ToolResult(status="ok", data={"repo": repo, "runs": runs})
         except httpx.HTTPStatusError as exc:
-            return ToolResult(status="error", error=f"github http {exc.response.status_code}: {exc.response.text[:200]}")
+            return ToolResult(
+                status="error",
+                error=f"github http {exc.response.status_code}: {exc.response.text[:200]}",
+            )
         except Exception as exc:
             return ToolResult(status="error", error=str(exc))
 
-    def _mock(self, action: str, repo: str, inputs: Dict[str, Any], tenant_id: Optional[str]) -> Dict[str, Any]:
+    def _mock(
+        self, action: str, repo: str, inputs: Dict[str, Any], tenant_id: Optional[str]
+    ) -> Dict[str, Any]:
         if action == "get_run":
             return {
                 "id": int(inputs.get("run_id") or 1),
                 "name": "Deploy",
-                "status": deterministic_choice(["completed", "in_progress", "queued"], tenant_id, inputs, "st"),
-                "conclusion": deterministic_choice(["success", "failure", "cancelled"], tenant_id, inputs, "co"),
+                "status": deterministic_choice(
+                    ["completed", "in_progress", "queued"], tenant_id, inputs, "st"
+                ),
+                "conclusion": deterministic_choice(
+                    ["success", "failure", "cancelled"], tenant_id, inputs, "co"
+                ),
                 "head_branch": "main",
                 "html_url": f"https://github.com/{repo or 'example/repo'}/actions/runs/{inputs.get('run_id') or 1}",
             }
@@ -81,9 +103,13 @@ class GithubActionsTool(Tool):
             "runs": [
                 {
                     "id": deterministic_int(10000, 999999, tenant_id, inputs, f"r{i}"),
-                    "name": deterministic_choice(["Deploy", "CI", "Lint", "E2E"], tenant_id, inputs, f"n{i}"),
+                    "name": deterministic_choice(
+                        ["Deploy", "CI", "Lint", "E2E"], tenant_id, inputs, f"n{i}"
+                    ),
                     "status": "completed",
-                    "conclusion": deterministic_choice(["success", "success", "failure"], tenant_id, inputs, f"c{i}"),
+                    "conclusion": deterministic_choice(
+                        ["success", "success", "failure"], tenant_id, inputs, f"c{i}"
+                    ),
                     "created_at": utc_ago(hours=i),
                     "head_branch": "main",
                 }

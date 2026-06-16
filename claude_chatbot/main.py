@@ -1,88 +1,43 @@
-from fastapi import FastAPI, HTTPException, Body, Request, UploadFile, File, Depends
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import StreamingResponse, FileResponse
-from pydantic import BaseModel, Field
-from typing import List, Optional, Dict, AsyncGenerator, Any
-import uvicorn
-from datetime import datetime
-import os
-import json
 import asyncio
+import json
+import os
 import re
 import uuid
-import shutil
-import hashlib
-from pathlib import Path
+from contextlib import asynccontextmanager
+from datetime import datetime
+from typing import Any, AsyncGenerator, Dict, List, Optional
+
+import uvicorn
+from anthropic import Anthropic
 from dotenv import load_dotenv
+from fastapi import Body, Depends, FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 # Rate limiting
 from slowapi import Limiter, _rate_limit_exceeded_handler
-from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
-
-from anthropic import Anthropic
+from slowapi.util import get_remote_address
 
 from agent import CloudArchitectureAgent
-from design_center_integration import (
-    DesignCenterClient,
-    DesignCenterError,
-    generate_mock_terraform,
-    deploy_and_generate_terraform,
-    convert_canvas_to_adc,
+from architecture_actions import (
+    actions_from_canvas,
+    validate_architecture,
+    validation_markdown,
 )
-# Shared runtime singletons live in ``core/runtime.py`` so routers and this
-# module share one source of truth.  (The Diana Cognitive Core singletons are
-# consumed only by ``routers/diana_cognitive.py``.)
-from core.runtime import db, agent, agent_ui_controls, diana_runtime
-from runtime.diana_runtime import RuntimeContext, unified_runtime_enabled
-# Reusable Diana helpers extracted to ``services/diana/helpers.py`` during the
-# architecture overhaul.  (The async ``_build_ai_draft`` orchestrator stays in
-# this module and imports these.)
-from services.diana.helpers import (
-    _normalize_provider,
-    _truncate_text,
-    _compact_json,
-    _trim_messages,
-    _compact_simulation_summary,
-    _log_prompt_stats,
-    _sse,
-    _normalize_key,
-    _extract_json_from_text,
-    _get_service_key_index,
-    _canonicalize_service_key,
-    _get_graphrag_context,
-    _get_world_model_snapshot,
-    _extract_service_keys,
-    _score_architecture,
-    _build_draft,
+from architecture_actions import (
+    parse_actions as parse_arch_actions,
 )
-from services.diana.prompts import DIANA_CHAT_SYSTEM_PROMPT
-from config.models import model_fast, model_work, model_frontier
-from gcs_storage import create_project_folders, create_org_folder, create_user_folder
+from auth import require_auth_user
 from cache import (
-    cache, 
-    get_cached_ai_response, 
-    cache_ai_response,
-    check_rate_limit,
+    DAILY_MESSAGE_LIMIT,
+    cache,
     check_daily_message_limit,
     increment_daily_message_count,
-    CEO_EMAIL,
-    DAILY_MESSAGE_LIMIT,
-    generate_user_cache_key,
-    generate_project_cache_key,
-    cache_diana_conversation,
-    get_cached_diana_conversation,
-    cache_diana_conversations_list,
-    get_cached_diana_conversations_list,
     invalidate_diana_conversations_cache,
-    cache_diana_architecture,
-    get_cached_diana_architecture,
-    cache_diana_agent_state,
-    get_cached_diana_agent_state
 )
-
-from auth import require_auth_user
 from catalog import (
     ALL_SERVICES,
     AWS_SERVICES,
@@ -90,36 +45,77 @@ from catalog import (
     EXTERNAL_SERVICES,
     GCP_SERVICES,
 )
-from graphrag import api_router as graphrag_api_router
-from worldmodel import api_router as worldmodel_api_router
-from mental_model_extractor import init_extractor, get_extractor, MentalModelExtractor
-from graphrag.retrieval import get_vector_retriever_from_env
-from graphrag.embeddings_jina import get_jina_client_from_env
+from config.models import model_fast, model_frontier, model_work
+
+# Shared runtime singletons live in ``core/runtime.py`` so routers and this
+# module share one source of truth.  (The Diana Cognitive Core singletons are
+# consumed only by ``routers/diana_cognitive.py``.)
+from core.runtime import agent, agent_ui_controls, db, diana_runtime
+from design_center_integration import (
+    DesignCenterClient,
+    DesignCenterError,
+    convert_canvas_to_adc,
+    deploy_and_generate_terraform,
+    generate_mock_terraform,
+)
 from diana_memory import (
-    normalize_user_email,
-    load_session_state,
-    save_session_state,
     append_session_message,
-    diana_chat_cache_key,
-    retrieve_memory_context,
     auto_extract_and_store_memories,
+    diana_chat_cache_key,
+    load_session_state,
+    normalize_user_email,
+    retrieve_memory_context,
+    save_session_state,
 )
-from architecture_actions import (
-    actions_from_canvas,
-    parse_actions as parse_arch_actions,
-    validate_architecture,
-    validation_markdown,
+from graphrag import api_router as graphrag_api_router
+from logging_config import get_logger
+from mental_model_extractor import get_extractor, init_extractor
+from runtime.diana_runtime import RuntimeContext, unified_runtime_enabled
+
+# Reusable Diana helpers extracted to ``services/diana/helpers.py`` during the
+# architecture overhaul.  (The async ``_build_ai_draft`` orchestrator stays in
+# this module and imports these.)
+from services.diana.helpers import (
+    _build_draft,
+    _canonicalize_service_key,
+    _compact_json,
+    _compact_simulation_summary,
+    _extract_json_from_text,
+    _extract_service_keys,
+    _get_graphrag_context,
+    _get_world_model_snapshot,
+    _log_prompt_stats,
+    _normalize_provider,
+    _score_architecture,
+    _sse,
+    _trim_messages,
+    _truncate_text,
 )
+from services.diana.prompts import DIANA_CHAT_SYSTEM_PROMPT
+from worldmodel import api_router as worldmodel_api_router
 
 # ATLAS Simulation Engine and Diana Cognitive Core singletons are imported from
 # ``core.runtime`` (see imports at the top of this module).
+
+logger = get_logger("main")
 
 load_dotenv()
 
 # Initialize rate limiter
 limiter = Limiter(key_func=get_remote_address)
 
-app = FastAPI(title="Cloud Architecture Assistant API")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Application lifespan: startup runs at import time (router/singleton
+    wiring below); on shutdown we close the database connection pool."""
+    yield
+    if db is not None:
+        db.close_pool()
+    logger.info("Application shutdown complete")
+
+
+app = FastAPI(title="Cloud Architecture Assistant API", lifespan=lifespan)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
@@ -131,16 +127,18 @@ app.include_router(worldmodel_api_router)
 # NOTE: the legacy tokenless register/login endpoints (routers/auth.py) were
 # removed during the security hardening pass. Authentication is owned by the
 # Next.js layer, which mints the JWT consumed here via ``require_auth_user``.
+from routers.architecture_enhancement import (
+    router as architecture_enhancement_router,  # noqa: E402
+)
+from routers.chat_sessions import router as chat_sessions_router  # noqa: E402
+from routers.cloud_inventory import router as cloud_inventory_router  # noqa: E402
+from routers.conversations import router as conversations_router  # noqa: E402
+from routers.diana_cognitive import router as diana_cognitive_router  # noqa: E402
+from routers.documents import router as documents_router  # noqa: E402
+from routers.mental_model import router as mental_model_router  # noqa: E402
 from routers.organizations import router as organizations_router  # noqa: E402
 from routers.projects import router as projects_router  # noqa: E402
-from routers.chat_sessions import router as chat_sessions_router  # noqa: E402
-from routers.mental_model import router as mental_model_router  # noqa: E402
-from routers.diana_cognitive import router as diana_cognitive_router  # noqa: E402
-from routers.architecture_enhancement import router as architecture_enhancement_router  # noqa: E402
-from routers.conversations import router as conversations_router  # noqa: E402
 from routers.uploads import router as uploads_router  # noqa: E402
-from routers.cloud_inventory import router as cloud_inventory_router  # noqa: E402
-from routers.documents import router as documents_router  # noqa: E402
 
 app.include_router(organizations_router)
 app.include_router(projects_router)
@@ -156,49 +154,49 @@ app.include_router(documents_router)
 # Multi-Agent Cloud Operations router (see plan multi-agent-cloud-ops-3d1629.md).
 # Imported lazily so import errors don't bring down the legacy Diana surface.
 try:
+    from agents.persistence import (
+        apply_migrations as _apply_agents_migrations,  # noqa: E402
+    )
     from api.agents_routes import router as agents_api_router  # noqa: E402
-    from agents.persistence import apply_migrations as _apply_agents_migrations  # noqa: E402
 
     app.include_router(agents_api_router)
     try:
         _apply_agents_migrations()
     except Exception as _agents_mig_err:  # pragma: no cover - defensive
-        print(f"⚠️ Multi-agent migrations skipped: {_agents_mig_err}")
-    print("✅ Multi-Agent Cloud Operations router mounted at /api/agents")
+        logger.warning("Multi-agent migrations skipped: %s", _agents_mig_err)
+    logger.info("Multi-Agent Cloud Operations router mounted at /api/agents")
 except Exception as _agents_err:  # pragma: no cover - never break startup
-    print(f"⚠️ Multi-Agent router not loaded: {_agents_err}")
+    logger.warning("Multi-Agent router not loaded: %s", _agents_err)
 
 # Initialize Mental Model Extractor
 mental_model_extractor = None
 if db is not None:
     mental_model_extractor = init_extractor(db)
-    print("✅ Mental Model Extractor initialized")
+    logger.info("Mental Model Extractor initialized")
+
 
 # Health check endpoint for Docker
 @app.get("/health")
 async def health_check():
     """Health check endpoint for Docker and load balancers"""
     return {
-        "status": "healthy", 
+        "status": "healthy",
         "timestamp": datetime.now().isoformat(),
-        "redis": cache.is_connected
+        "redis": cache.is_connected,
     }
+
 
 @app.get("/cache/stats")
 async def cache_stats():
     """Get cache statistics"""
     return cache.get_stats()
 
-@app.on_event("shutdown")
-async def shutdown_event():
-    """Graceful shutdown - close database connection pool"""
-    if db is not None:
-        db.close_pool()
-    print("🛑 Application shutdown complete")
 
 # CORS middleware - restrict to known origins in production
 # Get allowed origins from environment or use defaults
-ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://localhost:8080").split(",")
+ALLOWED_ORIGINS = os.getenv(
+    "ALLOWED_ORIGINS", "http://localhost:3000,http://localhost:8080"
+).split(",")
 
 app.add_middleware(
     CORSMiddleware,
@@ -222,25 +220,38 @@ conversations = {}
 # _compact_json, _trim_messages, _compact_simulation_summary, _log_prompt_stats)
 # were extracted to ``services/diana/helpers.py`` during the architecture overhaul.
 
+
 class ChatRequest(BaseModel):
     # Generous cap: messages can carry extracted attachment contents
     # (~60k chars per document, see /api/documents/extract-text).
-    message: str = Field(..., min_length=1, max_length=200000, description="Chat message")
+    message: str = Field(
+        ..., min_length=1, max_length=200000, description="Chat message"
+    )
     session_id: Optional[str] = Field(None, max_length=100)
     conversation_id: Optional[int] = None  # Existing conversation ID to continue
     force_web_search: Optional[bool] = False  # Force Perplexity usage
-    user_email: Optional[str] = Field(None, max_length=255)  # User email for saving conversations
+    user_email: Optional[str] = Field(
+        None, max_length=255
+    )  # User email for saving conversations
     project_id: Optional[int] = None  # Project ID for project-scoped conversations
-    provider: Optional[str] = Field(None, max_length=50)  # Cloud provider hint (gcp|aws|azure)
-    platform: Optional[str] = 'custom_platform'  # Platform for DB isolation (custom_platform or enterprise_platform)
+    provider: Optional[str] = Field(
+        None, max_length=50
+    )  # Cloud provider hint (gcp|aws|azure)
+    platform: Optional[str] = (
+        "custom_platform"  # Platform for DB isolation (custom_platform or enterprise_platform)
+    )
     context_type: Optional[str] = Field(None, max_length=50)  # Type of context
-    current_architecture: Optional[Dict] = None  # Current architecture state for designer context
+    current_architecture: Optional[Dict] = (
+        None  # Current architecture state for designer context
+    )
+
 
 class TokenUsage(BaseModel):
     input: int = 0
     output: int = 0
     cached: int = 0
     cost: float = 0
+
 
 class ChatResponse(BaseModel):
     response: str
@@ -250,6 +261,7 @@ class ChatResponse(BaseModel):
     steps: Optional[List[Dict]] = []
     conversation_id: Optional[int] = None
     token_usage: Optional[TokenUsage] = None
+
 
 class ConversationResponse(BaseModel):
     id: int
@@ -265,7 +277,7 @@ class AgentUIRunRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=20000)
     session_id: Optional[str] = Field(None, max_length=100)
     user_email: Optional[str] = Field(None, max_length=255)
-    platform: Optional[str] = Field('custom_platform', max_length=50)
+    platform: Optional[str] = Field("custom_platform", max_length=50)
     project_id: Optional[int] = None
     provider: Optional[str] = Field(None, max_length=50)
     architecture_id: Optional[str] = Field(None, max_length=100)
@@ -274,23 +286,27 @@ class AgentUIRunRequest(BaseModel):
     # 'validate' = analysis only (score + findings, no draft/approval loop).
     mode: Optional[str] = Field(None, max_length=20)
 
+
 class AgentUIControlRequest(BaseModel):
     session_id: str = Field(..., max_length=100)
     run_id: str = Field(..., max_length=100)
     action: str = Field(..., max_length=50)
     payload: Optional[Dict] = None
 
+
 # Clear cache on startup
-print("🛠️ Clearing response cache on startup...")
+logger.info("🛠️ Clearing response cache on startup...")
 agent.response_cache.clear()
+
 
 @app.get("/")
 async def root():
     return {
         "message": "Cloud Architecture Assistant API",
         "version": "1.0.0",
-        "status": "active"
+        "status": "active",
     }
+
 
 @app.post("/chat", response_model=ChatResponse)
 @limiter.limit("20/minute")  # 20 requests per minute per IP
@@ -299,7 +315,7 @@ async def chat(request: Request, chat_request: ChatRequest):
         session_id = chat_request.session_id or f"session_{datetime.now().timestamp()}"
         user_email = chat_request.user_email or "anonymous@example.com"
         project_id = chat_request.project_id
-        platform = chat_request.platform or 'custom_platform'
+        platform = chat_request.platform or "custom_platform"
 
         # Resolve provider from request or project.
         provider = _normalize_provider(chat_request.provider)
@@ -310,64 +326,75 @@ async def chat(request: Request, chat_request: ChatRequest):
                     provider = _normalize_provider(p.get("provider"))
             except Exception:
                 pass
-        
+
         # Get or create conversation - standard database handling
-        conversation = db.get_conversation_by_session(session_id, platform) if db else None
+        conversation = (
+            db.get_conversation_by_session(session_id, platform) if db else None
+        )
         if not conversation:
             try:
-                conversation_id = db.create_conversation(user_email, session_id, project_id=project_id, platform=platform)
+                conversation_id = db.create_conversation(
+                    user_email, session_id, project_id=project_id, platform=platform
+                )
             except Exception as e:
                 # If database fails (e.g., user constraints), use in-memory for this session
-                print(f"Database failed, using in-memory session: {e}")
+                logger.info(f"Database failed, using in-memory session: {e}")
                 conversation_id = f"temp_session_{session_id}"
                 if conversation_id not in conversations:
                     conversations[conversation_id] = {
-                        'id': conversation_id,
-                        'messages': [],
-                        'user_email': user_email,
-                        'session_id': session_id,
-                        'created_at': datetime.now().isoformat()
+                        "id": conversation_id,
+                        "messages": [],
+                        "user_email": user_email,
+                        "session_id": session_id,
+                        "created_at": datetime.now().isoformat(),
                     }
         else:
-            conversation_id = conversation['id']
-        
+            conversation_id = conversation["id"]
+
         # Get chat history (either from database or in-memory)
         if str(conversation_id).startswith("temp_session_"):
             # In-memory session for cases where database fails
-            session_data = conversations.get(conversation_id, {'messages': []})
-            db_messages = session_data['messages']
-            
+            session_data = conversations.get(conversation_id, {"messages": []})
+            db_messages = session_data["messages"]
+
             # Save user message to in-memory storage
-            session_data['messages'].append({
-                'role': 'user',
-                'content': chat_request.message,
-                'timestamp': datetime.now().isoformat()
-            })
+            session_data["messages"].append(
+                {
+                    "role": "user",
+                    "content": chat_request.message,
+                    "timestamp": datetime.now().isoformat(),
+                }
+            )
             conversations[conversation_id] = session_data
-            chat_history = [{"role": msg['role'], "content": msg['content']} for msg in db_messages]
+            chat_history = [
+                {"role": msg["role"], "content": msg["content"]} for msg in db_messages
+            ]
         else:
             # Regular database handling
             db_messages = db.get_conversation_messages(conversation_id, platform)
-            
+
             # Strip base64 images from chat history to reduce token count
             # Base64 images can be 50,000+ characters each!
             import re
+
             def strip_base64_images(content: str) -> str:
                 # Replace base64 image markdown with placeholder
                 # Fixed regex - no double escaping needed in raw strings
-                pattern = r'!\[[^\]]*\]\(data:image/[^;]+;base64,[^)]+\)'
-                return re.sub(pattern, '[Architecture diagram was generated]', content)
-            
+                pattern = r"!\[[^\]]*\]\(data:image/[^;]+;base64,[^)]+\)"
+                return re.sub(pattern, "[Architecture diagram was generated]", content)
+
             chat_history = [
-                {"role": msg['role'], "content": strip_base64_images(msg['content'])} 
+                {"role": msg["role"], "content": strip_base64_images(msg["content"])}
                 for msg in db_messages
             ]
-            
+
             # Save user message to database
-            db.add_message(conversation_id, "user", chat_request.message, platform=platform)
-        
+            db.add_message(
+                conversation_id, "user", chat_request.message, platform=platform
+            )
+
         # Use the message as-is - no special processing needed since Diana frontend handles context
-        
+
         # Process message with agent (pass session_id for architecture persistence).
         # WS1.1: when DIANA_UNIFIED_RUNTIME is on, route this turn through the
         # unified DianaRuntime (which delegates to the same loop — parity by
@@ -391,32 +418,49 @@ async def chat(request: Request, chat_request: ChatRequest):
                 session_id=session_id,
                 cloud_provider=provider,
             )
-        
+
         # Save assistant response (either to database or in-memory)
         if str(conversation_id).startswith("temp_session_"):
             # In-memory session for cases where database fails
             session_data = conversations[conversation_id]
-            session_data['messages'].append({
-                'role': 'assistant',
-                'content': response,
-                'timestamp': datetime.now().isoformat(),
-                'used_web_search': used_web_search,
-                'steps': steps
-            })
+            session_data["messages"].append(
+                {
+                    "role": "assistant",
+                    "content": response,
+                    "timestamp": datetime.now().isoformat(),
+                    "used_web_search": used_web_search,
+                    "steps": steps,
+                }
+            )
             conversations[conversation_id] = session_data
         else:
             # Regular database handling
-            db.add_message(conversation_id, "assistant", response, used_web_search, steps, platform=platform)
-            
+            db.add_message(
+                conversation_id,
+                "assistant",
+                response,
+                used_web_search,
+                steps,
+                platform=platform,
+            )
+
             # Update conversation title based on first user message
             if len(db_messages) == 0:
-                title = chat_request.message[:50] + "..." if len(chat_request.message) > 50 else chat_request.message
+                title = (
+                    chat_request.message[:50] + "..."
+                    if len(chat_request.message) > 50
+                    else chat_request.message
+                )
                 db.update_conversation_title(conversation_id, title, platform)
-        
+
         # conversation_id must be int or None for Pydantic validation
         # temp sessions have string IDs, so we return None for those
-        final_conversation_id = None if str(conversation_id).startswith("temp_session_") else conversation_id
-        
+        final_conversation_id = (
+            None
+            if str(conversation_id).startswith("temp_session_")
+            else conversation_id
+        )
+
         return ChatResponse(
             response=response,
             session_id=session_id,
@@ -424,10 +468,11 @@ async def chat(request: Request, chat_request: ChatRequest):
             used_web_search=used_web_search,
             steps=steps,
             conversation_id=final_conversation_id,
-            token_usage=TokenUsage(**token_usage) if token_usage else None
+            token_usage=TokenUsage(**token_usage) if token_usage else None,
         )
     except Exception as e:
         import traceback
+
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -436,28 +481,39 @@ async def chat(request: Request, chat_request: ChatRequest):
 @limiter.limit("20/minute")
 async def chat_stream(request: Request, chat_request: ChatRequest):
     """SSE streaming endpoint for real-time chat responses"""
-    
+
     async def generate() -> AsyncGenerator[str, None]:
         try:
-            session_id = chat_request.session_id or f"session_{datetime.now().timestamp()}"
+            session_id = (
+                chat_request.session_id or f"session_{datetime.now().timestamp()}"
+            )
             user_email = chat_request.user_email or "anonymous@example.com"
             project_id = chat_request.project_id
-            platform = chat_request.platform or 'custom_platform'
+            platform = chat_request.platform or "custom_platform"
 
             # Check daily message limit (CEO has infinite, others get 10/day)
             allowed, remaining = check_daily_message_limit(user_email)
             if not allowed:
-                yield _sse({
-                    "type": "stream.error",
-                    "error": "daily_limit_exceeded",
-                    "message": f"You have reached your daily limit of {DAILY_MESSAGE_LIMIT} messages. Please try again tomorrow.",
-                    "remaining": 0
-                })
+                yield _sse(
+                    {
+                        "type": "stream.error",
+                        "error": "daily_limit_exceeded",
+                        "message": f"You have reached your daily limit of {DAILY_MESSAGE_LIMIT} messages. Please try again tomorrow.",
+                        "remaining": 0,
+                    }
+                )
                 return
 
-            msg_norm = (chat_request.message or "").strip().lower().rstrip('!.?')
+            msg_norm = (chat_request.message or "").strip().lower().rstrip("!.?")
             is_simple_greeting = msg_norm in {
-                'hello', 'hi', 'hey', 'hola', 'greetings', 'good morning', 'good afternoon', 'good evening'
+                "hello",
+                "hi",
+                "hey",
+                "hola",
+                "greetings",
+                "good morning",
+                "good afternoon",
+                "good evening",
             }
 
             # Resolve provider from request or project
@@ -472,42 +528,62 @@ async def chat_stream(request: Request, chat_request: ChatRequest):
 
             # Get or create conversation
             # First try by session_id, then by conversation_id if provided
-            conversation = db.get_conversation_by_session(session_id, platform) if db else None
-            conversation_id = chat_request.conversation_id  # Use provided conversation_id as fallback
-            
+            conversation = (
+                db.get_conversation_by_session(session_id, platform) if db else None
+            )
+            conversation_id = (
+                chat_request.conversation_id
+            )  # Use provided conversation_id as fallback
+
             if not conversation and conversation_id and db:
                 # Try to get existing conversation by ID
                 try:
                     existing = db.get_conversation_by_id(conversation_id, platform)
                     if existing:
                         conversation = existing
-                        print(f"[STREAM] Found existing conversation by ID: {conversation_id}")
+                        logger.info(
+                            f"[STREAM] Found existing conversation by ID: {conversation_id}"
+                        )
                 except Exception as e:
-                    print(f"Could not fetch conversation by ID: {e}")
-            
+                    logger.info(f"Could not fetch conversation by ID: {e}")
+
             if not conversation and db:
                 try:
-                    conversation_id = db.create_conversation(user_email, session_id, project_id=project_id, platform=platform)
+                    conversation_id = db.create_conversation(
+                        user_email, session_id, project_id=project_id, platform=platform
+                    )
                 except Exception as e:
-                    print(f"Database failed: {e}")
+                    logger.info(f"Database failed: {e}")
                     conversation_id = None
             elif conversation:
-                conversation_id = conversation['id']
+                conversation_id = conversation["id"]
 
             # Send initial metadata
-            yield _sse({
-                "type": "stream.start",
-                "session_id": session_id,
-                "conversation_id": conversation_id,
-                "timestamp": datetime.now().isoformat()
-            })
+            yield _sse(
+                {
+                    "type": "stream.start",
+                    "session_id": session_id,
+                    "conversation_id": conversation_id,
+                    "timestamp": datetime.now().isoformat(),
+                }
+            )
 
             if is_simple_greeting:
                 assistant_text = "Hi! How can I help you today?"
                 if conversation_id and db:
                     try:
-                        db.add_message(conversation_id, "user", chat_request.message, platform=platform)
-                        db.add_message(conversation_id, "assistant", assistant_text, platform=platform)
+                        db.add_message(
+                            conversation_id,
+                            "user",
+                            chat_request.message,
+                            platform=platform,
+                        )
+                        db.add_message(
+                            conversation_id,
+                            "assistant",
+                            assistant_text,
+                            platform=platform,
+                        )
                     except Exception:
                         pass
 
@@ -515,32 +591,52 @@ async def chat_stream(request: Request, chat_request: ChatRequest):
                 increment_daily_message_count(user_email)
 
                 yield _sse({"type": "stream.delta", "content": assistant_text})
-                yield _sse({
-                    "type": "stream.end",
-                    "timestamp": datetime.now().isoformat(),
-                    "used_web_search": False,
-                    "steps": [],
-                    "token_usage": {"input": 0, "output": 0, "cached": 0, "cost": 0},
-                })
+                yield _sse(
+                    {
+                        "type": "stream.end",
+                        "timestamp": datetime.now().isoformat(),
+                        "used_web_search": False,
+                        "steps": [],
+                        "token_usage": {
+                            "input": 0,
+                            "output": 0,
+                            "cached": 0,
+                            "cost": 0,
+                        },
+                    }
+                )
                 return
 
             # Get chat history
             chat_history = []
             if conversation_id and db:
                 db_messages = db.get_conversation_messages(conversation_id, platform)
+
                 def strip_base64_images(content: str) -> str:
-                    pattern = r'!\[[^\]]*\]\(data:image/[^;]+;base64,[^)]*\)'
-                    return re.sub(pattern, '[Architecture diagram was generated]', content)
+                    pattern = r"!\[[^\]]*\]\(data:image/[^;]+;base64,[^)]*\)"
+                    return re.sub(
+                        pattern, "[Architecture diagram was generated]", content
+                    )
+
                 chat_history = [
-                    {"role": msg['role'], "content": strip_base64_images(msg['content'])} 
+                    {
+                        "role": msg["role"],
+                        "content": strip_base64_images(msg["content"]),
+                    }
                     for msg in db_messages
                 ]
-                chat_history = _trim_messages(chat_history, max_messages=18, max_chars_per_message=1400)
+                chat_history = _trim_messages(
+                    chat_history, max_messages=18, max_chars_per_message=1400
+                )
                 # Save user message
-                db.add_message(conversation_id, "user", chat_request.message, platform=platform)
+                db.add_message(
+                    conversation_id, "user", chat_request.message, platform=platform
+                )
 
             # Signal that we're processing
-            yield _sse({"type": "stream.thinking", "message": "Processing your request..."})
+            yield _sse(
+                {"type": "stream.thinking", "message": "Processing your request..."}
+            )
 
             # Process with agent - get streaming response
             full_response = ""
@@ -551,47 +647,79 @@ async def chat_stream(request: Request, chat_request: ChatRequest):
             try:
                 # Use agent's system prompt with requirement gathering enhancement
                 base_system = agent._get_system_prompt(provider)
-                
+
                 # Load current architecture - prioritize what's passed from frontend
                 current_arch = {}
                 current_arch_context = ""
-                
+
                 # First check if architecture was passed from frontend (from canvas state)
-                if chat_request.current_architecture and chat_request.current_architecture.get("nodes"):
+                if (
+                    chat_request.current_architecture
+                    and chat_request.current_architecture.get("nodes")
+                ):
                     frontend_nodes = chat_request.current_architecture.get("nodes", [])
                     frontend_edges = chat_request.current_architecture.get("edges", [])
                     # Convert frontend format to agent format
                     current_arch = {
                         "services": [
-                            {"key": n.get("serviceKey", n.get("id")), "label": n.get("label", "Unknown"), "provider": n.get("provider", provider)}
+                            {
+                                "key": n.get("serviceKey", n.get("id")),
+                                "label": n.get("label", "Unknown"),
+                                "provider": n.get("provider", provider),
+                            }
                             for n in frontend_nodes
                         ],
                         "connections": [
-                            {"from": e.get("source"), "to": e.get("target"), "label": e.get("label", "")}
+                            {
+                                "from": e.get("source"),
+                                "to": e.get("target"),
+                                "label": e.get("label", ""),
+                            }
                             for e in frontend_edges
-                        ]
+                        ],
                     }
                 else:
                     # Fallback to agent's stored architecture
                     current_arch = agent._load_architecture(session_id)
-                
+
                 if current_arch.get("services"):
-                    services_list = ", ".join([s.get('label', s.get('key', 'unknown')) for s in current_arch["services"]])
-                    connections_list = ", ".join([c.get('from', '') + " → " + c.get('to', '') for c in current_arch.get("connections", [])])
-                    arch_json = json.dumps(current_arch['services'], indent=2)
-                    current_arch_context = """
+                    services_list = ", ".join(
+                        [
+                            s.get("label", s.get("key", "unknown"))
+                            for s in current_arch["services"]
+                        ]
+                    )
+                    connections_list = ", ".join(
+                        [
+                            c.get("from", "") + " → " + c.get("to", "")
+                            for c in current_arch.get("connections", [])
+                        ]
+                    )
+                    arch_json = json.dumps(current_arch["services"], indent=2)
+                    current_arch_context = (
+                        """
 ------------------------------------------------------------
 CURRENT ARCHITECTURE ON CANVAS (YOU MUST USE THIS FOR CONVERSIONS)
 ------------------------------------------------------------
 
 ⚠️ THE USER HAS AN EXISTING ARCHITECTURE. Here is what's currently on the canvas:
 
-**Services (""" + str(len(current_arch['services'])) + """ total):** """ + services_list + """
+**Services ("""
+                        + str(len(current_arch["services"]))
+                        + """ total):** """
+                        + services_list
+                        + """
 
-**Connections (""" + str(len(current_arch.get('connections', []))) + """ total):** """ + connections_list + """
+**Connections ("""
+                        + str(len(current_arch.get("connections", [])))
+                        + """ total):** """
+                        + connections_list
+                        + """
 
 **Full Architecture Details:**
-""" + arch_json + """
+"""
+                        + arch_json
+                        + """
 
 When the user asks to:
 - "Convert to AWS" → Use the above architecture and replace each GCP or azure service with AWS equivalent
@@ -607,19 +735,80 @@ YOU MUST:
 
 DO NOT say "I need to see the architecture first" - YOU ALREADY HAVE IT ABOVE!
 """
-                
+                    )
+
                 # ----- SMART REQUIREMENT DETECTION -----
                 # Check if user already provided enough requirements to skip questioning
                 msg_lower = chat_request.message.lower()
                 requirement_signals = {
-                    'scale': any(w in msg_lower for w in ['users', 'concurrent', 'requests per', 'rps', 'traffic', 'scale', 'thousand', 'million']),
-                    'reliability': any(w in msg_lower for w in ['uptime', 'sla', '99.', 'availability', 'disaster', 'failover', 'multi-az', 'multi-region']),
-                    'budget': any(w in msg_lower for w in ['budget', 'cost', '$', 'monthly', 'spend', 'cheap', 'affordable', 'enterprise']),
-                    'compliance': any(w in msg_lower for w in ['pci', 'hipaa', 'gdpr', 'soc2', 'compliance', 'regulation', 'encrypt']),
-                    'data': any(w in msg_lower for w in ['database', 'sql', 'nosql', 'storage', 'data', 'cache', 'redis']),
+                    "scale": any(
+                        w in msg_lower
+                        for w in [
+                            "users",
+                            "concurrent",
+                            "requests per",
+                            "rps",
+                            "traffic",
+                            "scale",
+                            "thousand",
+                            "million",
+                        ]
+                    ),
+                    "reliability": any(
+                        w in msg_lower
+                        for w in [
+                            "uptime",
+                            "sla",
+                            "99.",
+                            "availability",
+                            "disaster",
+                            "failover",
+                            "multi-az",
+                            "multi-region",
+                        ]
+                    ),
+                    "budget": any(
+                        w in msg_lower
+                        for w in [
+                            "budget",
+                            "cost",
+                            "$",
+                            "monthly",
+                            "spend",
+                            "cheap",
+                            "affordable",
+                            "enterprise",
+                        ]
+                    ),
+                    "compliance": any(
+                        w in msg_lower
+                        for w in [
+                            "pci",
+                            "hipaa",
+                            "gdpr",
+                            "soc2",
+                            "compliance",
+                            "regulation",
+                            "encrypt",
+                        ]
+                    ),
+                    "data": any(
+                        w in msg_lower
+                        for w in [
+                            "database",
+                            "sql",
+                            "nosql",
+                            "storage",
+                            "data",
+                            "cache",
+                            "redis",
+                        ]
+                    ),
                 }
                 signals_met = sum(1 for v in requirement_signals.values() if v)
-                skip_requirements = signals_met >= 3  # User provided 3+ categories of requirements
+                skip_requirements = (
+                    signals_met >= 3
+                )  # User provided 3+ categories of requirements
 
                 # Build optimized system prompt (removed hardcoded service lists)
                 enhanced_system = f"""{base_system}
@@ -699,12 +888,22 @@ Include estimated monthly cost breakdown by layer. Mark assumptions explicitly.
                     {
                         "type": "text",
                         "text": enhanced_system,
-                        "cache_control": {"type": "ephemeral"}
+                        "cache_control": {"type": "ephemeral"},
                     }
                 ]
 
                 # Determine max tokens based on whether this is an architecture generation
-                is_arch_generation = any(w in msg_lower for w in ['design', 'create', 'build', 'generate', 'architecture', 'diagram'])
+                is_arch_generation = any(
+                    w in msg_lower
+                    for w in [
+                        "design",
+                        "create",
+                        "build",
+                        "generate",
+                        "architecture",
+                        "diagram",
+                    ]
+                )
                 effective_max_tokens = 8192 if is_arch_generation else 4096
 
                 # Use streaming from Anthropic client with prompt caching
@@ -712,77 +911,101 @@ Include estimated monthly cost breakdown by layer. Mark assumptions explicitly.
                     model=agent.model,
                     max_tokens=effective_max_tokens,
                     system=system_with_cache,
-                    messages=chat_history + [{"role": "user", "content": chat_request.message}],
-                    extra_headers={"anthropic-beta": "prompt-caching-2024-07-31"}
+                    messages=chat_history
+                    + [{"role": "user", "content": chat_request.message}],
+                    extra_headers={"anthropic-beta": "prompt-caching-2024-07-31"},
                 ) as stream:
                     for text in stream.text_stream:
                         full_response += text
-                        yield _sse({
-                            "type": "stream.delta",
-                            "content": text
-                        })
-                    
+                        yield _sse({"type": "stream.delta", "content": text})
+
                     # Get final message for token usage
                     final_message = stream.get_final_message()
                     if final_message and final_message.usage:
-                        cache_read = getattr(final_message.usage, 'cache_read_input_tokens', 0) or 0
-                        cache_create = getattr(final_message.usage, 'cache_creation_input_tokens', 0) or 0
+                        cache_read = (
+                            getattr(final_message.usage, "cache_read_input_tokens", 0)
+                            or 0
+                        )
+                        cache_create = (
+                            getattr(
+                                final_message.usage, "cache_creation_input_tokens", 0
+                            )
+                            or 0
+                        )
                         input_tokens = final_message.usage.input_tokens
                         output_tokens = final_message.usage.output_tokens
                         non_cached = max(0, input_tokens - cache_read)
-                        cost = (non_cached * 0.003 + cache_read * 0.0003 + output_tokens * 0.015) / 1000
+                        cost = (
+                            non_cached * 0.003
+                            + cache_read * 0.0003
+                            + output_tokens * 0.015
+                        ) / 1000
                         token_usage = {
                             "input": input_tokens,
                             "output": output_tokens,
                             "cached": cache_read,
                             "cache_created": cache_create,
-                            "cost": cost
+                            "cost": cost,
                         }
                         if cache_read > 0:
-                            print(f"⚡ Prompt cache HIT: {cache_read} tokens cached (saved ~{(cache_read * 0.0000027):.4f}$)")
+                            logger.info(
+                                f"⚡ Prompt cache HIT: {cache_read} tokens cached (saved ~{(cache_read * 0.0000027):.4f}$)"
+                            )
                         elif cache_create > 0:
-                            print(f"📝 Prompt cache WRITE: {cache_create} tokens cached for next request")
+                            logger.info(
+                                f"📝 Prompt cache WRITE: {cache_create} tokens cached for next request"
+                            )
 
             except Exception as e:
-                print(f"Streaming error, falling back to regular: {e}")
+                logger.info(f"Streaming error, falling back to regular: {e}")
                 # Fallback to regular processing
-                full_response, used_web_search, steps, token_usage = await agent.process_message(
-                    message=chat_request.message,
-                    chat_history=chat_history,
-                    force_web_search=chat_request.force_web_search,
-                    session_id=session_id,
-                    cloud_provider=provider,
+                full_response, used_web_search, steps, token_usage = (
+                    await agent.process_message(
+                        message=chat_request.message,
+                        chat_history=chat_history,
+                        force_web_search=chat_request.force_web_search,
+                        session_id=session_id,
+                        cloud_provider=provider,
+                    )
                 )
                 # Send full response as single delta
-                yield _sse({
-                    "type": "stream.delta",
-                    "content": full_response
-                })
+                yield _sse({"type": "stream.delta", "content": full_response})
 
             # Save assistant response to database
             if conversation_id and db:
-                db.add_message(conversation_id, "assistant", full_response, used_web_search, steps, platform=platform)
+                db.add_message(
+                    conversation_id,
+                    "assistant",
+                    full_response,
+                    used_web_search,
+                    steps,
+                    platform=platform,
+                )
                 # Update title if first message
                 if len(chat_history) == 0:
-                    title = chat_request.message[:50] + "..." if len(chat_request.message) > 50 else chat_request.message
+                    title = (
+                        chat_request.message[:50] + "..."
+                        if len(chat_request.message) > 50
+                        else chat_request.message
+                    )
                     db.update_conversation_title(conversation_id, title, platform)
                 # Invalidate conversations cache for public_diana
-                if platform == 'public_diana' and user_email:
+                if platform == "public_diana" and user_email:
                     invalidate_diana_conversations_cache(user_email)
-            
+
             # Parse and save architecture from action tags
             if "<action>" in full_response:
                 try:
                     nodes = []
                     edges = []
-                    action_pattern = r'<action>(.*?)</action>'
+                    action_pattern = r"<action>(.*?)</action>"
                     actions = re.findall(action_pattern, full_response, re.DOTALL)
-                    
+
                     for action_str in actions:
                         try:
                             action_data = json.loads(action_str.strip())
                             action_type = action_data.get("type", "")
-                            
+
                             if action_type == "service":
                                 # IMPORTANT: must match the React Flow shape the
                                 # canvas renders live ("gcpService" + serviceKey),
@@ -795,17 +1018,28 @@ Include estimated monthly cost breakdown by layer. Mark assumptions explicitly.
                                         "serviceKey": action_data.get("key", ""),
                                         "key": action_data.get("key", ""),
                                         "label": action_data.get("label", ""),
-                                        "provider": action_data.get("provider", provider or "gcp"),
+                                        "provider": action_data.get(
+                                            "provider", provider or "gcp"
+                                        ),
                                         "cluster": action_data.get("cluster", ""),
                                         "spec": action_data.get("spec", ""),
                                         "message": action_data.get("message", ""),
-                                        **({"iconPath": action_data["iconPath"]} if action_data.get("iconPath") else {}),
+                                        **(
+                                            {"iconPath": action_data["iconPath"]}
+                                            if action_data.get("iconPath")
+                                            else {}
+                                        ),
                                         "metadata": {
                                             "spec": action_data.get("spec", ""),
-                                            "provider": action_data.get("provider", provider or "gcp"),
-                                        }
+                                            "provider": action_data.get(
+                                                "provider", provider or "gcp"
+                                            ),
+                                        },
                                     },
-                                    "position": {"x": 100 + len(nodes) * 200, "y": 100 + (len(nodes) % 4) * 150}
+                                    "position": {
+                                        "x": 100 + len(nodes) * 200,
+                                        "y": 100 + (len(nodes) % 4) * 150,
+                                    },
                                 }
                                 nodes.append(node)
                             elif action_type == "connection":
@@ -814,72 +1048,91 @@ Include estimated monthly cost breakdown by layer. Mark assumptions explicitly.
                                     "source": action_data.get("from", ""),
                                     "target": action_data.get("to", ""),
                                     "label": action_data.get("label", ""),
-                                    "type": "smoothstep"
+                                    "type": "smoothstep",
                                 }
                                 edges.append(edge)
                         except json.JSONDecodeError:
                             continue
-                    
+
                     if nodes:
-                        architecture = {"nodes": nodes, "edges": edges, "timestamp": datetime.now().isoformat()}
-                        db.update_architecture(session_id, architecture, platform=platform)
-                        print(f"💾 Architecture saved: {len(nodes)} nodes, {len(edges)} edges for session {session_id}")
+                        architecture = {
+                            "nodes": nodes,
+                            "edges": edges,
+                            "timestamp": datetime.now().isoformat(),
+                        }
+                        db.update_architecture(
+                            session_id, architecture, platform=platform
+                        )
+                        logger.info(
+                            f"💾 Architecture saved: {len(nodes)} nodes, {len(edges)} edges for session {session_id}"
+                        )
 
                         # ----- LT1: ARCHITECTURE VALIDATION -----
                         try:
-                            from architecture_enhancements import ArchitectureValidator, ArchitectureVersioning
-                            validation = ArchitectureValidator.validate(nodes, edges, provider or "aws")
-                            print(f"✅ Architecture validation: score={validation['score']}, issues={len(validation['issues'])}, warnings={len(validation['warnings'])}")
-                            if validation['issues']:
-                                for issue in validation['issues']:
-                                    print(f"   ❌ {issue}")
-                            if validation['warnings']:
-                                for warn in validation['warnings']:
-                                    print(f"   ⚠️ {warn}")
+                            from architecture_enhancements import (
+                                ArchitectureValidator,
+                                ArchitectureVersioning,
+                            )
+
+                            validation = ArchitectureValidator.validate(
+                                nodes, edges, provider or "aws"
+                            )
+                            logger.info(
+                                f"✅ Architecture validation: score={validation['score']}, issues={len(validation['issues'])}, warnings={len(validation['warnings'])}"
+                            )
+                            if validation["issues"]:
+                                for issue in validation["issues"]:
+                                    logger.error(f"   ❌ {issue}")
+                            if validation["warnings"]:
+                                for warn in validation["warnings"]:
+                                    logger.warning(f"   ⚠️ {warn}")
                             # Send validation results to frontend
-                            yield _sse({
-                                "type": "stream.validation",
-                                "validation": validation
-                            })
+                            yield _sse(
+                                {"type": "stream.validation", "validation": validation}
+                            )
                         except Exception as val_err:
-                            print(f"⚠️ Validation error: {val_err}")
+                            logger.warning(f"⚠️ Validation error: {val_err}")
 
                         # ----- LT4: ARCHITECTURE VERSIONING -----
                         try:
                             versioning = ArchitectureVersioning()
                             version = versioning.save_version(
-                                session_id, nodes, edges,
+                                session_id,
+                                nodes,
+                                edges,
                                 description=chat_request.message[:100],
-                                trigger="chat_stream"
+                                trigger="chat_stream",
                             )
-                            print(f"📋 Architecture version {version['version']} saved (checksum: {version['checksum']})")
+                            logger.info(
+                                f"📋 Architecture version {version['version']} saved (checksum: {version['checksum']})"
+                            )
                         except Exception as ver_err:
-                            print(f"⚠️ Versioning error: {ver_err}")
+                            logger.warning(f"⚠️ Versioning error: {ver_err}")
 
                 except Exception as arch_err:
-                    print(f"⚠️ Error saving architecture: {arch_err}")
+                    logger.warning(f"⚠️ Error saving architecture: {arch_err}")
 
             # Increment daily message count (only for non-CEO users)
             increment_daily_message_count(user_email)
 
             # Send completion event
-            yield _sse({
-                "type": "stream.end",
-                "session_id": session_id,
-                "conversation_id": conversation_id,
-                "used_web_search": used_web_search,
-                "steps": steps,
-                "token_usage": token_usage,
-                "timestamp": datetime.now().isoformat()
-            })
+            yield _sse(
+                {
+                    "type": "stream.end",
+                    "session_id": session_id,
+                    "conversation_id": conversation_id,
+                    "used_web_search": used_web_search,
+                    "steps": steps,
+                    "token_usage": token_usage,
+                    "timestamp": datetime.now().isoformat(),
+                }
+            )
 
         except Exception as e:
             import traceback
+
             traceback.print_exc()
-            yield _sse({
-                "type": "stream.error",
-                "error": str(e)
-            })
+            yield _sse({"type": "stream.error", "error": str(e)})
 
     return StreamingResponse(
         generate(),
@@ -887,8 +1140,8 @@ Include estimated monthly cost breakdown by layer. Mark assumptions explicitly.
         headers={
             "Cache-Control": "no-cache",
             "Connection": "keep-alive",
-            "X-Accel-Buffering": "no"
-        }
+            "X-Accel-Buffering": "no",
+        },
     )
 
 
@@ -903,16 +1156,33 @@ Include estimated monthly cost breakdown by layer. Mark assumptions explicitly.
 # ``services/diana/helpers.py`` during the architecture overhaul.
 
 
-async def _build_ai_draft(user_message: str, current_architecture: Optional[Dict], provider: str) -> Dict:
+async def _build_ai_draft(
+    user_message: str, current_architecture: Optional[Dict], provider: str
+) -> Dict:
     shapes = list((current_architecture or {}).get("shapes", []) or [])
     connections = list((current_architecture or {}).get("connections", []) or [])
 
-    existing_keys = _extract_service_keys({"shapes": shapes, "connections": connections})
-    
+    existing_keys = _extract_service_keys(
+        {"shapes": shapes, "connections": connections}
+    )
+
     # Detect multi-cloud requests
     msg_lower = user_message.lower()
-    is_multi_cloud = any(kw in msg_lower for kw in ["multi cloud", "multi-cloud", "multicloud", "hybrid cloud", "multiple clouds", "aws and azure", "gcp and aws", "azure and gcp", "all clouds"])
-    
+    is_multi_cloud = any(
+        kw in msg_lower
+        for kw in [
+            "multi cloud",
+            "multi-cloud",
+            "multicloud",
+            "hybrid cloud",
+            "multiple clouds",
+            "aws and azure",
+            "gcp and aws",
+            "azure and gcp",
+            "all clouds",
+        ]
+    )
+
     # Select appropriate service registry
     if is_multi_cloud:
         allowed_services = ALL_SERVICES
@@ -928,10 +1198,18 @@ async def _build_ai_draft(user_message: str, current_architecture: Optional[Dict
         provider_hint = "GCP"
 
     graphrag_context = await asyncio.to_thread(_get_graphrag_context, user_message)
-    world_model_snapshot = await asyncio.to_thread(_get_world_model_snapshot, user_message)
+    world_model_snapshot = await asyncio.to_thread(
+        _get_world_model_snapshot, user_message
+    )
 
-    graphrag_block = graphrag_context if graphrag_context else "[no GraphRAG context available]"
-    world_model_block = world_model_snapshot if world_model_snapshot else "[no world model snapshot available]"
+    graphrag_block = (
+        graphrag_context if graphrag_context else "[no GraphRAG context available]"
+    )
+    world_model_block = (
+        world_model_snapshot
+        if world_model_snapshot
+        else "[no world model snapshot available]"
+    )
 
     # Build provider-specific guidance
     if is_multi_cloud:
@@ -1013,16 +1291,20 @@ NEW-ARCHITECTURE RULES (only when there is NO existing architecture):
 
     # Services Diana wants to REMOVE (for switch/replace/remove requests).
     removed_keys: set = set()
-    for rk in (data.get("remove") or []):
-        canonical_rm = _canonicalize_service_key(str(rk or ""), services=allowed_services, provider=provider)
+    for rk in data.get("remove") or []:
+        canonical_rm = _canonicalize_service_key(
+            str(rk or ""), services=allowed_services, provider=provider
+        )
         if canonical_rm:
             removed_keys.add(canonical_rm)
 
     requested_services = []
-    for svc in (data.get("services") or []):
+    for svc in data.get("services") or []:
         if not isinstance(svc, dict):
             continue
-        canonical = _canonicalize_service_key(str(svc.get("key") or ""), services=allowed_services, provider=provider)
+        canonical = _canonicalize_service_key(
+            str(svc.get("key") or ""), services=allowed_services, provider=provider
+        )
         if not canonical or canonical in requested_services:
             continue
         # Skip services that already exist on the canvas (avoid duplicates on modify),
@@ -1084,15 +1366,23 @@ NEW-ARCHITECTURE RULES (only when there is NO existing architecture):
         service_positions[ekey] = {"id": s.get("id"), "x": ex, "y": ey}
 
     for service_key in requested_services:
-        service_info = allowed_services.get(service_key) or ALL_SERVICES.get(service_key) or {
-            "name": service_key.replace("_", " ").title(),
-            "category": "General",
-            "icon": f"{service_key}.svg",
-        }
+        service_info = (
+            allowed_services.get(service_key)
+            or ALL_SERVICES.get(service_key)
+            or {
+                "name": service_key.replace("_", " ").title(),
+                "category": "General",
+                "icon": f"{service_key}.svg",
+            }
+        )
 
         is_external = service_info.get("external", False)
         icon_file = service_info.get("icon", f"{service_key}.svg")
-        service_provider = _normalize_provider(service_info.get("provider") if isinstance(service_info.get("provider"), str) else provider)
+        service_provider = _normalize_provider(
+            service_info.get("provider")
+            if isinstance(service_info.get("provider"), str)
+            else provider
+        )
         icon_path = ""
         if is_external:
             icon_path = f"/logo-cloud/{icon_file}"
@@ -1106,9 +1396,17 @@ NEW-ARCHITECTURE RULES (only when there is NO existing architecture):
         category = str(service_info.get("category") or "General")
 
         col_key = "data"
-        if service_key in {"load_balancer", "cloud_cdn", "cloud_armor"} or category == "Networking":
+        if (
+            service_key in {"load_balancer", "cloud_cdn", "cloud_armor"}
+            or category == "Networking"
+        ):
             col_key = "edge"
-        if category in {"Serverless", "Containers", "Compute", "API"} or service_key in {"cloud_run", "gke", "app_engine", "api_gateway", "apigee"}:
+        if category in {
+            "Serverless",
+            "Containers",
+            "Compute",
+            "API",
+        } or service_key in {"cloud_run", "gke", "app_engine", "api_gateway", "apigee"}:
             col_key = "app"
         if category in {"Databases", "Storage", "Messaging", "Analytics"}:
             col_key = "data"
@@ -1141,30 +1439,36 @@ NEW-ARCHITECTURE RULES (only when there is NO existing architecture):
         shape_id = f"diana-draft-{service_key}-{uuid.uuid4().hex[:8]}"
         service_positions[service_key] = {"id": shape_id, "x": x, "y": y}
 
-        new_shapes.append({
-            "id": shape_id,
-            "type": "cloud-icon",
-            "x": x,
-            "y": y,
-            "width": 140,
-            "height": 120,
-            "cloudIcon": {
-                "name": service_key,
-                "category": service_info.get("category", "General"),
-                "provider": "external" if is_external else service_provider,
-                "path": icon_path,
-            },
-            "text": service_info.get("name", service_key.replace("_", " ").title()),
-            "isNew": True,
-            "_changeType": "added",
-        })
+        new_shapes.append(
+            {
+                "id": shape_id,
+                "type": "cloud-icon",
+                "x": x,
+                "y": y,
+                "width": 140,
+                "height": 120,
+                "cloudIcon": {
+                    "name": service_key,
+                    "category": service_info.get("category", "General"),
+                    "provider": "external" if is_external else service_provider,
+                    "path": icon_path,
+                },
+                "text": service_info.get("name", service_key.replace("_", " ").title()),
+                "isNew": True,
+                "_changeType": "added",
+            }
+        )
 
     new_connections = []
-    for conn in (data.get("connections") or []):
+    for conn in data.get("connections") or []:
         if not isinstance(conn, dict):
             continue
-        from_key = _canonicalize_service_key(str(conn.get("from") or ""), services=allowed_services, provider=provider)
-        to_key = _canonicalize_service_key(str(conn.get("to") or ""), services=allowed_services, provider=provider)
+        from_key = _canonicalize_service_key(
+            str(conn.get("from") or ""), services=allowed_services, provider=provider
+        )
+        to_key = _canonicalize_service_key(
+            str(conn.get("to") or ""), services=allowed_services, provider=provider
+        )
         if not from_key or not to_key:
             continue
 
@@ -1214,7 +1518,12 @@ NEW-ARCHITECTURE RULES (only when there is NO existing architecture):
         marker_type = "arrowclosed"
 
         # Security/IAM connections - dashed red, straight
-        if to_key in {"secret_manager", "iam", "cloud_kms", "cloud_armor"} or from_key in {"cloud_armor"}:
+        if to_key in {
+            "secret_manager",
+            "iam",
+            "cloud_kms",
+            "cloud_armor",
+        } or from_key in {"cloud_armor"}:
             stroke = "#DC2626"
             stroke_width = 2
             dash_style = "dashed"
@@ -1235,21 +1544,35 @@ NEW-ARCHITECTURE RULES (only when there is NO existing architecture):
             edge_type = "smoothstep"
 
         # Storage connections - sky blue, step
-        elif to_key in {"cloud_storage"} or "static" in low_label or "asset" in low_label or "file" in low_label:
+        elif (
+            to_key in {"cloud_storage"}
+            or "static" in low_label
+            or "asset" in low_label
+            or "file" in low_label
+        ):
             stroke = "#0EA5E9"
             stroke_width = 2.5
             dash_style = "solid"
             edge_type = "step"
 
         # VPC/Network connections - gray dashed, step
-        elif to_key in {"vpc", "cloud_nat", "cloud_vpn", "cloud_router"} or "private" in low_label or "vpc" in low_label or "internal" in low_label:
+        elif (
+            to_key in {"vpc", "cloud_nat", "cloud_vpn", "cloud_router"}
+            or "private" in low_label
+            or "vpc" in low_label
+            or "internal" in low_label
+        ):
             stroke = "#64748B"
             stroke_width = 2
             dash_style = "dashed"
             edge_type = "step"
 
         # Logging/Monitoring connections - dotted purple, bezier
-        elif to_key in {"cloud_logging", "cloud_monitoring", "cloud_trace"} or "log" in low_label or "metric" in low_label:
+        elif (
+            to_key in {"cloud_logging", "cloud_monitoring", "cloud_trace"}
+            or "log" in low_label
+            or "metric" in low_label
+        ):
             stroke = "#8B5CF6"
             stroke_width = 1.5
             dash_style = "dotted"
@@ -1257,7 +1580,12 @@ NEW-ARCHITECTURE RULES (only when there is NO existing architecture):
             animated = True
 
         # Messaging/Queue connections - orange, animated
-        elif to_key in {"pub_sub", "cloud_tasks"} or "message" in low_label or "queue" in low_label or "event" in low_label:
+        elif (
+            to_key in {"pub_sub", "cloud_tasks"}
+            or "message" in low_label
+            or "queue" in low_label
+            or "event" in low_label
+        ):
             stroke = "#F97316"
             stroke_width = 2.5
             dash_style = "solid"
@@ -1265,14 +1593,25 @@ NEW-ARCHITECTURE RULES (only when there is NO existing architecture):
             animated = True
 
         # Main traffic flow (LB, CDN, API Gateway) - bold blue, step
-        elif from_key in {"load_balancer", "cloud_cdn", "api_gateway", "apigee"} or to_key in {"cloud_cdn"}:
+        elif from_key in {
+            "load_balancer",
+            "cloud_cdn",
+            "api_gateway",
+            "apigee",
+        } or to_key in {"cloud_cdn"}:
             stroke = "#2563EB"
             stroke_width = 3.5
             dash_style = "solid"
             edge_type = "step"
 
         # App tier connections - step
-        elif to_key in {"cloud_run", "gke", "app_engine", "cloud_functions", "compute_engine"}:
+        elif to_key in {
+            "cloud_run",
+            "gke",
+            "app_engine",
+            "cloud_functions",
+            "compute_engine",
+        }:
             stroke = "#3B82F6"
             stroke_width = 2.5
             dash_style = "solid"
@@ -1285,41 +1624,47 @@ NEW-ARCHITECTURE RULES (only when there is NO existing architecture):
         elif dash_style == "dotted":
             dash_array = "3 3"
 
-        new_connections.append({
-            "id": f"conn-diana-{uuid.uuid4().hex[:8]}",
-            "from": from_id,
-            "to": to_id,
-            "label": label,
-            "source": from_id,
-            "target": to_id,
-            "sourceHandle": source_handle,
-            "targetHandle": target_handle,
-            "type": edge_type,
-            "animated": animated,
-            "style": {
-                "stroke": stroke,
-                "strokeWidth": stroke_width,
-                "strokeDasharray": dash_array,
-            },
-            "markerEnd": {
-                "type": marker_type,
-                "width": 24,
-                "height": 24,
-                "color": stroke,
-            },
-            "data": {
+        new_connections.append(
+            {
+                "id": f"conn-diana-{uuid.uuid4().hex[:8]}",
+                "from": from_id,
+                "to": to_id,
                 "label": label,
-                "strokeColor": stroke,
-                "strokeWidth": stroke_width,
-                "strokeStyle": dash_style,
+                "source": from_id,
+                "target": to_id,
+                "sourceHandle": source_handle,
+                "targetHandle": target_handle,
+                "type": edge_type,
                 "animated": animated,
-                "message": label,
-            },
-            "isNew": True,
-        })
+                "style": {
+                    "stroke": stroke,
+                    "strokeWidth": stroke_width,
+                    "strokeDasharray": dash_array,
+                },
+                "markerEnd": {
+                    "type": marker_type,
+                    "width": 24,
+                    "height": 24,
+                    "color": stroke,
+                },
+                "data": {
+                    "label": label,
+                    "strokeColor": stroke,
+                    "strokeWidth": stroke_width,
+                    "strokeStyle": dash_style,
+                    "animated": animated,
+                    "message": label,
+                },
+                "isNew": True,
+            }
+        )
 
     findings = data.get("findings") if isinstance(data.get("findings"), list) else []
-    impact = data.get("impact") if isinstance(data.get("impact"), dict) else {"present": [], "future": []}
+    impact = (
+        data.get("impact")
+        if isinstance(data.get("impact"), dict)
+        else {"present": [], "future": []}
+    )
 
     score = _score_architecture(existing_keys.union(set(requested_services)))
 
@@ -1370,7 +1715,9 @@ NEW-ARCHITECTURE RULES (only when there is NO existing architecture):
 
 
 @app.post("/api/agent-ui/diana/control")
-async def diana_agent_ui_control(data: AgentUIControlRequest, _: Dict = Depends(require_auth_user)):
+async def diana_agent_ui_control(
+    data: AgentUIControlRequest, _: Dict = Depends(require_auth_user)
+):
     key = f"{data.session_id}:{data.run_id}"
     q = agent_ui_controls.get(key)
     if not q:
@@ -1380,7 +1727,9 @@ async def diana_agent_ui_control(data: AgentUIControlRequest, _: Dict = Depends(
 
 
 @app.post("/api/agent-ui/diana/run")
-async def diana_agent_ui_run(data: AgentUIRunRequest, user: Dict = Depends(require_auth_user)):
+async def diana_agent_ui_run(
+    data: AgentUIRunRequest, user: Dict = Depends(require_auth_user)
+):
     session_id = data.session_id or f"designer_{datetime.now().timestamp()}"
     run_id = uuid.uuid4().hex[:12]
     key = f"{session_id}:{run_id}"
@@ -1389,13 +1738,26 @@ async def diana_agent_ui_run(data: AgentUIRunRequest, user: Dict = Depends(requi
 
     async def gen() -> AsyncGenerator[str, None]:
         try:
-            yield _sse({"type": "run.started", "run_id": run_id, "session_id": session_id, "timestamp": datetime.now().isoformat()})
+            yield _sse(
+                {
+                    "type": "run.started",
+                    "run_id": run_id,
+                    "session_id": session_id,
+                    "timestamp": datetime.now().isoformat(),
+                }
+            )
 
             current_arch = data.current_architecture or {}
-            yield _sse({"type": "ui.snapshot", "run_id": run_id, "snapshot": current_arch})
+            yield _sse(
+                {"type": "ui.snapshot", "run_id": run_id, "snapshot": current_arch}
+            )
 
             provider = _normalize_provider(data.provider)
-            analysis_only = (data.mode or "").strip().lower() in {"validate", "analyze", "analysis"}
+            analysis_only = (data.mode or "").strip().lower() in {
+                "validate",
+                "analyze",
+                "analysis",
+            }
 
             # Deterministic structural checks on the user's actual canvas
             # (orphan services, connections to missing shapes). Service keys
@@ -1410,23 +1772,55 @@ async def diana_agent_ui_run(data: AgentUIRunRequest, user: Dict = Depends(requi
                 )
                 if structural.connection_count > 0 or structural.service_count > 1:
                     for idx, orphan_key in enumerate(structural.orphan_services):
-                        structural_findings.append({
-                            "id": f"structure-orphan-{idx}",
-                            "category": "reliability",
-                            "severity": "medium",
-                            "title": f"Unconnected service: {orphan_key.replace('_', ' ')}",
-                            "description": "This service has no connections on the canvas. Wire it into the data flow or remove it.",
-                        })
+                        structural_findings.append(
+                            {
+                                "id": f"structure-orphan-{idx}",
+                                "category": "reliability",
+                                "severity": "medium",
+                                "title": f"Unconnected service: {orphan_key.replace('_', ' ')}",
+                                "description": "This service has no connections on the canvas. Wire it into the data flow or remove it.",
+                            }
+                        )
             except Exception:
                 pass
 
-            yield _sse({"type": "trace.update", "run_id": run_id, "step": {"id": "propose", "title": "Generate proposal", "status": "in_progress"}})
+            yield _sse(
+                {
+                    "type": "trace.update",
+                    "run_id": run_id,
+                    "step": {
+                        "id": "propose",
+                        "title": "Generate proposal",
+                        "status": "in_progress",
+                    },
+                }
+            )
             try:
                 draft = await _build_ai_draft(data.message, current_arch, provider)
             except Exception as e:
-                yield _sse({"type": "trace.update", "run_id": run_id, "step": {"id": "propose", "title": "Generate proposal", "status": f"fallback: {str(e)[:60]}"}})
+                yield _sse(
+                    {
+                        "type": "trace.update",
+                        "run_id": run_id,
+                        "step": {
+                            "id": "propose",
+                            "title": "Generate proposal",
+                            "status": f"fallback: {str(e)[:60]}",
+                        },
+                    }
+                )
                 draft = _build_draft(current_arch, provider)
-            yield _sse({"type": "trace.update", "run_id": run_id, "step": {"id": "propose", "title": "Generate proposal", "status": "completed"}})
+            yield _sse(
+                {
+                    "type": "trace.update",
+                    "run_id": run_id,
+                    "step": {
+                        "id": "propose",
+                        "title": "Generate proposal",
+                        "status": "completed",
+                    },
+                }
+            )
 
             findings = structural_findings + list(draft.get("findings", []) or [])
 
@@ -1436,43 +1830,82 @@ async def diana_agent_ui_run(data: AgentUIRunRequest, user: Dict = Depends(requi
             if analysis_only:
                 score = _score_architecture(_extract_service_keys(current_arch))
 
-            yield _sse({"type": "analysis.findings", "run_id": run_id, "findings": findings})
+            yield _sse(
+                {"type": "analysis.findings", "run_id": run_id, "findings": findings}
+            )
             yield _sse({"type": "score.report", "run_id": run_id, "score": score})
-            yield _sse({"type": "impact.report", "run_id": run_id, "impact": draft.get("impact", {})})
+            yield _sse(
+                {
+                    "type": "impact.report",
+                    "run_id": run_id,
+                    "impact": draft.get("impact", {}),
+                }
+            )
 
             if analysis_only:
                 # Analysis only: no draft preview, no approval wait-loop
                 # (the Validate tab never answers approval.requested, which
                 # previously left this stream pinging forever).
-                yield _sse({
-                    "type": "run.completed",
-                    "run_id": run_id,
-                    "message": f"Validation complete: {len(findings)} finding(s).",
-                })
+                yield _sse(
+                    {
+                        "type": "run.completed",
+                        "run_id": run_id,
+                        "message": f"Validation complete: {len(findings)} finding(s).",
+                    }
+                )
                 return
 
             operations = draft.get("operations", [])
             after = draft.get("after")
 
             if operations:
-                yield _sse({"type": "draft.proposed", "run_id": run_id, "draft": {"operations": operations}})
+                yield _sse(
+                    {
+                        "type": "draft.proposed",
+                        "run_id": run_id,
+                        "draft": {"operations": operations},
+                    }
+                )
                 if after:
                     base_shapes = list((current_arch or {}).get("shapes", []) or [])
-                    base_connections = list((current_arch or {}).get("connections", []) or [])
-                    working = {"shapes": list(base_shapes), "connections": list(base_connections)}
+                    base_connections = list(
+                        (current_arch or {}).get("connections", []) or []
+                    )
+                    working = {
+                        "shapes": list(base_shapes),
+                        "connections": list(base_connections),
+                    }
 
                     for op in operations:
                         if (op or {}).get("op") == "add_shape" and op.get("shape"):
                             working["shapes"].append(op["shape"])
-                            yield _sse({"type": "draft.preview", "run_id": run_id, "after": working, "partial": True})
+                            yield _sse(
+                                {
+                                    "type": "draft.preview",
+                                    "run_id": run_id,
+                                    "after": working,
+                                    "partial": True,
+                                }
+                            )
                             await asyncio.sleep(0.03)
                             continue
-                        if (op or {}).get("op") == "add_connection" and op.get("connection"):
+                        if (op or {}).get("op") == "add_connection" and op.get(
+                            "connection"
+                        ):
                             working["connections"].append(op["connection"])
-                            yield _sse({"type": "draft.preview", "run_id": run_id, "after": working, "partial": True})
+                            yield _sse(
+                                {
+                                    "type": "draft.preview",
+                                    "run_id": run_id,
+                                    "after": working,
+                                    "partial": True,
+                                }
+                            )
                             await asyncio.sleep(0.03)
 
-                    yield _sse({"type": "draft.preview", "run_id": run_id, "after": after})
+                    yield _sse(
+                        {"type": "draft.preview", "run_id": run_id, "after": after}
+                    )
                 yield _sse({"type": "approval.requested", "run_id": run_id})
 
                 while True:
@@ -1485,17 +1918,35 @@ async def diana_agent_ui_run(data: AgentUIRunRequest, user: Dict = Depends(requi
                     action = (cmd or {}).get("action")
                     if action == "approve":
                         yield _sse({"type": "apply.started", "run_id": run_id})
-                        yield _sse({"type": "apply.completed", "run_id": run_id, "after": after})
+                        yield _sse(
+                            {
+                                "type": "apply.completed",
+                                "run_id": run_id,
+                                "after": after,
+                            }
+                        )
                         break
                     if action == "reject":
-                        yield _sse({"type": "run.completed", "run_id": run_id, "message": "No changes applied"})
+                        yield _sse(
+                            {
+                                "type": "run.completed",
+                                "run_id": run_id,
+                                "message": "No changes applied",
+                            }
+                        )
                         break
                     if action == "cancel":
                         yield _sse({"type": "run.canceled", "run_id": run_id})
                         break
 
             else:
-                yield _sse({"type": "run.completed", "run_id": run_id, "message": "No issues detected by pattern checks"})
+                yield _sse(
+                    {
+                        "type": "run.completed",
+                        "run_id": run_id,
+                        "message": "No issues detected by pattern checks",
+                    }
+                )
 
         except Exception as e:
             yield _sse({"type": "run.error", "run_id": run_id, "message": str(e)})
@@ -1503,6 +1954,7 @@ async def diana_agent_ui_run(data: AgentUIRunRequest, user: Dict = Depends(requi
             agent_ui_controls.pop(key, None)
 
     return StreamingResponse(gen(), media_type="text/event-stream")
+
 
 # Legacy conversation + architecture persistence endpoints were extracted to
 # ``routers/conversations.py`` during the architecture overhaul.
@@ -1528,9 +1980,12 @@ DIANA_ARCHITECTURE_MODEL = model_work()
 
 if str(os.getenv("DIANA_PROMPT_DEBUG") or "").strip() == "1":
     try:
-        print(f"🧠 Diana models: chat={DIANA_CHAT_MODEL} architecture={DIANA_ARCHITECTURE_MODEL}")
+        logger.info(
+            f"🧠 Diana models: chat={DIANA_CHAT_MODEL} architecture={DIANA_ARCHITECTURE_MODEL}"
+        )
     except Exception:
         pass
+
 
 class DianaChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=10000)
@@ -1539,7 +1994,11 @@ class DianaChatRequest(BaseModel):
     session_id: Optional[str] = None
     user_email: Optional[str] = None
     # Architecture awareness - so Diana can see and modify the current architecture
-    current_architecture: Optional[Dict] = Field(None, description="Current architecture state (nodes, edges, clusters) displayed on canvas")
+    current_architecture: Optional[Dict] = Field(
+        None,
+        description="Current architecture state (nodes, edges, clusters) displayed on canvas",
+    )
+
 
 @app.post("/api/diana/chat")
 async def diana_pure_chat(request: DianaChatRequest):
@@ -1550,7 +2009,7 @@ async def diana_pure_chat(request: DianaChatRequest):
     api_key = os.getenv("ANTHROPIC_API_KEY")
     if not api_key:
         raise HTTPException(status_code=503, detail="Anthropic API key not configured")
-    
+
     try:
         client = Anthropic(api_key=api_key)
         user_email_norm = normalize_user_email(request.user_email)
@@ -1569,7 +2028,9 @@ async def diana_pure_chat(request: DianaChatRequest):
                         for m in session_conv
                         if m.get("role") in {"user", "assistant"}
                     ]
-            if current_context is None and isinstance(session_state.get("current_context"), dict):
+            if current_context is None and isinstance(
+                session_state.get("current_context"), dict
+            ):
                 current_context = session_state.get("current_context")
 
         cache_key = diana_chat_cache_key(
@@ -1589,9 +2050,13 @@ async def diana_pure_chat(request: DianaChatRequest):
             if isinstance(cached_result, dict):
                 if "raw_response" not in cached_result:
                     cached_result = dict(cached_result)
-                    cached_result["raw_response"] = str(cached.get("raw_response") or cached_result.get("response") or "")
+                    cached_result["raw_response"] = str(
+                        cached.get("raw_response")
+                        or cached_result.get("response")
+                        or ""
+                    )
                 return cached_result
-        
+
         # Build messages with conversation history
         messages: List[Dict[str, str]] = []
         if conversation_history:
@@ -1600,7 +2065,7 @@ async def diana_pure_chat(request: DianaChatRequest):
                 content = msg.get("content", "")
                 if role in ["user", "assistant"]:
                     messages.append({"role": role, "content": content})
-        
+
         # Add current context to the message if available
         user_message = request.message
         if current_context:
@@ -1615,7 +2080,17 @@ async def diana_pure_chat(request: DianaChatRequest):
         # Model routing: simple queries use fast model
         pure_msg_lower = request.message.strip().lower()
         pure_is_simple = len(request.message.split()) <= 15 and not any(
-            w in pure_msg_lower for w in ['design', 'create', 'build', 'generate', 'architecture', 'diagram', 'migrate', 'deploy']
+            w in pure_msg_lower
+            for w in [
+                "design",
+                "create",
+                "build",
+                "generate",
+                "architecture",
+                "diagram",
+                "migrate",
+                "deploy",
+            ]
         )
         pure_model = DIANA_FAST_MODEL if pure_is_simple else DIANA_CHAT_MODEL
         pure_max_tokens = 4096 if pure_is_simple else 8192
@@ -1623,27 +2098,34 @@ async def diana_pure_chat(request: DianaChatRequest):
         response = client.messages.create(
             model=pure_model,
             max_tokens=pure_max_tokens,
-            system=[{"type": "text", "text": DIANA_CHAT_SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}],
+            system=[
+                {
+                    "type": "text",
+                    "text": DIANA_CHAT_SYSTEM_PROMPT,
+                    "cache_control": {"type": "ephemeral"},
+                }
+            ],
             messages=messages,
-            extra_headers={"anthropic-beta": "prompt-caching-2024-07-31"}
+            extra_headers={"anthropic-beta": "prompt-caching-2024-07-31"},
         )
 
         if str(os.getenv("DIANA_PROMPT_DEBUG") or "").strip() == "1":
             try:
                 usage = getattr(response, "usage", None)
                 if usage:
-                    print(
+                    logger.info(
                         f"🧾 usage[diana_pure_chat] input={getattr(usage, 'input_tokens', None)} output={getattr(usage, 'output_tokens', None)} cached={getattr(usage, 'cache_read_input_tokens', None)}"
                     )
             except Exception:
                 pass
-        
+
         # Parse the response
         response_text = response.content[0].text
-        
+
         # Try to extract JSON from response
         import re
-        json_match = re.search(r'\{[\s\S]*\}', response_text)
+
+        json_match = re.search(r"\{[\s\S]*\}", response_text)
 
         result = {
             "type": "need_more_info",
@@ -1667,9 +2149,13 @@ async def diana_pure_chat(request: DianaChatRequest):
                 pass
 
         if user_email_norm and session_id:
-            session_state = session_state or load_session_state(user_email_norm, session_id)
+            session_state = session_state or load_session_state(
+                user_email_norm, session_id
+            )
             append_session_message(session_state, "user", request.message)
-            append_session_message(session_state, "assistant", str(result.get("response") or response_text))
+            append_session_message(
+                session_state, "assistant", str(result.get("response") or response_text)
+            )
             if isinstance(result.get("context"), dict) and result.get("context"):
                 session_state["current_context"] = result.get("context")
             save_session_state(user_email_norm, session_id, session_state)
@@ -1677,24 +2163,30 @@ async def diana_pure_chat(request: DianaChatRequest):
         try:
             cache.set(
                 cache_key,
-                {"result": result, "raw_response": response_text, "cached_at": datetime.now().isoformat()},
+                {
+                    "result": result,
+                    "raw_response": response_text,
+                    "cached_at": datetime.now().isoformat(),
+                },
                 ttl=int(os.getenv("DIANA_CHAT_CACHE_TTL_SECONDS") or str(60 * 60 * 6)),
             )
         except Exception:
             pass
 
         return result
-        
+
     except Exception as e:
         import traceback
+
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
+
 
 # ============================================================================
 # DIANA STREAMING CHAT ENDPOINT - SSE for real-time responses
 # ============================================================================
+# NOTE: StreamingResponse is already imported at the top of this module.
 
-from fastapi.responses import StreamingResponse
 
 class DianaChatStreamRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=10000)
@@ -1703,7 +2195,11 @@ class DianaChatStreamRequest(BaseModel):
     session_id: Optional[str] = None
     user_email: Optional[str] = None
     # Architecture awareness - so Diana can see and modify the current architecture
-    current_architecture: Optional[Dict] = Field(None, description="Current architecture state (nodes, edges, clusters) displayed on canvas")
+    current_architecture: Optional[Dict] = Field(
+        None,
+        description="Current architecture state (nodes, edges, clusters) displayed on canvas",
+    )
+
 
 @app.post("/api/diana/chat/stream")
 async def diana_chat_stream(request: DianaChatStreamRequest):
@@ -1714,7 +2210,7 @@ async def diana_chat_stream(request: DianaChatStreamRequest):
     api_key = os.getenv("ANTHROPIC_API_KEY")
     if not api_key:
         raise HTTPException(status_code=503, detail="Anthropic API key not configured")
-    
+
     async def generate_stream():
         try:
             user_email_norm = normalize_user_email(request.user_email)
@@ -1729,11 +2225,16 @@ async def diana_chat_stream(request: DianaChatStreamRequest):
                     session_conv = session_state.get("conversation")
                     if isinstance(session_conv, list) and session_conv:
                         conversation_history = [
-                            {"role": m.get("role", "user"), "content": m.get("content", "")}
+                            {
+                                "role": m.get("role", "user"),
+                                "content": m.get("content", ""),
+                            }
                             for m in session_conv
                             if m.get("role") in {"user", "assistant"}
                         ]
-                if current_context is None and isinstance(session_state.get("current_context"), dict):
+                if current_context is None and isinstance(
+                    session_state.get("current_context"), dict
+                ):
                     current_context = session_state.get("current_context")
 
             cache_key = diana_chat_cache_key(
@@ -1750,14 +2251,18 @@ async def diana_chat_stream(request: DianaChatStreamRequest):
 
             if isinstance(cached, dict) and cached.get("result"):
                 yield f"data: {json.dumps({'type': 'stream.start', 'session_id': session_id, 'model': DIANA_CHAT_MODEL})}\n\n"
-                raw_text = str(cached.get("raw_response") or (cached.get("result") or {}).get("response") or "")
+                raw_text = str(
+                    cached.get("raw_response")
+                    or (cached.get("result") or {}).get("response")
+                    or ""
+                )
                 if raw_text:
                     yield f"data: {json.dumps({'type': 'stream.delta', 'content': raw_text})}\n\n"
                 yield f"data: {json.dumps({'type': 'stream.complete', 'result': cached.get('result')})}\n\n"
                 return
 
             client = Anthropic(api_key=api_key)
-            
+
             # Build messages with conversation history
             messages: List[Dict[str, str]] = []
             if conversation_history:
@@ -1766,91 +2271,122 @@ async def diana_chat_stream(request: DianaChatStreamRequest):
                     content = msg.get("content", "")
                     if role in ["user", "assistant"]:
                         messages.append({"role": role, "content": content})
-            
+
             # Add current context and architecture to the message if available
             user_message = request.message
             if current_context:
                 user_message = f"{request.message}\n\n[Current gathered context: {_compact_json(current_context, 900)}]"
-            
+
             # Include current architecture state so Diana can see and modify it
-            if request.current_architecture and request.current_architecture.get('nodes'):
-                arch_nodes = request.current_architecture.get('nodes', [])
+            if request.current_architecture and request.current_architecture.get(
+                "nodes"
+            ):
+                arch_nodes = request.current_architecture.get("nodes", [])
                 arch_summary_lines = []
                 for n in arch_nodes[:25]:  # Limit to 25 nodes
-                    label = n.get('data', {}).get('label', n.get('id', 'unknown'))
-                    key = n.get('data', {}).get('serviceKey', n.get('id', 'unknown'))
-                    cluster = n.get('data', {}).get('cluster', '')
-                    arch_summary_lines.append(f"  - {label} (key: {key}, cluster: {cluster})")
+                    label = n.get("data", {}).get("label", n.get("id", "unknown"))
+                    key = n.get("data", {}).get("serviceKey", n.get("id", "unknown"))
+                    cluster = n.get("data", {}).get("cluster", "")
+                    arch_summary_lines.append(
+                        f"  - {label} (key: {key}, cluster: {cluster})"
+                    )
                 arch_summary = "\n".join(arch_summary_lines)
                 user_message = f"{user_message}\n\n[CURRENT ARCHITECTURE ON CANVAS ({len(arch_nodes)} services):\n{arch_summary}]"
 
-            messages = _trim_messages(messages, max_messages=14, max_chars_per_message=1400)
+            messages = _trim_messages(
+                messages, max_messages=14, max_chars_per_message=1400
+            )
             messages.append({"role": "user", "content": user_message})
 
             system_prompt = DIANA_CHAT_SYSTEM_PROMPT
-            
+
             # ----- MODEL ROUTING: Use fast model for simple queries -----
-            diana_msg_lower = request.message.strip().lower().rstrip('!.?')
-            simple_greetings = {'hello', 'hi', 'hey', 'hola', 'greetings', 'good morning', 'good afternoon', 'good evening'}
+            diana_msg_lower = request.message.strip().lower().rstrip("!.?")
+            simple_greetings = {
+                "hello",
+                "hi",
+                "hey",
+                "hola",
+                "greetings",
+                "good morning",
+                "good afternoon",
+                "good evening",
+            }
             is_simple_greeting = diana_msg_lower in simple_greetings
             # Simple follow-up questions that don't need heavy reasoning
             is_simple_query = len(request.message.split()) <= 15 and not any(
-                w in diana_msg_lower for w in ['design', 'create', 'build', 'generate', 'architecture', 'diagram', 'migrate', 'deploy']
+                w in diana_msg_lower
+                for w in [
+                    "design",
+                    "create",
+                    "build",
+                    "generate",
+                    "architecture",
+                    "diagram",
+                    "migrate",
+                    "deploy",
+                ]
             )
-            selected_model = DIANA_FAST_MODEL if (is_simple_query and not is_simple_greeting) else DIANA_CHAT_MODEL
-            
+            selected_model = (
+                DIANA_FAST_MODEL
+                if (is_simple_query and not is_simple_greeting)
+                else DIANA_CHAT_MODEL
+            )
+
             if user_email_norm and not is_simple_greeting:
-                mem_context = await retrieve_memory_context(user_email_norm, request.message)
+                mem_context = await retrieve_memory_context(
+                    user_email_norm, request.message
+                )
                 if mem_context:
                     system_prompt = (
                         f"{DIANA_CHAT_SYSTEM_PROMPT}\n\n---\n{mem_context}\n---\n"
                         "Use this memory to ask better questions and avoid re-asking known constraints."
                     )
-                
+
                 # Mental Model Integration - extract signals and adapt behavior
                 extractor = get_extractor()
                 if extractor and session_id:
                     # Use session_id as client_id for mental model tracking
                     client_id = session_id
-                    
+
                     # Extract signals from user message and update mental model
                     try:
                         extractor.update_mental_model_from_message(
                             client_id=client_id,
                             user_email=user_email_norm,
                             message=request.message,
-                            platform='custom_platform'
+                            platform="custom_platform",
                         )
                     except Exception as mm_err:
-                        print(f"⚠️ Mental model extraction error: {mm_err}")
-                    
+                        logger.warning(f"⚠️ Mental model extraction error: {mm_err}")
+
                     # Get behavior context to inject into system prompt
                     try:
                         mm_context = extractor.get_context_for_diana(
                             client_id=client_id,
                             user_email=user_email_norm,
-                            platform='custom_platform'
+                            platform="custom_platform",
                         )
                         if mm_context:
                             system_prompt = f"{system_prompt}\n{mm_context}"
                     except Exception as mm_err:
-                        print(f"⚠️ Mental model context error: {mm_err}")
-            
+                        logger.warning(f"⚠️ Mental model context error: {mm_err}")
+
             # Send stream start event
             yield f"data: {json.dumps({'type': 'stream.start', 'session_id': request.session_id, 'model': selected_model})}\n\n"
 
             _log_prompt_stats("diana_chat_stream", system_prompt, messages)
-            
+
             # ----- PROMPT CACHING + MODEL ROUTING -----
             diana_max_tokens = 4096 if is_simple_query else 8192
             system_with_cache = [
                 {
                     "type": "text",
                     "text": system_prompt,
-                    "cache_control": {"type": "ephemeral"}
+                    "cache_control": {"type": "ephemeral"},
                 }
             ]
-            
+
             # Stream from Claude API with prompt caching
             full_response = ""
             with client.messages.stream(
@@ -1858,7 +2394,7 @@ async def diana_chat_stream(request: DianaChatStreamRequest):
                 max_tokens=diana_max_tokens,
                 system=system_with_cache,
                 messages=messages,
-                extra_headers={"anthropic-beta": "prompt-caching-2024-07-31"}
+                extra_headers={"anthropic-beta": "prompt-caching-2024-07-31"},
             ) as stream:
                 for text in stream.text_stream:
                     full_response += text
@@ -1867,25 +2403,30 @@ async def diana_chat_stream(request: DianaChatStreamRequest):
                 if str(os.getenv("DIANA_PROMPT_DEBUG") or "").strip() == "1":
                     try:
                         final_message = stream.get_final_message()
-                        usage = getattr(final_message, "usage", None) if final_message else None
+                        usage = (
+                            getattr(final_message, "usage", None)
+                            if final_message
+                            else None
+                        )
                         if usage:
-                            print(
+                            logger.info(
                                 f"🧾 usage[diana_chat_stream] input={getattr(usage, 'input_tokens', None)} output={getattr(usage, 'output_tokens', None)} cached={getattr(usage, 'cache_read_input_tokens', None)}"
                             )
                     except Exception:
                         pass
-            
+
             # Parse the full response for structured data
             import re
-            json_match = re.search(r'\{[\s\S]*\}', full_response)
-            
+
+            json_match = re.search(r"\{[\s\S]*\}", full_response)
+
             result = {
                 "type": "need_more_info",
                 "response": full_response,
                 "questions": [],
-                "context": {}
+                "context": {},
             }
-            
+
             if json_match:
                 try:
                     parsed = json.loads(json_match.group())
@@ -1893,18 +2434,24 @@ async def diana_chat_stream(request: DianaChatStreamRequest):
                         "type": parsed.get("type", "need_more_info"),
                         "response": parsed.get("response", full_response),
                         "questions": parsed.get("questions", []),
-                        "context": parsed.get("context", {})
+                        "context": parsed.get("context", {}),
                     }
                 except json.JSONDecodeError:
                     pass
-            
+
             # Send final parsed result
             yield f"data: {json.dumps({'type': 'stream.complete', 'result': result})}\n\n"
 
             if user_email_norm and session_id:
-                session_state = session_state or load_session_state(user_email_norm, session_id)
+                session_state = session_state or load_session_state(
+                    user_email_norm, session_id
+                )
                 append_session_message(session_state, "user", request.message)
-                append_session_message(session_state, "assistant", str(result.get("response") or full_response))
+                append_session_message(
+                    session_state,
+                    "assistant",
+                    str(result.get("response") or full_response),
+                )
                 if isinstance(result.get("context"), dict) and result.get("context"):
                     session_state["current_context"] = result.get("context")
                 save_session_state(user_email_norm, session_id, session_state)
@@ -1912,33 +2459,41 @@ async def diana_chat_stream(request: DianaChatStreamRequest):
             try:
                 cache.set(
                     cache_key,
-                    {"result": result, "raw_response": full_response, "cached_at": datetime.now().isoformat()},
+                    {
+                        "result": result,
+                        "raw_response": full_response,
+                        "cached_at": datetime.now().isoformat(),
+                    },
                     ttl=60 * 60 * 6,
                 )
             except Exception:
                 pass
-            
+
         except Exception as e:
             import traceback
+
             traceback.print_exc()
             yield f"data: {json.dumps({'type': 'stream.error', 'error': str(e)})}\n\n"
-    
+
     return StreamingResponse(
         generate_stream(),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
             "Connection": "keep-alive",
-            "X-Accel-Buffering": "no"
-        }
+            "X-Accel-Buffering": "no",
+        },
     )
+
 
 # ============================================================================
 # DIANA ARCHITECTURE GENERATION WITH FULL SIMULATION
 # ============================================================================
 
+
 class DianaGenerateRequest(BaseModel):
     """Request for architecture generation with gathered context"""
+
     message: str = Field(..., description="Original user request")
     context: Dict = Field(..., description="Context gathered from Diana's questions")
     session_id: Optional[str] = None
@@ -1946,8 +2501,14 @@ class DianaGenerateRequest(BaseModel):
     platform: Optional[str] = "custom_platform"
     run_simulation: bool = True
     # For refactoring existing architectures
-    current_architecture: Optional[Dict] = Field(None, description="Current architecture state (nodes, edges, clusters) for refactoring")
-    is_refactor: Optional[bool] = Field(None, description="Explicitly mark as refactor (auto-detected if None)")
+    current_architecture: Optional[Dict] = Field(
+        None,
+        description="Current architecture state (nodes, edges, clusters) for refactoring",
+    )
+    is_refactor: Optional[bool] = Field(
+        None, description="Explicitly mark as refactor (auto-detected if None)"
+    )
+
 
 @app.post("/api/diana/generate-architecture")
 async def diana_generate_architecture(request: DianaGenerateRequest):
@@ -1958,13 +2519,13 @@ async def diana_generate_architecture(request: DianaGenerateRequest):
     3. GraphRAG knowledge retrieval
     4. World Model understanding
     5. Claude for final architecture generation
-    
+
     This is the CORRECT endpoint to call after Diana has gathered requirements.
     """
     api_key = os.getenv("ANTHROPIC_API_KEY")
     if not api_key:
         raise HTTPException(status_code=503, detail="Anthropic API key not configured")
-    
+
     async def generate_stream():
         try:
             user_email_norm = normalize_user_email(request.user_email)
@@ -1975,10 +2536,10 @@ async def diana_generate_architecture(request: DianaGenerateRequest):
 
             # Step 1: Send start event
             yield f"data: {json.dumps({'type': 'generation.start', 'message': 'Starting architecture generation...', 'model': DIANA_ARCHITECTURE_MODEL})}\n\n"
-            
+
             # Step 2: Get GraphRAG context
             yield f"data: {json.dumps({'type': 'generation.step', 'step': 'graphrag', 'status': 'running', 'message': 'Retrieving knowledge from GraphRAG...'})}\n\n"
-            
+
             graphrag_context = ""
             try:
                 graphrag_context = await asyncio.wait_for(
@@ -1989,33 +2550,35 @@ async def diana_generate_architecture(request: DianaGenerateRequest):
                 yield f"data: {json.dumps({'type': 'generation.step', 'step': 'graphrag', 'status': 'skipped', 'message': 'GraphRAG timed out (skipped)'})}\n\n"
                 graphrag_context = ""
             except Exception as e:
-                print(f"GraphRAG error: {e}")
+                logger.info(f"GraphRAG error: {e}")
                 yield f"data: {json.dumps({'type': 'generation.step', 'step': 'graphrag', 'status': 'skipped', 'message': 'GraphRAG failed (skipped)'})}\n\n"
                 graphrag_context = ""
-            
+
             if graphrag_context:
                 yield f"data: {json.dumps({'type': 'generation.step', 'step': 'graphrag', 'status': 'complete', 'message': 'GraphRAG context retrieved'})}\n\n"
-            
+
             # Step 3: Get World Model snapshot
             yield f"data: {json.dumps({'type': 'generation.step', 'step': 'worldmodel', 'status': 'running', 'message': 'Analyzing World Model...'})}\n\n"
-            
+
             world_model_context = ""
             try:
                 world_model_context = await asyncio.wait_for(
-                    asyncio.to_thread(_get_world_model_snapshot, request.message, 8, 1200),
+                    asyncio.to_thread(
+                        _get_world_model_snapshot, request.message, 8, 1200
+                    ),
                     timeout=20,
                 )
             except asyncio.TimeoutError:
                 yield f"data: {json.dumps({'type': 'generation.step', 'step': 'worldmodel', 'status': 'skipped', 'message': 'World Model timed out (skipped)'})}\n\n"
                 world_model_context = ""
             except Exception as e:
-                print(f"World Model error: {e}")
+                logger.info(f"World Model error: {e}")
                 yield f"data: {json.dumps({'type': 'generation.step', 'step': 'worldmodel', 'status': 'skipped', 'message': 'World Model failed (skipped)'})}\n\n"
                 world_model_context = ""
-            
+
             if world_model_context:
                 yield f"data: {json.dumps({'type': 'generation.step', 'step': 'worldmodel', 'status': 'complete', 'message': 'World Model analysis complete'})}\n\n"
-            
+
             # The ATLAS simulation engine (and its Ray distributed backend) was
             # removed during the architecture overhaul.  Architecture generation
             # now relies on the gathered context, GraphRAG and the World Model.
@@ -2023,74 +2586,99 @@ async def diana_generate_architecture(request: DianaGenerateRequest):
 
             # Step 4: Generate architecture with Claude using ALL context
             yield f"data: {json.dumps({'type': 'generation.step', 'step': 'architecture', 'status': 'running', 'message': 'Generating architecture design...'})}\n\n"
-            
+
             client = Anthropic(api_key=api_key)
 
             memory_context = ""
             if user_email_norm:
-                memory_context = await retrieve_memory_context(user_email_norm, request.message)
-            
+                memory_context = await retrieve_memory_context(
+                    user_email_norm, request.message
+                )
+
             # Build compact prompt with gathered information
             context_summary = _compact_json(request.context, 1800)
-            scale_ctx = request.context.get('scale', {}) if isinstance(request.context, dict) else {}
-            requirements_ctx = request.context.get('requirements', {}) if isinstance(request.context, dict) else {}
-            constraints_ctx = request.context.get('constraints', {}) if isinstance(request.context, dict) else {}
-            
+            scale_ctx = (
+                request.context.get("scale", {})
+                if isinstance(request.context, dict)
+                else {}
+            )
+            requirements_ctx = (
+                request.context.get("requirements", {})
+                if isinstance(request.context, dict)
+                else {}
+            )
+            constraints_ctx = (
+                request.context.get("constraints", {})
+                if isinstance(request.context, dict)
+                else {}
+            )
+
             # Extract cloud provider from context - CRITICAL for correct service selection
             cloud_provider = "gcp"  # Default
             if isinstance(request.context, dict):
                 # Check multiple possible locations for cloud provider
                 cloud_provider = (
-                    request.context.get('cloud_provider', '') or
-                    request.context.get('constraints', {}).get('cloud_provider', '') or
-                    request.context.get('requirements', {}).get('cloud_provider', '') or
-                    request.context.get('scale', {}).get('cloud_provider', '') or
-                    'gcp'
+                    request.context.get("cloud_provider", "")
+                    or request.context.get("constraints", {}).get("cloud_provider", "")
+                    or request.context.get("requirements", {}).get("cloud_provider", "")
+                    or request.context.get("scale", {}).get("cloud_provider", "")
+                    or "gcp"
                 ).lower()
-            
+
             # Normalize cloud provider name
-            if 'aws' in cloud_provider or 'amazon' in cloud_provider:
-                cloud_provider = 'aws'
-            elif 'azure' in cloud_provider or 'microsoft' in cloud_provider:
-                cloud_provider = 'azure'
+            if "aws" in cloud_provider or "amazon" in cloud_provider:
+                cloud_provider = "aws"
+            elif "azure" in cloud_provider or "microsoft" in cloud_provider:
+                cloud_provider = "azure"
             else:
-                cloud_provider = 'gcp'  # Default to GCP
-            
-            # Detect if this is a REFACTOR (modify existing) vs NEW architecture
-            # Keywords that indicate refactor/modification intent
-            refactor_keywords = ['refactor', 'modify', 'update', 'add', 'remove', 'change', 'adjust', 'tweak', 'improve', 'fix', 'include', 'integrate']
-            new_arch_keywords = ['design new', 'create new', 'new architecture', 'start fresh', 'from scratch', 'build new']
-            
+                cloud_provider = "gcp"  # Default to GCP
+
+            # Detect if this is a REFACTOR (modify existing) vs NEW architecture.
+            # Refactor is inferred from the presence of a current architecture plus
+            # the absence of explicit "new" keywords below.
+            new_arch_keywords = [
+                "design new",
+                "create new",
+                "new architecture",
+                "start fresh",
+                "from scratch",
+                "build new",
+            ]
+
             msg_lower = request.message.lower()
-            
+
             # Explicit flag takes precedence
             if request.is_refactor is not None:
                 is_refactor_mode = request.is_refactor
             else:
                 # Check for explicit "new" keywords first
                 is_new_explicitly = any(kw in msg_lower for kw in new_arch_keywords)
-                # Check for refactor keywords
-                has_refactor_intent = any(kw in msg_lower for kw in refactor_keywords)
                 # If current architecture exists and no explicit "new" request, it's a refactor
-                has_current_arch = request.current_architecture is not None and bool(request.current_architecture.get('nodes'))
-                
+                has_current_arch = request.current_architecture is not None and bool(
+                    request.current_architecture.get("nodes")
+                )
+
                 is_refactor_mode = has_current_arch and not is_new_explicitly
-            
+
             # Format current architecture state for the prompt if refactoring
             current_arch_summary = ""
             if is_refactor_mode and request.current_architecture:
-                nodes = request.current_architecture.get('nodes', [])
-                edges = request.current_architecture.get('edges', [])
-                clusters = request.current_architecture.get('clusters', [])
-                
+                nodes = request.current_architecture.get("nodes", [])
+                edges = request.current_architecture.get("edges", [])
+                clusters = request.current_architecture.get("clusters", [])
+
                 if nodes:
                     node_list = []
                     for n in nodes[:30]:  # Limit to 30 nodes
-                        label = n.get('data', {}).get('label', n.get('id', 'unknown'))
-                        key = n.get('data', {}).get('serviceKey', n.get('id', 'unknown'))
-                        cluster = n.get('data', {}).get('cluster', '')
-                        spec = n.get('data', {}).get('spec', '')
-                        node_list.append(f"  - {label} (key: {key}, cluster: {cluster}){': ' + spec if spec else ''}")
+                        label = n.get("data", {}).get("label", n.get("id", "unknown"))
+                        key = n.get("data", {}).get(
+                            "serviceKey", n.get("id", "unknown")
+                        )
+                        cluster = n.get("data", {}).get("cluster", "")
+                        spec = n.get("data", {}).get("spec", "")
+                        node_list.append(
+                            f"  - {label} (key: {key}, cluster: {cluster}){': ' + spec if spec else ''}"
+                        )
                     current_arch_summary = f"""
 CURRENT ARCHITECTURE STATE (DO NOT REMOVE UNLESS EXPLICITLY ASKED):
 Existing nodes ({len(nodes)}):
@@ -2099,19 +2687,21 @@ Existing nodes ({len(nodes)}):
 Existing connections: {len(edges)}
 Existing clusters: {', '.join(c.get('name', str(c)) for c in clusters) if clusters else 'None defined'}
 """
-            
+
             # Provider-specific service keys + source system icons
             # Source systems (use these for migration architectures): sap, oracle, salesforce, mysql, postgresql, mongodb, kafka, on_premise
             source_systems = "sap, oracle, salesforce, mysql, postgresql, mongodb, kafka, on_premise, legacy_system"
             # External/third-party systems (payments, identity, email) render as external nodes.
-            external_systems = "payment_gateway, external_api, identity_provider, email_provider"
-            
+            external_systems = (
+                "payment_gateway, external_api, identity_provider, email_provider"
+            )
+
             provider_service_keys = {
-                'gcp': f"cloud_run, cloud_sql, bigquery, pubsub, dataflow, cloud_storage, cloud_cdn, cloud_load_balancing, memorystore, cloud_armor, vertex_ai, cloud_functions, gke, compute_engine, cloud_spanner, firestore, api_gateway, cloud_composer, dataproc, cloud_bigtable, vertex_ai_search, cloud_dns, {source_systems}, {external_systems}",
-                'aws': f"lambda, ec2, rds, dynamodb, s3, cloudfront, elb, elasticache, waf, sagemaker, api_gateway, eks, ecs, aurora, sns, sqs, kinesis, emr, redshift, eventbridge, route53, opensearch, {source_systems}, {external_systems}",
-                'azure': f"azure_functions, azure_vm, azure_sql, cosmos_db, blob_storage, azure_cdn, azure_lb, azure_cache, azure_waf, azure_ml, azure_api_management, aks, azure_container_apps, synapse, event_hub, service_bus, azure_databricks, azure_dns, azure_cognitive_search, {source_systems}, {external_systems}"
+                "gcp": f"cloud_run, cloud_sql, bigquery, pubsub, dataflow, cloud_storage, cloud_cdn, cloud_load_balancing, memorystore, cloud_armor, vertex_ai, cloud_functions, gke, compute_engine, cloud_spanner, firestore, api_gateway, cloud_composer, dataproc, cloud_bigtable, vertex_ai_search, cloud_dns, {source_systems}, {external_systems}",
+                "aws": f"lambda, ec2, rds, dynamodb, s3, cloudfront, elb, elasticache, waf, sagemaker, api_gateway, eks, ecs, aurora, sns, sqs, kinesis, emr, redshift, eventbridge, route53, opensearch, {source_systems}, {external_systems}",
+                "azure": f"azure_functions, azure_vm, azure_sql, cosmos_db, blob_storage, azure_cdn, azure_lb, azure_cache, azure_waf, azure_ml, azure_api_management, aks, azure_container_apps, synapse, event_hub, service_bus, azure_databricks, azure_dns, azure_cognitive_search, {source_systems}, {external_systems}",
             }
-            
+
             # Build mode-specific instructions
             if is_refactor_mode:
                 mode_instructions = f"""MODE: REFACTOR/MODIFY EXISTING ARCHITECTURE
@@ -2342,12 +2932,16 @@ Simulation summary:
                 refactor_msg = '<action>{"type":"status","message":"Modifying existing architecture..."}</action>'
                 yield f"data: {json.dumps({'type': 'stream.delta', 'content': refactor_msg})}\n\n"
 
-            _log_prompt_stats("diana_generate_architecture", architecture_system_prompt, [{"role": "user", "content": user_prompt}])
+            _log_prompt_stats(
+                "diana_generate_architecture",
+                architecture_system_prompt,
+                [{"role": "user", "content": user_prompt}],
+            )
             with client.messages.stream(
                 model=DIANA_ARCHITECTURE_MODEL,
                 max_tokens=16384,
                 system=architecture_system_prompt,
-                messages=[{"role": "user", "content": user_prompt}]
+                messages=[{"role": "user", "content": user_prompt}],
             ) as stream:
                 for text in stream.text_stream:
                     full_response += text
@@ -2355,7 +2949,12 @@ Simulation summary:
 
             # Ensure the UI receives a complete action even if the model forgets.
             try:
-                has_complete = bool(re.search(r"<action>\s*\{[\s\S]*?\"type\"\s*:\s*\"complete\"[\s\S]*?\}\s*</action>", full_response))
+                has_complete = bool(
+                    re.search(
+                        r"<action>\s*\{[\s\S]*?\"type\"\s*:\s*\"complete\"[\s\S]*?\}\s*</action>",
+                        full_response,
+                    )
+                )
             except Exception:
                 has_complete = False
 
@@ -2368,7 +2967,9 @@ Simulation summary:
             # reported instead of silently dropped) and validate the graph.
             try:
                 actions, parse_errors = parse_arch_actions(full_response)
-                validation = validate_architecture(actions, provider=cloud_provider, parse_errors=parse_errors)
+                validation = validate_architecture(
+                    actions, provider=cloud_provider, parse_errors=parse_errors
+                )
 
                 yield f"data: {json.dumps({'type': 'generation.validation', 'ok': validation.ok, 'issues': validation.issues, 'services': validation.service_count, 'connections': validation.connection_count})}\n\n"
 
@@ -2388,7 +2989,12 @@ Simulation summary:
                     rows.append((label, spec))
 
                 if rows:
-                    md_lines = ["\n\n## Service Specifications", "", "| Service | Design specs |", "|---|---|"]
+                    md_lines = [
+                        "\n\n## Service Specifications",
+                        "",
+                        "| Service | Design specs |",
+                        "|---|---|",
+                    ]
                     for label, spec in rows[:30]:
                         safe_label = label.replace("|", "-")
                         safe_spec = (spec or "(not provided)").replace("|", "-")
@@ -2404,21 +3010,27 @@ Simulation summary:
                 yield f"data: {json.dumps({'type': 'stream.delta', 'content': validation_block})}\n\n"
             except Exception:
                 pass
-            
+
             # Send completion
             yield f"data: {json.dumps({'type': 'generation.complete', 'message': 'Architecture generation complete'})}\n\n"
 
             if user_email_norm and session_id:
-                session_state = session_state or load_session_state(user_email_norm, session_id)
+                session_state = session_state or load_session_state(
+                    user_email_norm, session_id
+                )
                 append_session_message(session_state, "user", request.message)
-                append_session_message(session_state, "assistant", str(full_response[:8000]))
+                append_session_message(
+                    session_state, "assistant", str(full_response[:8000])
+                )
                 if isinstance(request.context, dict) and request.context:
                     session_state["current_context"] = request.context
                 save_session_state(user_email_norm, session_id, session_state)
 
             if user_email_norm:
                 conversation = []
-                if session_state and isinstance(session_state.get("conversation"), list):
+                if session_state and isinstance(
+                    session_state.get("conversation"), list
+                ):
                     conversation = list(session_state.get("conversation") or [])
                 if not conversation:
                     conversation = [
@@ -2432,25 +3044,29 @@ Simulation summary:
                         user_email=user_email_norm,
                         session_id=session_id,
                         conversation=conversation,
-                        final_context=request.context if isinstance(request.context, dict) else {},
+                        final_context=(
+                            request.context if isinstance(request.context, dict) else {}
+                        ),
                         include_business=True,
                     )
                 )
-            
+
         except Exception as e:
             import traceback
+
             traceback.print_exc()
             yield f"data: {json.dumps({'type': 'generation.error', 'error': str(e)})}\n\n"
-    
+
     return StreamingResponse(
         generate_stream(),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
             "Connection": "keep-alive",
-            "X-Accel-Buffering": "no"
-        }
+            "X-Accel-Buffering": "no",
+        },
     )
+
 
 # Authentication endpoints (register, login) were extracted to
 # ``routers/auth.py`` during the architecture overhaul.
@@ -2488,6 +3104,7 @@ Simulation summary:
 # LEARNING SYSTEM ENDPOINTS
 # ============================================================================
 
+
 @app.post("/api/end-session")
 async def end_chat_session():
     """
@@ -2500,6 +3117,7 @@ async def end_chat_session():
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+
 @app.get("/api/learning-stats")
 async def get_learning_stats():
     """
@@ -2511,6 +3129,7 @@ async def get_learning_stats():
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+
 @app.post("/api/force-learn")
 async def force_learn():
     """
@@ -2520,13 +3139,12 @@ async def force_learn():
     try:
         if not agent.learning_enabled or not agent.learning_system:
             return {"processed": False, "reason": "Learning system not available"}
-        
+
         if len(agent.conversation_buffer) < 2:
             return {"processed": False, "reason": "No conversation to learn from"}
-        
+
         result = agent.learning_system.process_conversation(
-            agent.conversation_buffer, 
-            force_learn=True
+            agent.conversation_buffer, force_learn=True
         )
         agent.conversation_buffer = []
         return result
@@ -2538,12 +3156,14 @@ async def force_learn():
 # SERVICE EVALUATION ENDPOINT (AI-Powered)
 # ============================================================================
 
+
 class ServiceEvaluationRequest(BaseModel):
     service: Dict
     parameters: Dict
     scenario: Dict
     customMetrics: Dict
     evaluationInput: Dict
+
 
 @app.post("/api/evaluate-service")
 async def evaluate_service(request: ServiceEvaluationRequest):
@@ -2553,9 +3173,9 @@ async def evaluate_service(request: ServiceEvaluationRequest):
     """
     try:
         import anthropic
-        
+
         client = anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
-        
+
         # Build the evaluation prompt
         prompt = f"""You are a GCP cloud architecture expert. Analyze the following service configuration and provide optimization recommendations.
 
@@ -2609,14 +3229,15 @@ Respond ONLY with valid JSON, no additional text."""
         response = client.messages.create(
             model=model_frontier(),
             max_tokens=2000,
-            messages=[{"role": "user", "content": prompt}]
+            messages=[{"role": "user", "content": prompt}],
         )
-        
+
         # Parse the response
         response_text = response.content[0].text.strip()
-        
+
         # Try to extract JSON from the response
         import json
+
         try:
             # Remove any markdown code blocks if present
             if response_text.startswith("```"):
@@ -2630,21 +3251,36 @@ Respond ONLY with valid JSON, no additional text."""
                 "status": "warning",
                 "summary": "Analysis completed with parsing issues. Please review manually.",
                 "issues": [],
-                "recommendations": [{"priority": 1, "action": "Review configuration manually", "impact": "Ensure optimal setup", "effort": "Medium"}],
+                "recommendations": [
+                    {
+                        "priority": 1,
+                        "action": "Review configuration manually",
+                        "impact": "Ensure optimal setup",
+                        "effort": "Medium",
+                    }
+                ],
                 "projectedMetrics": {
                     "cost": {"current": 2500, "projected": 2500, "savings": 0},
-                    "performance": {"latency": "50-100ms", "throughput": f"{request.customMetrics.get('requestsPerSecond', 50)} req/s", "availability": "99.9%"},
-                    "scalability": {"canHandle": f"{request.customMetrics.get('peakUsers', 5000)} concurrent users", "bottleneck": "Unknown"}
-                }
+                    "performance": {
+                        "latency": "50-100ms",
+                        "throughput": f"{request.customMetrics.get('requestsPerSecond', 50)} req/s",
+                        "availability": "99.9%",
+                    },
+                    "scalability": {
+                        "canHandle": f"{request.customMetrics.get('peakUsers', 5000)} concurrent users",
+                        "bottleneck": "Unknown",
+                    },
+                },
             }
-        
+
         # Add timestamp
         recommendation["timestamp"] = datetime.now().isoformat()
-        
+
         return {"recommendation": recommendation}
-        
+
     except Exception as e:
         import traceback
+
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -2652,10 +3288,10 @@ Respond ONLY with valid JSON, no additional text."""
 def format_parameters(params: Dict, param_definitions: List) -> str:
     """Format parameters for the prompt"""
     lines = []
-    param_map = {p.get('id'): p for p in param_definitions}
+    param_map = {p.get("id"): p for p in param_definitions}
     for key, value in params.items():
         param_def = param_map.get(key, {})
-        name = param_def.get('name', key)
+        name = param_def.get("name", key)
         lines.append(f"- {name}: {value}")
     return "\n".join(lines) if lines else "No parameters configured"
 
@@ -2665,7 +3301,8 @@ class ArchitectureState(BaseModel):
     nodes: List[Dict]
     edges: List[Dict]
     conversation_id: int
-    platform: str = 'custom_platform'
+    platform: str = "custom_platform"
+
 
 @app.post("/architecture/save")
 async def save_architecture_by_conversation(state: ArchitectureState):
@@ -2675,33 +3312,42 @@ async def save_architecture_by_conversation(state: ArchitectureState):
         conversation = db.get_conversation_by_id(state.conversation_id, state.platform)
         if not conversation:
             raise HTTPException(status_code=404, detail="Conversation not found")
-        
-        session_id = conversation['session_id']
+
+        session_id = conversation["session_id"]
         architecture = {
             "nodes": state.nodes,
             "edges": state.edges,
-            "timestamp": datetime.now().isoformat()
+            "timestamp": datetime.now().isoformat(),
         }
-        
+
         db.update_architecture(session_id, architecture, platform=state.platform)
-        print(f"💾 Saved architecture for conversation {state.conversation_id}: {len(state.nodes)} nodes, {len(state.edges)} edges")
-        return {"success": True, "message": f"Architecture saved for conversation {state.conversation_id}"}
+        logger.info(
+            f"💾 Saved architecture for conversation {state.conversation_id}: {len(state.nodes)} nodes, {len(state.edges)} edges"
+        )
+        return {
+            "success": True,
+            "message": f"Architecture saved for conversation {state.conversation_id}",
+        }
     except HTTPException:
         raise
     except Exception as e:
-        print(f"❌ Error saving architecture: {e}")
+        logger.error(f"❌ Error saving architecture: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
+
 @app.get("/architecture/conversation/{conversation_id}")
-async def get_architecture_by_conversation(conversation_id: int, platform: str = 'custom_platform'):
+async def get_architecture_by_conversation(
+    conversation_id: int, platform: str = "custom_platform"
+):
     """Load architecture state for a conversation (uses database)"""
     try:
         conversation = db.get_conversation_by_id(conversation_id, platform)
         if not conversation:
             return {"nodes": [], "edges": [], "conversation_id": conversation_id}
-        
-        architecture = conversation.get('architecture')
+
+        architecture = conversation.get("architecture")
         if architecture:
+
             def _normalize_edge_style(raw_style):
                 if raw_style is None:
                     return None
@@ -2710,40 +3356,43 @@ async def get_architecture_by_conversation(conversation_id: int, platform: str =
                 if not isinstance(raw_style, str):
                     return {}
                 mapping = {
-                    'dashed': '8 4',
-                    'dotted': '3 3',
-                    'dash-dot': '8 3 2 3',
-                    'dash-dot-dot': '8 3 2 3 2 3',
-                    'long-dash': '12 6',
+                    "dashed": "8 4",
+                    "dotted": "3 3",
+                    "dash-dot": "8 3 2 3",
+                    "dash-dot-dot": "8 3 2 3 2 3",
+                    "long-dash": "12 6",
                 }
                 stroke_dasharray = mapping.get(raw_style)
                 if not stroke_dasharray:
                     return {}
-                return {'strokeDasharray': stroke_dasharray}
+                return {"strokeDasharray": stroke_dasharray}
 
-            edges = architecture.get('edges', []) or []
+            edges = architecture.get("edges", []) or []
             normalized_edges = []
             for edge in edges:
                 if not isinstance(edge, dict):
                     continue
                 normalized = dict(edge)
-                if 'style' in normalized:
-                    normalized['style'] = _normalize_edge_style(normalized.get('style'))
+                if "style" in normalized:
+                    normalized["style"] = _normalize_edge_style(normalized.get("style"))
                 normalized_edges.append(normalized)
 
-            print(f"📂 Loaded architecture for conversation {conversation_id}: {len(architecture.get('nodes', []))} nodes")
+            logger.info(
+                f"📂 Loaded architecture for conversation {conversation_id}: {len(architecture.get('nodes', []))} nodes"
+            )
             return {
-                "nodes": architecture.get('nodes', []),
+                "nodes": architecture.get("nodes", []),
                 "edges": normalized_edges,
-                "conversation_id": conversation_id
+                "conversation_id": conversation_id,
             }
         return {"nodes": [], "edges": [], "conversation_id": conversation_id}
     except Exception as e:
-        print(f"❌ Error loading architecture: {e}")
+        logger.error(f"❌ Error loading architecture: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
 # ==================== DESIGNER ARCHITECTURE CRUD ENDPOINTS ====================
+
 
 class DesignerArchitectureCreate(BaseModel):
     name: str
@@ -2751,12 +3400,14 @@ class DesignerArchitectureCreate(BaseModel):
     connections: List[Dict] = []
     user_email: str
 
+
 class DesignerArchitectureUpdate(BaseModel):
     name: Optional[str] = None
     shapes: Optional[List[Dict]] = None
     connections: Optional[List[Dict]] = None
     user_email: str
     create_version: bool = True
+
 
 class DesignerArchitectureResponse(BaseModel):
     id: int
@@ -2768,6 +3419,7 @@ class DesignerArchitectureResponse(BaseModel):
     updated_at: str
     version_count: Optional[int] = None
 
+
 @app.post("/api/designer/architectures", response_model=DesignerArchitectureResponse)
 async def create_designer_architecture(data: DesignerArchitectureCreate):
     """Create a new designer architecture"""
@@ -2776,15 +3428,20 @@ async def create_designer_architecture(data: DesignerArchitectureCreate):
             user_email=data.user_email,
             name=data.name,
             shapes=data.shapes,
-            connections=data.connections
+            connections=data.connections,
         )
-        arch['created_at'] = arch['created_at'].isoformat() if arch['created_at'] else ''
-        arch['updated_at'] = arch['updated_at'].isoformat() if arch['updated_at'] else ''
-        arch['version_count'] = 1
+        arch["created_at"] = (
+            arch["created_at"].isoformat() if arch["created_at"] else ""
+        )
+        arch["updated_at"] = (
+            arch["updated_at"].isoformat() if arch["updated_at"] else ""
+        )
+        arch["version_count"] = 1
         return arch
     except Exception as e:
-        print(f"❌ Error creating designer architecture: {e}")
+        logger.error(f"❌ Error creating designer architecture: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
 
 @app.get("/api/designer/architectures")
 async def get_designer_architectures(user_email: str):
@@ -2792,12 +3449,17 @@ async def get_designer_architectures(user_email: str):
     try:
         archs = db.get_designer_architectures(user_email)
         for arch in archs:
-            arch['created_at'] = arch['created_at'].isoformat() if arch['created_at'] else ''
-            arch['updated_at'] = arch['updated_at'].isoformat() if arch['updated_at'] else ''
+            arch["created_at"] = (
+                arch["created_at"].isoformat() if arch["created_at"] else ""
+            )
+            arch["updated_at"] = (
+                arch["updated_at"].isoformat() if arch["updated_at"] else ""
+            )
         return archs
     except Exception as e:
-        print(f"❌ Error getting designer architectures: {e}")
+        logger.error(f"❌ Error getting designer architectures: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
 
 @app.get("/api/designer/architectures/{arch_id}")
 async def get_designer_architecture(arch_id: int, user_email: str):
@@ -2806,14 +3468,19 @@ async def get_designer_architecture(arch_id: int, user_email: str):
         arch = db.get_designer_architecture(arch_id, user_email)
         if not arch:
             raise HTTPException(status_code=404, detail="Architecture not found")
-        arch['created_at'] = arch['created_at'].isoformat() if arch['created_at'] else ''
-        arch['updated_at'] = arch['updated_at'].isoformat() if arch['updated_at'] else ''
+        arch["created_at"] = (
+            arch["created_at"].isoformat() if arch["created_at"] else ""
+        )
+        arch["updated_at"] = (
+            arch["updated_at"].isoformat() if arch["updated_at"] else ""
+        )
         return arch
     except HTTPException:
         raise
     except Exception as e:
-        print(f"❌ Error getting designer architecture: {e}")
+        logger.error(f"❌ Error getting designer architecture: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
 
 @app.put("/api/designer/architectures/{arch_id}")
 async def update_designer_architecture(arch_id: int, data: DesignerArchitectureUpdate):
@@ -2825,18 +3492,23 @@ async def update_designer_architecture(arch_id: int, data: DesignerArchitectureU
             name=data.name,
             shapes=data.shapes,
             connections=data.connections,
-            create_version=data.create_version
+            create_version=data.create_version,
         )
         if not arch:
             raise HTTPException(status_code=404, detail="Architecture not found")
-        arch['created_at'] = arch['created_at'].isoformat() if arch['created_at'] else ''
-        arch['updated_at'] = arch['updated_at'].isoformat() if arch['updated_at'] else ''
+        arch["created_at"] = (
+            arch["created_at"].isoformat() if arch["created_at"] else ""
+        )
+        arch["updated_at"] = (
+            arch["updated_at"].isoformat() if arch["updated_at"] else ""
+        )
         return arch
     except HTTPException:
         raise
     except Exception as e:
-        print(f"❌ Error updating designer architecture: {e}")
+        logger.error(f"❌ Error updating designer architecture: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
 
 @app.delete("/api/designer/architectures/{arch_id}")
 async def delete_designer_architecture(arch_id: int, user_email: str):
@@ -2849,8 +3521,9 @@ async def delete_designer_architecture(arch_id: int, user_email: str):
     except HTTPException:
         raise
     except Exception as e:
-        print(f"❌ Error deleting designer architecture: {e}")
+        logger.error(f"❌ Error deleting designer architecture: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
 
 @app.get("/api/designer/architectures/{arch_id}/versions")
 async def get_designer_architecture_versions(arch_id: int, user_email: str):
@@ -2858,11 +3531,12 @@ async def get_designer_architecture_versions(arch_id: int, user_email: str):
     try:
         versions = db.get_designer_architecture_versions(arch_id, user_email)
         for v in versions:
-            v['created_at'] = v['created_at'].isoformat() if v['created_at'] else ''
+            v["created_at"] = v["created_at"].isoformat() if v["created_at"] else ""
         return versions
     except Exception as e:
-        print(f"❌ Error getting architecture versions: {e}")
+        logger.error(f"❌ Error getting architecture versions: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
 
 @app.delete("/api/designer/versions/{version_id}")
 async def delete_designer_architecture_version(version_id: int, user_email: str):
@@ -2875,15 +3549,18 @@ async def delete_designer_architecture_version(version_id: int, user_email: str)
     except HTTPException:
         raise
     except Exception as e:
-        print(f"❌ Error deleting version: {e}")
+        logger.error(f"❌ Error deleting version: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
+
 # ==================== ARCHITECTURE DOCUMENTATION ENDPOINTS ====================
+
 
 class DocumentationCreate(BaseModel):
     architecture_id: int
     user_email: str
     content: str
+
 
 @app.post("/api/designer/documentations")
 async def save_documentation(data: DocumentationCreate):
@@ -2892,14 +3569,15 @@ async def save_documentation(data: DocumentationCreate):
         doc = db.save_architecture_documentation(
             architecture_id=data.architecture_id,
             user_email=data.user_email,
-            content=data.content
+            content=data.content,
         )
-        doc['created_at'] = doc['created_at'].isoformat() if doc['created_at'] else ''
-        doc['updated_at'] = doc['updated_at'].isoformat() if doc['updated_at'] else ''
+        doc["created_at"] = doc["created_at"].isoformat() if doc["created_at"] else ""
+        doc["updated_at"] = doc["updated_at"].isoformat() if doc["updated_at"] else ""
         return doc
     except Exception as e:
-        print(f"❌ Error saving documentation: {e}")
+        logger.error(f"❌ Error saving documentation: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
 
 @app.get("/api/designer/documentations/{arch_id}")
 async def get_documentation(arch_id: int, user_email: str):
@@ -2907,12 +3585,17 @@ async def get_documentation(arch_id: int, user_email: str):
     try:
         doc = db.get_architecture_documentation(arch_id, user_email)
         if doc:
-            doc['created_at'] = doc['created_at'].isoformat() if doc['created_at'] else ''
-            doc['updated_at'] = doc['updated_at'].isoformat() if doc['updated_at'] else ''
+            doc["created_at"] = (
+                doc["created_at"].isoformat() if doc["created_at"] else ""
+            )
+            doc["updated_at"] = (
+                doc["updated_at"].isoformat() if doc["updated_at"] else ""
+            )
         return doc
     except Exception as e:
-        print(f"❌ Error getting documentation: {e}")
+        logger.error(f"❌ Error getting documentation: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
 
 @app.get("/api/designer/documentations")
 async def get_all_documentations(user_email: str):
@@ -2920,184 +3603,241 @@ async def get_all_documentations(user_email: str):
     try:
         docs = db.get_all_user_documentations(user_email)
         for doc in docs:
-            doc['created_at'] = doc['created_at'].isoformat() if doc['created_at'] else ''
-            doc['updated_at'] = doc['updated_at'].isoformat() if doc['updated_at'] else ''
+            doc["created_at"] = (
+                doc["created_at"].isoformat() if doc["created_at"] else ""
+            )
+            doc["updated_at"] = (
+                doc["updated_at"].isoformat() if doc["updated_at"] else ""
+            )
         return docs
     except Exception as e:
-        print(f"❌ Error getting documentations: {e}")
+        logger.error(f"❌ Error getting documentations: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
 
 # ==================== COST EXPORT ENDPOINTS ====================
 
+
 class CostExportRequest(BaseModel):
     """Request model for cost export"""
+
     architecture_name: str = "GCP Architecture"
     region: str = "Region"
     services: List[Dict] = []
+
 
 @app.post("/api/export/cost-summary")
 async def export_cost_summary(data: CostExportRequest):
     """Export cost summary as formatted xlsx file matching Google Sheet structure"""
     import io
+
     from openpyxl import Workbook
-    from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
-    from openpyxl.utils import get_column_letter
-    
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+
     try:
         wb = Workbook()
         ws = wb.active
         ws.title = "Cost Summary"
-        
+
         # Define styles
-        header_fill = PatternFill(start_color="4285F4", end_color="4285F4", fill_type="solid")
+        header_fill = PatternFill(
+            start_color="4285F4", end_color="4285F4", fill_type="solid"
+        )
         header_font = Font(bold=True, color="FFFFFF", size=11)
-        category_fill = PatternFill(start_color="1E88E5", end_color="1E88E5", fill_type="solid")
+        category_fill = PatternFill(
+            start_color="1E88E5", end_color="1E88E5", fill_type="solid"
+        )
         category_font = Font(bold=True, color="FFFFFF", size=10)
         title_font = Font(bold=True, size=14)
         subtitle_font = Font(bold=True, size=12)
-        currency_font = Font(bold=False, size=10)
-        total_fill = PatternFill(start_color="E8F0FE", end_color="E8F0FE", fill_type="solid")
+        total_fill = PatternFill(
+            start_color="E8F0FE", end_color="E8F0FE", fill_type="solid"
+        )
         total_font = Font(bold=True, size=11)
         thin_border = Border(
-            left=Side(style='thin', color='CCCCCC'),
-            right=Side(style='thin', color='CCCCCC'),
-            top=Side(style='thin', color='CCCCCC'),
-            bottom=Side(style='thin', color='CCCCCC')
+            left=Side(style="thin", color="CCCCCC"),
+            right=Side(style="thin", color="CCCCCC"),
+            top=Side(style="thin", color="CCCCCC"),
+            bottom=Side(style="thin", color="CCCCCC"),
         )
-        
+
         # Set column widths
-        ws.column_dimensions['A'].width = 25  # Service Name
-        ws.column_dimensions['B'].width = 8   # Qty
-        ws.column_dimensions['C'].width = 55  # Specifications
-        ws.column_dimensions['D'].width = 18  # PAYG
-        ws.column_dimensions['E'].width = 20  # 1 Year CUD
-        ws.column_dimensions['F'].width = 20  # 3 Year CUD
-        
+        ws.column_dimensions["A"].width = 25  # Service Name
+        ws.column_dimensions["B"].width = 8  # Qty
+        ws.column_dimensions["C"].width = 55  # Specifications
+        ws.column_dimensions["D"].width = 18  # PAYG
+        ws.column_dimensions["E"].width = 20  # 1 Year CUD
+        ws.column_dimensions["F"].width = 20  # 3 Year CUD
+
         # Title
-        ws.merge_cells('A1:F1')
-        ws['A1'] = f"GCP Resources Cost Summary | {data.region}"
-        ws['A1'].font = title_font
-        ws['A1'].alignment = Alignment(horizontal='center')
-        
+        ws.merge_cells("A1:F1")
+        ws["A1"] = f"GCP Resources Cost Summary | {data.region}"
+        ws["A1"].font = title_font
+        ws["A1"].alignment = Alignment(horizontal="center")
+
         # Subtitle
-        ws.merge_cells('A2:F2')
-        ws['A2'] = "Compute Resources on GCP, Storage, Logging and Networking"
-        ws['A2'].font = subtitle_font
-        ws['A2'].alignment = Alignment(horizontal='center')
-        
+        ws.merge_cells("A2:F2")
+        ws["A2"] = "Compute Resources on GCP, Storage, Logging and Networking"
+        ws["A2"].font = subtitle_font
+        ws["A2"].alignment = Alignment(horizontal="center")
+
         # Headers
-        headers = ['Service Name', 'Qty', 'Specifications', 'PAYG', '1 Year Resource CUD\nCost/month', '3 Year Resource CUD\nCost/month']
+        headers = [
+            "Service Name",
+            "Qty",
+            "Specifications",
+            "PAYG",
+            "1 Year Resource CUD\nCost/month",
+            "3 Year Resource CUD\nCost/month",
+        ]
         for col, header in enumerate(headers, 1):
             cell = ws.cell(row=3, column=col, value=header)
             cell.font = header_font
             cell.fill = header_fill
-            cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+            cell.alignment = Alignment(
+                horizontal="center", vertical="center", wrap_text=True
+            )
             cell.border = thin_border
         ws.row_dimensions[3].height = 30
-        
+
         # Group services by category
         categories = {}
         for service in data.services:
-            category = service.get('category', 'Other Resources')
+            category = service.get("category", "Other Resources")
             if category not in categories:
                 categories[category] = []
             categories[category].append(service)
-        
+
         # Category order
         category_order = [
-            'Compute Resources',
-            'Storage Resources', 
-            'Network & Security Resources',
-            'Data & Analytics Resources',
-            'Operations Resources',
-            'Other Resources'
+            "Compute Resources",
+            "Storage Resources",
+            "Network & Security Resources",
+            "Data & Analytics Resources",
+            "Operations Resources",
+            "Other Resources",
         ]
-        
+
         row = 4
         total_payg = 0
         total_1yr = 0
         total_3yr = 0
-        
+
         for category in category_order:
             if category not in categories:
                 continue
-            
+
             services_in_cat = categories[category]
             if not services_in_cat:
                 continue
-            
+
             # Category header row
-            ws.merge_cells(f'A{row}:F{row}')
-            ws[f'A{row}'] = category
-            ws[f'A{row}'].font = category_font
-            ws[f'A{row}'].fill = category_fill
-            ws[f'A{row}'].alignment = Alignment(horizontal='center')
+            ws.merge_cells(f"A{row}:F{row}")
+            ws[f"A{row}"] = category
+            ws[f"A{row}"].font = category_font
+            ws[f"A{row}"].fill = category_fill
+            ws[f"A{row}"].alignment = Alignment(horizontal="center")
             row += 1
-            
+
             # Services in category
             for service in services_in_cat:
-                config = service.get('configuration', {})
-                cost = service.get('cost', 0) or 0
-                
+                config = service.get("configuration", {})
+                cost = service.get("cost", 0) or 0
+
                 # Build specifications string from configuration
                 specs = []
                 for key, value in config.items():
-                    if key not in ['name', 'totalCost', 'shareableLink', 'advancedSettings'] and value:
+                    if (
+                        key
+                        not in [
+                            "name",
+                            "totalCost",
+                            "shareableLink",
+                            "advancedSettings",
+                        ]
+                        and value
+                    ):
                         # Format key nicely
-                        formatted_key = key.replace('_', ' ').replace('GiB', ' (GiB)').replace('Gib', ' (GiB)')
-                        formatted_key = ' '.join(word.capitalize() for word in formatted_key.split())
+                        formatted_key = (
+                            key.replace("_", " ")
+                            .replace("GiB", " (GiB)")
+                            .replace("Gib", " (GiB)")
+                        )
+                        formatted_key = " ".join(
+                            word.capitalize() for word in formatted_key.split()
+                        )
                         specs.append(f"{formatted_key} : {value}")
-                
-                specs_text = '\n'.join(specs) if specs else 'Default configuration'
-                
+
+                specs_text = "\n".join(specs) if specs else "Default configuration"
+
                 # Calculate CUD prices (estimates)
                 payg_cost = cost
                 cud_1yr = cost * 0.88  # ~12% discount
                 cud_3yr = cost * 0.78  # ~22% discount
-                
+
                 total_payg += payg_cost
                 total_1yr += cud_1yr
                 total_3yr += cud_3yr
-                
+
                 # Service Name
-                ws.cell(row=row, column=1, value=service.get('serviceName', 'Unknown')).border = thin_border
-                ws.cell(row=row, column=1).alignment = Alignment(vertical='top', wrap_text=True)
-                
+                ws.cell(
+                    row=row, column=1, value=service.get("serviceName", "Unknown")
+                ).border = thin_border
+                ws.cell(row=row, column=1).alignment = Alignment(
+                    vertical="top", wrap_text=True
+                )
+
                 # Qty
                 ws.cell(row=row, column=2, value=1).border = thin_border
-                ws.cell(row=row, column=2).alignment = Alignment(horizontal='center', vertical='top')
-                
+                ws.cell(row=row, column=2).alignment = Alignment(
+                    horizontal="center", vertical="top"
+                )
+
                 # Specifications
                 ws.cell(row=row, column=3, value=specs_text).border = thin_border
-                ws.cell(row=row, column=3).alignment = Alignment(vertical='top', wrap_text=True)
-                
+                ws.cell(row=row, column=3).alignment = Alignment(
+                    vertical="top", wrap_text=True
+                )
+
                 # PAYG
-                ws.cell(row=row, column=4, value=f"${payg_cost:,.2f}").border = thin_border
-                ws.cell(row=row, column=4).alignment = Alignment(horizontal='right', vertical='top')
-                
+                ws.cell(row=row, column=4, value=f"${payg_cost:,.2f}").border = (
+                    thin_border
+                )
+                ws.cell(row=row, column=4).alignment = Alignment(
+                    horizontal="right", vertical="top"
+                )
+
                 # 1 Year CUD
-                ws.cell(row=row, column=5, value=f"${cud_1yr:,.2f}").border = thin_border
-                ws.cell(row=row, column=5).alignment = Alignment(horizontal='right', vertical='top')
-                
+                ws.cell(row=row, column=5, value=f"${cud_1yr:,.2f}").border = (
+                    thin_border
+                )
+                ws.cell(row=row, column=5).alignment = Alignment(
+                    horizontal="right", vertical="top"
+                )
+
                 # 3 Year CUD
-                ws.cell(row=row, column=6, value=f"${cud_3yr:,.2f}").border = thin_border
-                ws.cell(row=row, column=6).alignment = Alignment(horizontal='right', vertical='top')
-                
+                ws.cell(row=row, column=6, value=f"${cud_3yr:,.2f}").border = (
+                    thin_border
+                )
+                ws.cell(row=row, column=6).alignment = Alignment(
+                    horizontal="right", vertical="top"
+                )
+
                 # Adjust row height based on content
-                line_count = max(1, specs_text.count('\n') + 1)
+                line_count = max(1, specs_text.count("\n") + 1)
                 ws.row_dimensions[row].height = max(15, min(200, line_count * 15))
-                
+
                 row += 1
-        
+
         # Add empty row before totals
         row += 1
-        
+
         # Total Monthly (USD)
-        ws.merge_cells(f'A{row}:C{row}')
-        ws[f'A{row}'] = 'Total Monthly (USD)'
-        ws[f'A{row}'].font = total_font
-        ws[f'A{row}'].fill = total_fill
-        ws[f'A{row}'].alignment = Alignment(horizontal='right')
+        ws.merge_cells(f"A{row}:C{row}")
+        ws[f"A{row}"] = "Total Monthly (USD)"
+        ws[f"A{row}"].font = total_font
+        ws[f"A{row}"].fill = total_fill
+        ws[f"A{row}"].alignment = Alignment(horizontal="right")
         ws.cell(row=row, column=4, value=f"${total_payg:,.2f}").font = total_font
         ws.cell(row=row, column=4).fill = total_fill
         ws.cell(row=row, column=5, value=f"${total_1yr:,.2f}").font = total_font
@@ -3105,88 +3845,114 @@ async def export_cost_summary(data: CostExportRequest):
         ws.cell(row=row, column=6, value=f"${total_3yr:,.2f}").font = total_font
         ws.cell(row=row, column=6).fill = total_fill
         row += 1
-        
+
         # Total for 1 Year (USD)
-        ws.merge_cells(f'A{row}:C{row}')
-        ws[f'A{row}'] = 'Total for 1 Year (USD)'
-        ws[f'A{row}'].font = total_font
-        ws[f'A{row}'].alignment = Alignment(horizontal='right')
+        ws.merge_cells(f"A{row}:C{row}")
+        ws[f"A{row}"] = "Total for 1 Year (USD)"
+        ws[f"A{row}"].font = total_font
+        ws[f"A{row}"].alignment = Alignment(horizontal="right")
         ws.cell(row=row, column=4, value=f"${total_payg * 12:,.2f}").font = total_font
         ws.cell(row=row, column=5, value=f"${total_1yr * 12:,.2f}").font = total_font
         ws.cell(row=row, column=6, value=f"${total_3yr * 12:,.2f}").font = total_font
         row += 1
-        
+
         # Total for 3 Year (USD)
-        ws.merge_cells(f'A{row}:C{row}')
-        ws[f'A{row}'] = 'Total for 3 Year (USD)'
-        ws[f'A{row}'].font = total_font
-        ws[f'A{row}'].alignment = Alignment(horizontal='right')
+        ws.merge_cells(f"A{row}:C{row}")
+        ws[f"A{row}"] = "Total for 3 Year (USD)"
+        ws[f"A{row}"].font = total_font
+        ws[f"A{row}"].alignment = Alignment(horizontal="right")
         ws.cell(row=row, column=4, value=f"${total_payg * 36:,.2f}").font = total_font
         ws.cell(row=row, column=5, value=f"${total_1yr * 36:,.2f}").font = total_font
         ws.cell(row=row, column=6, value=f"${total_3yr * 36:,.2f}").font = total_font
         row += 1
-        
+
         # SAR conversion (1 USD = 3.75 SAR)
         sar_rate = 3.75
-        
+
         # Total for 1 Year (SAR)
-        sar_fill = PatternFill(start_color="34A853", end_color="34A853", fill_type="solid")
+        sar_fill = PatternFill(
+            start_color="34A853", end_color="34A853", fill_type="solid"
+        )
         sar_font = Font(bold=True, color="FFFFFF", size=11)
-        
-        ws.merge_cells(f'A{row}:C{row}')
-        ws[f'A{row}'] = 'Total for 1 Year (SAR)'
-        ws[f'A{row}'].font = sar_font
-        ws[f'A{row}'].fill = sar_fill
-        ws[f'A{row}'].alignment = Alignment(horizontal='right')
-        ws.cell(row=row, column=4, value=f"SAR {total_payg * 12 * sar_rate:,.2f}").font = sar_font
+
+        ws.merge_cells(f"A{row}:C{row}")
+        ws[f"A{row}"] = "Total for 1 Year (SAR)"
+        ws[f"A{row}"].font = sar_font
+        ws[f"A{row}"].fill = sar_fill
+        ws[f"A{row}"].alignment = Alignment(horizontal="right")
+        ws.cell(
+            row=row, column=4, value=f"SAR {total_payg * 12 * sar_rate:,.2f}"
+        ).font = sar_font
         ws.cell(row=row, column=4).fill = sar_fill
-        ws.cell(row=row, column=5, value=f"SAR {total_1yr * 12 * sar_rate:,.2f}").font = sar_font
+        ws.cell(
+            row=row, column=5, value=f"SAR {total_1yr * 12 * sar_rate:,.2f}"
+        ).font = sar_font
         ws.cell(row=row, column=5).fill = sar_fill
-        ws.cell(row=row, column=6, value=f"SAR {total_3yr * 12 * sar_rate:,.2f}").font = sar_font
+        ws.cell(
+            row=row, column=6, value=f"SAR {total_3yr * 12 * sar_rate:,.2f}"
+        ).font = sar_font
         ws.cell(row=row, column=6).fill = sar_fill
         row += 1
-        
+
         # Total for 3 Year (SAR)
-        ws.merge_cells(f'A{row}:C{row}')
-        ws[f'A{row}'] = 'Total for 3 Year (SAR)'
-        ws[f'A{row}'].font = sar_font
-        ws[f'A{row}'].fill = sar_fill
-        ws[f'A{row}'].alignment = Alignment(horizontal='right')
-        ws.cell(row=row, column=4, value=f"SAR {total_payg * 36 * sar_rate:,.2f}").font = sar_font
+        ws.merge_cells(f"A{row}:C{row}")
+        ws[f"A{row}"] = "Total for 3 Year (SAR)"
+        ws[f"A{row}"].font = sar_font
+        ws[f"A{row}"].fill = sar_fill
+        ws[f"A{row}"].alignment = Alignment(horizontal="right")
+        ws.cell(
+            row=row, column=4, value=f"SAR {total_payg * 36 * sar_rate:,.2f}"
+        ).font = sar_font
         ws.cell(row=row, column=4).fill = sar_fill
-        ws.cell(row=row, column=5, value=f"SAR {total_1yr * 36 * sar_rate:,.2f}").font = sar_font
+        ws.cell(
+            row=row, column=5, value=f"SAR {total_1yr * 36 * sar_rate:,.2f}"
+        ).font = sar_font
         ws.cell(row=row, column=5).fill = sar_fill
-        ws.cell(row=row, column=6, value=f"SAR {total_3yr * 36 * sar_rate:,.2f}").font = sar_font
+        ws.cell(
+            row=row, column=6, value=f"SAR {total_3yr * 36 * sar_rate:,.2f}"
+        ).font = sar_font
         ws.cell(row=row, column=6).fill = sar_fill
-        
+
         # Save to buffer
         buffer = io.BytesIO()
         wb.save(buffer)
         buffer.seek(0)
-        
+
         # Generate filename with timestamp
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         filename = f"GCP_Cost_Summary_{timestamp}.xlsx"
-        
+
         return StreamingResponse(
             buffer,
             media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            headers={"Content-Disposition": f"attachment; filename={filename}"}
+            headers={"Content-Disposition": f"attachment; filename={filename}"},
         )
-        
+
     except Exception as e:
-        print(f"❌ Error exporting cost summary: {e}")
+        logger.error(f"❌ Error exporting cost summary: {e}")
         import traceback
+
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
 
+
 # ==================== PRESALES PIPELINE ENDPOINTS ====================
 
+
 @app.post("/api/presales/deals")
-async def create_deal(project_id: int, user_email: str, name: str, client_name: str, 
-                      value: float, stage: str = 'sales', priority: str = 'medium',
-                      win_probability: int = 50, assigned_to: str = None, 
-                      due_date: str = None, description: str = None):
+async def create_deal(
+    project_id: int,
+    user_email: str,
+    name: str,
+    client_name: str,
+    value: float,
+    stage: str = "sales",
+    priority: str = "medium",
+    win_probability: int = 50,
+    assigned_to: str = None,
+    due_date: str = None,
+    description: str = None,
+):
     """Create a new deal"""
     try:
         deal = db.create_deal(
@@ -3200,12 +3966,13 @@ async def create_deal(project_id: int, user_email: str, name: str, client_name: 
             win_probability=win_probability,
             assigned_to=assigned_to,
             due_date=due_date,
-            description=description
+            description=description,
         )
         return deal
     except Exception as e:
-        print(f"❌ Error creating deal: {e}")
+        logger.error(f"❌ Error creating deal: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
 
 @app.get("/api/presales/deals")
 async def get_project_deals(project_id: int, user_email: str):
@@ -3214,8 +3981,9 @@ async def get_project_deals(project_id: int, user_email: str):
         deals = db.get_project_deals(project_id, user_email)
         return deals
     except Exception as e:
-        print(f"❌ Error getting deals: {e}")
+        logger.error(f"❌ Error getting deals: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
 
 @app.get("/api/presales/deals/{deal_id}")
 async def get_deal(deal_id: int, user_email: str):
@@ -3228,8 +3996,9 @@ async def get_deal(deal_id: int, user_email: str):
     except HTTPException:
         raise
     except Exception as e:
-        print(f"❌ Error getting deal: {e}")
+        logger.error(f"❌ Error getting deal: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
 
 @app.put("/api/presales/deals/{deal_id}")
 async def update_deal(deal_id: int, user_email: str, request: dict):
@@ -3242,8 +4011,9 @@ async def update_deal(deal_id: int, user_email: str, request: dict):
     except HTTPException:
         raise
     except Exception as e:
-        print(f"❌ Error updating deal: {e}")
+        logger.error(f"❌ Error updating deal: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
 
 @app.delete("/api/presales/deals/{deal_id}")
 async def delete_deal(deal_id: int, user_email: str):
@@ -3256,8 +4026,9 @@ async def delete_deal(deal_id: int, user_email: str):
     except HTTPException:
         raise
     except Exception as e:
-        print(f"❌ Error deleting deal: {e}")
+        logger.error(f"❌ Error deleting deal: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
 
 @app.get("/api/presales/kpis")
 async def get_project_kpis(project_id: int, user_email: str):
@@ -3266,37 +4037,45 @@ async def get_project_kpis(project_id: int, user_email: str):
         kpis = db.get_project_kpis(project_id, user_email)
         return kpis
     except Exception as e:
-        print(f"❌ Error getting KPIs: {e}")
+        logger.error(f"❌ Error getting KPIs: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
+
 @app.post("/api/presales/share")
-async def create_client_share(project_id: int, client_email: str = None, expires_days: int = 30):
+async def create_client_share(
+    project_id: int, client_email: str = None, expires_days: int = 30
+):
     """Create a shareable link for a client"""
     try:
         import secrets
         from datetime import datetime, timedelta
-        
+
         # Generate secure token
         share_token = secrets.token_urlsafe(32)
-        
+
         # Calculate expiration
-        expires_at = datetime.now() + timedelta(days=expires_days) if expires_days else None
-        
+        expires_at = (
+            datetime.now() + timedelta(days=expires_days) if expires_days else None
+        )
+
         share = db.create_client_share(
             project_id=project_id,
             share_token=share_token,
             client_email=client_email,
-            expires_at=expires_at
+            expires_at=expires_at,
         )
-        
+
         return {
             "share_token": share_token,
             "share_url": f"/client/view/{share_token}",
-            "expires_at": share['expires_at'].isoformat() if share.get('expires_at') else None
+            "expires_at": (
+                share["expires_at"].isoformat() if share.get("expires_at") else None
+            ),
         }
     except Exception as e:
-        print(f"❌ Error creating share: {e}")
+        logger.error(f"❌ Error creating share: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
 
 @app.get("/api/presales/share/{share_token}")
 async def get_shared_project(share_token: str):
@@ -3305,60 +4084,69 @@ async def get_shared_project(share_token: str):
         share = db.get_client_share(share_token)
         if not share:
             raise HTTPException(status_code=404, detail="Share not found")
-        
+
         # Check if expired
         from datetime import datetime
-        if share.get('expires_at') and share['expires_at'] < datetime.now():
+
+        if share.get("expires_at") and share["expires_at"] < datetime.now():
             raise HTTPException(status_code=410, detail="Share link expired")
-        
+
         # Update view count
         db.update_share_view_count(share_token)
-        
+
         # Get project data
-        project_id = share['project_id']
-        
+        project_id = share["project_id"]
+
         # Get project details (without user_email requirement for client view)
         with db.get_connection() as conn:
             from psycopg2.extras import RealDictCursor
+
             cursor = conn.cursor(cursor_factory=RealDictCursor)
             cursor.execute("SELECT * FROM projects WHERE id = %s", (project_id,))
             project = cursor.fetchone()
-        
+
         if not project:
             raise HTTPException(status_code=404, detail="Project not found")
-        
+
         # Get deals for this project
-        cursor.execute("SELECT * FROM deals WHERE project_id = %s ORDER BY updated_at DESC", (project_id,))
+        cursor.execute(
+            "SELECT * FROM deals WHERE project_id = %s ORDER BY updated_at DESC",
+            (project_id,),
+        )
         deals = [dict(row) for row in cursor.fetchall()]
-        
+
         # Get KPIs
-        cursor.execute("""
+        cursor.execute(
+            """
             SELECT 
                 COUNT(*) as total_deals,
                 COALESCE(SUM(value), 0) as total_value,
                 COALESCE(AVG(win_probability), 0) as avg_win_prob
             FROM deals WHERE project_id = %s
-        """, (project_id,))
+        """,
+            (project_id,),
+        )
         kpis = cursor.fetchone()
-        
+
         return {
             "project": dict(project),
             "deals": deals,
             "kpis": {
-                "total_pipeline": float(kpis['total_value']) if kpis else 0,
-                "active_deals": kpis['total_deals'] if kpis else 0,
-                "avg_win_prob": int(kpis['avg_win_prob']) if kpis else 0
+                "total_pipeline": float(kpis["total_value"]) if kpis else 0,
+                "active_deals": kpis["total_deals"] if kpis else 0,
+                "avg_win_prob": int(kpis["avg_win_prob"]) if kpis else 0,
             },
-            "view_count": share['view_count']
+            "view_count": share["view_count"],
         }
     except HTTPException:
         raise
     except Exception as e:
-        print(f"❌ Error getting shared project: {e}")
+        logger.error(f"❌ Error getting shared project: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
 # ==================== AI-POWERED PROJECT INITIALIZATION ====================
+
 
 class ProjectInitRequest(BaseModel):
     project_id: int
@@ -3367,6 +4155,7 @@ class ProjectInitRequest(BaseModel):
     description: str
     provider: str = "gcp"
     purpose: str = ""
+
 
 class ProjectInitResponse(BaseModel):
     success: bool
@@ -3377,9 +4166,11 @@ class ProjectInitResponse(BaseModel):
     recommendations: List[str] = []
     message: str = ""
 
+
 # Cloud service registries (GCP_SERVICES, AWS_SERVICES, AZURE_SERVICES,
 # EXTERNAL_SERVICES, ALL_SERVICES) were extracted to ``catalog/cloud_services.py``
 # during the architecture overhaul.  They are imported at the top of this module.
+
 
 @app.post("/api/projects/initialize-with-ai", response_model=ProjectInitResponse)
 async def initialize_project_with_ai(request: Request, data: ProjectInitRequest):
@@ -3392,13 +4183,13 @@ async def initialize_project_with_ai(request: Request, data: ProjectInitRequest)
     5. Provide recommendations
     """
     try:
-        print(f"🚀 Starting AI initialization for project: {data.project_name}")
-        
+        logger.info(f"🚀 Starting AI initialization for project: {data.project_name}")
+
         # Step 1: Ask Diana to analyze the description and suggest architecture
         # Separate GCP and external services for the prompt
-        gcp_keys = ', '.join(GCP_SERVICES.keys())
-        external_keys = ', '.join(EXTERNAL_SERVICES.keys())
-        
+        gcp_keys = ", ".join(GCP_SERVICES.keys())
+        external_keys = ", ".join(EXTERNAL_SERVICES.keys())
+
         architecture_prompt = f"""You are a cloud architect. Analyze this project and suggest a cloud architecture.
 
 Project Name: {data.project_name}
@@ -3429,30 +4220,37 @@ Choose 4-10 services that best fit the project requirements. Include both source
 
         # Call Diana/Claude to analyze
         arch_response, _, _, _ = await agent.process_message(
-            message=architecture_prompt,
-            chat_history=[],
-            force_web_search=False
+            message=architecture_prompt, chat_history=[], force_web_search=False
         )
-        
+
         # Parse the architecture response
         import re
-        json_match = re.search(r'\{[\s\S]*\}', arch_response)
-        
+
+        json_match = re.search(r"\{[\s\S]*\}", arch_response)
+
         architecture_data = None
         if json_match:
             try:
                 architecture_data = json.loads(json_match.group())
             except json.JSONDecodeError:
-                print("Failed to parse architecture JSON, using defaults")
-        
+                logger.info("Failed to parse architecture JSON, using defaults")
+
         # Default architecture if parsing fails
         if not architecture_data:
             architecture_data = {
                 "services": [
-                    {"key": "load_balancer", "name": "Cloud Load Balancing", "category": "Networking"},
+                    {
+                        "key": "load_balancer",
+                        "name": "Cloud Load Balancing",
+                        "category": "Networking",
+                    },
                     {"key": "cloud_run", "name": "Cloud Run", "category": "Serverless"},
                     {"key": "cloud_sql", "name": "Cloud SQL", "category": "Databases"},
-                    {"key": "cloud_storage", "name": "Cloud Storage", "category": "Storage"},
+                    {
+                        "key": "cloud_storage",
+                        "name": "Cloud Storage",
+                        "category": "Storage",
+                    },
                 ],
                 "connections": [
                     {"from": "load_balancer", "to": "cloud_run"},
@@ -3460,29 +4258,32 @@ Choose 4-10 services that best fit the project requirements. Include both source
                     {"from": "cloud_run", "to": "cloud_storage"},
                 ],
                 "architecture_name": f"{data.project_name} Architecture",
-                "summary": "Default cloud architecture"
+                "summary": "Default cloud architecture",
             }
-        
+
         # Step 2: Generate shapes for the canvas
         shapes = []
         service_positions = {}
-        
+
         # Calculate positions in a grid layout
         cols = 3
         spacing_x = 200
         spacing_y = 180
         start_x = 150
         start_y = 150
-        
+
         for idx, service in enumerate(architecture_data.get("services", [])):
             service_key = service.get("key", "")
             # Check both GCP and external services
-            service_info = ALL_SERVICES.get(service_key, {
-                "name": service.get("name", "Unknown"),
-                "category": service.get("category", "General"),
-                "icon": "cloud_generic.svg"
-            })
-            
+            service_info = ALL_SERVICES.get(
+                service_key,
+                {
+                    "name": service.get("name", "Unknown"),
+                    "category": service.get("category", "General"),
+                    "icon": "cloud_generic.svg",
+                },
+            )
+
             # Determine icon path based on whether it's external or GCP
             is_external = service_info.get("external", False)
             icon_file = service_info.get("icon", "cloud_generic.svg")
@@ -3492,58 +4293,64 @@ Choose 4-10 services that best fit the project requirements. Include both source
             else:
                 # GCP services use /logo-cloud/gcp_svg/ path
                 icon_path = f"/logo-cloud/gcp_svg/{icon_file}"
-            
+
             col = idx % cols
             row = idx // cols
             x = start_x + col * spacing_x
             y = start_y + row * spacing_y
-            
+
             shape_id = f"ai-gen-{service_key}-{idx}"
             service_positions[service_key] = shape_id
-            
-            shapes.append({
-                "id": shape_id,
-                "type": "cloud-icon",
-                "x": x,
-                "y": y,
-                "width": 140,
-                "height": 120,
-                "cloudIcon": {
-                    "name": service_info["name"],
-                    "category": service_info["category"],
-                    "provider": "external" if is_external else "gcp",
-                    "path": icon_path
-                },
-                "text": service_info["name"]
-            })
-        
+
+            shapes.append(
+                {
+                    "id": shape_id,
+                    "type": "cloud-icon",
+                    "x": x,
+                    "y": y,
+                    "width": 140,
+                    "height": 120,
+                    "cloudIcon": {
+                        "name": service_info["name"],
+                        "category": service_info["category"],
+                        "provider": "external" if is_external else "gcp",
+                        "path": icon_path,
+                    },
+                    "text": service_info["name"],
+                }
+            )
+
         # Step 3: Generate connections
         connections = []
         for idx, conn in enumerate(architecture_data.get("connections", [])):
             from_id = service_positions.get(conn.get("from", ""))
             to_id = service_positions.get(conn.get("to", ""))
             if from_id and to_id:
-                connections.append({
-                    "id": f"conn-{idx}",
-                    "from": from_id,
-                    "to": to_id,
-                    "type": "arrow",
-                    "style": "solid",
-                    "color": "#6366f1",
-                    "label": conn.get("label", "")
-                })
-        
+                connections.append(
+                    {
+                        "id": f"conn-{idx}",
+                        "from": from_id,
+                        "to": to_id,
+                        "type": "arrow",
+                        "style": "solid",
+                        "color": "#6366f1",
+                        "label": conn.get("label", ""),
+                    }
+                )
+
         # Step 4: Save architecture to database
-        arch_name = architecture_data.get("architecture_name", f"{data.project_name} Architecture")
+        arch_name = architecture_data.get(
+            "architecture_name", f"{data.project_name} Architecture"
+        )
         saved_arch = db.create_designer_architecture(
             user_email=data.user_email,
             name=arch_name,
             shapes=shapes,
-            connections=connections
+            connections=connections,
         )
         architecture_id = saved_arch["id"]
-        print(f"✅ Created architecture: {arch_name} (ID: {architecture_id})")
-        
+        logger.info(f"✅ Created architecture: {arch_name} (ID: {architecture_id})")
+
         # Step 5: Generate Q&A questions
         qa_prompt = f"""Generate 5 important discovery questions for this cloud project:
 
@@ -3559,29 +4366,47 @@ Return as JSON array:
 ]"""
 
         qa_response, _, _, _ = await agent.process_message(
-            message=qa_prompt,
-            chat_history=[],
-            force_web_search=False
+            message=qa_prompt, chat_history=[], force_web_search=False
         )
-        
+
         questions = []
-        qa_match = re.search(r'\[[\s\S]*\]', qa_response)
+        qa_match = re.search(r"\[[\s\S]*\]", qa_response)
         if qa_match:
             try:
                 questions = json.loads(qa_match.group())
             except json.JSONDecodeError:
                 pass
-        
+
         # Default questions if parsing fails
         if not questions:
             questions = [
-                {"question": "What is the expected number of concurrent users?", "category": "Technical", "priority": "High"},
-                {"question": "What are the data retention requirements?", "category": "Compliance", "priority": "High"},
-                {"question": "What is the target availability SLA?", "category": "Technical", "priority": "Medium"},
-                {"question": "Are there any specific security certifications required?", "category": "Security", "priority": "High"},
-                {"question": "What is the expected data volume growth rate?", "category": "Technical", "priority": "Medium"},
+                {
+                    "question": "What is the expected number of concurrent users?",
+                    "category": "Technical",
+                    "priority": "High",
+                },
+                {
+                    "question": "What are the data retention requirements?",
+                    "category": "Compliance",
+                    "priority": "High",
+                },
+                {
+                    "question": "What is the target availability SLA?",
+                    "category": "Technical",
+                    "priority": "Medium",
+                },
+                {
+                    "question": "Are there any specific security certifications required?",
+                    "category": "Security",
+                    "priority": "High",
+                },
+                {
+                    "question": "What is the expected data volume growth rate?",
+                    "category": "Technical",
+                    "priority": "Medium",
+                },
             ]
-        
+
         # Save questions to database (if table exists)
         try:
             for q in questions:
@@ -3590,11 +4415,11 @@ Return as JSON array:
                     user_email=data.user_email,
                     question=q.get("question", ""),
                     category=q.get("category", "General"),
-                    priority=q.get("priority", "Medium")
+                    priority=q.get("priority", "Medium"),
                 )
         except Exception as e:
-            print(f"Note: Could not save Q&A questions: {e}")
-        
+            logger.info(f"Note: Could not save Q&A questions: {e}")
+
         # Step 6: Generate documentation
         doc_prompt = f"""Generate technical documentation for this cloud architecture:
 
@@ -3614,22 +4439,20 @@ Generate comprehensive documentation in Markdown format including:
 6. Cost Considerations"""
 
         doc_response, _, _, _ = await agent.process_message(
-            message=doc_prompt,
-            chat_history=[],
-            force_web_search=False
+            message=doc_prompt, chat_history=[], force_web_search=False
         )
-        
+
         # Save documentation
         try:
             db.save_architecture_documentation(
                 architecture_id=architecture_id,
                 user_email=data.user_email,
-                content=doc_response
+                content=doc_response,
             )
-            print(f"✅ Saved documentation for architecture {architecture_id}")
+            logger.info(f"✅ Saved documentation for architecture {architecture_id}")
         except Exception as e:
-            print(f"Note: Could not save documentation: {e}")
-        
+            logger.info(f"Note: Could not save documentation: {e}")
+
         # Step 7: Generate recommendations
         rec_prompt = f"""Provide 5 specific recommendations to improve this cloud architecture:
 
@@ -3640,40 +4463,38 @@ Return as JSON array of strings:
 ["Recommendation 1", "Recommendation 2", ...]"""
 
         rec_response, _, _, _ = await agent.process_message(
-            message=rec_prompt,
-            chat_history=[],
-            force_web_search=False
+            message=rec_prompt, chat_history=[], force_web_search=False
         )
-        
+
         recommendations = []
-        rec_match = re.search(r'\[[\s\S]*\]', rec_response)
+        rec_match = re.search(r"\[[\s\S]*\]", rec_response)
         if rec_match:
             try:
                 recommendations = json.loads(rec_match.group())
             except json.JSONDecodeError:
                 pass
-        
+
         if not recommendations:
             recommendations = [
                 "Consider implementing Cloud Armor for DDoS protection",
                 "Enable Cloud Monitoring and set up alerting policies",
                 "Implement proper IAM roles with least privilege principle",
                 "Set up automated backups for databases",
-                "Consider using Cloud CDN for static content delivery"
+                "Consider using Cloud CDN for static content delivery",
             ]
-        
+
         # Save recommendations
         try:
             db.save_project_recommendations(
                 project_id=data.project_id,
                 user_email=data.user_email,
-                recommendations=recommendations
+                recommendations=recommendations,
             )
         except Exception as e:
-            print(f"Note: Could not save recommendations: {e}")
-        
-        print(f"🎉 AI initialization complete for project: {data.project_name}")
-        
+            logger.info(f"Note: Could not save recommendations: {e}")
+
+        logger.info(f"🎉 AI initialization complete for project: {data.project_name}")
+
         return ProjectInitResponse(
             success=True,
             architecture_id=architecture_id,
@@ -3681,16 +4502,16 @@ Return as JSON array of strings:
             questions=questions,
             documentation=doc_response,
             recommendations=recommendations,
-            message=f"Successfully initialized project with {len(shapes)} services and {len(connections)} connections"
+            message=f"Successfully initialized project with {len(shapes)} services and {len(connections)} connections",
         )
-        
+
     except Exception as e:
-        print(f"❌ Error in AI project initialization: {e}")
+        logger.error(f"❌ Error in AI project initialization: {e}")
         import traceback
+
         traceback.print_exc()
         return ProjectInitResponse(
-            success=False,
-            message=f"AI initialization failed: {str(e)}"
+            success=False, message=f"AI initialization failed: {str(e)}"
         )
 
 
@@ -3698,10 +4519,12 @@ Return as JSON array of strings:
 # ARCHITECTURE ANALYSIS ENDPOINTS (Diana-powered recommendations)
 # ============================================================================
 
+
 class AnalyzeArchitectureRequest(BaseModel):
     user_email: str
     architecture_id: str
     project_description: Optional[str] = None
+
 
 class ArchitectureRecommendation(BaseModel):
     id: str
@@ -3713,9 +4536,12 @@ class ArchitectureRecommendation(BaseModel):
     action_type: str = "add"  # add, remove, replace, update
     services_to_add: Optional[List[str]] = None
     services_to_remove: Optional[List[str]] = None
-    services_to_replace: Optional[Dict[str, str]] = None  # {"old_service": "new_service"}
+    services_to_replace: Optional[Dict[str, str]] = (
+        None  # {"old_service": "new_service"}
+    )
     connections_to_add: Optional[List[Dict]] = None
     connections_to_remove: Optional[List[Dict]] = None
+
 
 class AnalyzeArchitectureResponse(BaseModel):
     success: bool
@@ -3723,6 +4549,7 @@ class AnalyzeArchitectureResponse(BaseModel):
     inferred_purpose: Optional[str] = None
     recommendations: List[ArchitectureRecommendation] = []
     message: str
+
 
 @app.post("/api/architecture/analyze", response_model=AnalyzeArchitectureResponse)
 async def analyze_architecture(data: AnalyzeArchitectureRequest):
@@ -3736,44 +4563,44 @@ async def analyze_architecture(data: AnalyzeArchitectureRequest):
             arch_id = int(data.architecture_id)
         except ValueError:
             return AnalyzeArchitectureResponse(
-                success=False,
-                message="Invalid architecture ID"
+                success=False, message="Invalid architecture ID"
             )
-        
+
         # Fetch the architecture from database
         architecture = db.get_designer_architecture(arch_id, data.user_email)
-        
+
         if not architecture:
             return AnalyzeArchitectureResponse(
-                success=False,
-                message="Architecture not found"
+                success=False, message="Architecture not found"
             )
-        
+
         shapes = architecture.get("shapes", [])
         connections = architecture.get("connections", [])
-        
+
         # Extract service information
         services = []
         for shape in shapes:
             if shape.get("type") == "cloud-icon":
                 cloud_icon = shape.get("cloudIcon", {})
-                services.append({
-                    "name": cloud_icon.get("name", shape.get("text", "Unknown")),
-                    "category": cloud_icon.get("category", "General"),
-                    "provider": cloud_icon.get("provider", "gcp")
-                })
-        
+                services.append(
+                    {
+                        "name": cloud_icon.get("name", shape.get("text", "Unknown")),
+                        "category": cloud_icon.get("category", "General"),
+                        "provider": cloud_icon.get("provider", "gcp"),
+                    }
+                )
+
         service_names = [s["name"] for s in services]
         service_categories = list(set([s["category"] for s in services]))
-        
+
         # Always ask for description if not provided - helps Diana give better recommendations
         if not data.project_description:
             return AnalyzeArchitectureResponse(
                 success=True,
                 needs_description=True,
-                message="Please provide a project description so Diana can better understand your architecture requirements and provide more accurate recommendations."
+                message="Please provide a project description so Diana can better understand your architecture requirements and provide more accurate recommendations.",
             )
-        
+
         # Build analysis prompt for Diana
         analysis_prompt = f"""Analyze this cloud architecture and provide specific, actionable recommendations.
 
@@ -3843,49 +4670,52 @@ Be specific to THIS architecture. Mix different action types based on what would
         # Call Diana for analysis
         agent = CloudArchitectureAgent()
         response, _, _, _ = await agent.process_message(
-            message=analysis_prompt,
-            chat_history=[],
-            force_web_search=False
+            message=analysis_prompt, chat_history=[], force_web_search=False
         )
-        
+
         # Parse Diana's response
         import re
-        json_match = re.search(r'\{[\s\S]*\}', response)
-        
+
+        json_match = re.search(r"\{[\s\S]*\}", response)
+
         if json_match:
             try:
                 analysis = json.loads(json_match.group())
-                inferred_purpose = analysis.get("inferred_purpose", "Cloud architecture")
+                inferred_purpose = analysis.get(
+                    "inferred_purpose", "Cloud architecture"
+                )
                 raw_recommendations = analysis.get("recommendations", [])
-                
+
                 # Convert to proper format
                 recommendations = []
                 for idx, rec in enumerate(raw_recommendations):
-                    recommendations.append(ArchitectureRecommendation(
-                        id=rec.get("id", f"rec-{idx+1}"),
-                        category=rec.get("category", "performance"),
-                        severity=rec.get("severity", "medium"),
-                        title=rec.get("title", "Recommendation"),
-                        description=rec.get("description", ""),
-                        action=rec.get("action", ""),
-                        action_type=rec.get("action_type", "add"),
-                        services_to_add=rec.get("services_to_add"),
-                        services_to_remove=rec.get("services_to_remove"),
-                        services_to_replace=rec.get("services_to_replace"),
-                        connections_to_add=rec.get("connections_to_add"),
-                        connections_to_remove=rec.get("connections_to_remove")
-                    ))
-                
+                    recommendations.append(
+                        ArchitectureRecommendation(
+                            id=rec.get("id", f"rec-{idx+1}"),
+                            category=rec.get("category", "performance"),
+                            severity=rec.get("severity", "medium"),
+                            title=rec.get("title", "Recommendation"),
+                            description=rec.get("description", ""),
+                            action=rec.get("action", ""),
+                            action_type=rec.get("action_type", "add"),
+                            services_to_add=rec.get("services_to_add"),
+                            services_to_remove=rec.get("services_to_remove"),
+                            services_to_replace=rec.get("services_to_replace"),
+                            connections_to_add=rec.get("connections_to_add"),
+                            connections_to_remove=rec.get("connections_to_remove"),
+                        )
+                    )
+
                 return AnalyzeArchitectureResponse(
                     success=True,
                     needs_description=False,
                     inferred_purpose=inferred_purpose,
                     recommendations=recommendations,
-                    message=f"Diana analyzed your architecture and found {len(recommendations)} recommendations"
+                    message=f"Diana analyzed your architecture and found {len(recommendations)} recommendations",
                 )
             except json.JSONDecodeError:
                 pass
-        
+
         # Fallback if parsing fails
         return AnalyzeArchitectureResponse(
             success=True,
@@ -3899,7 +4729,7 @@ Be specific to THIS architecture. Mix different action types based on what would
                     title="Add Cloud Monitoring",
                     description="Your architecture lacks observability. Add Cloud Monitoring for metrics and alerting.",
                     action="Add Cloud Monitoring service and connect it to your main services.",
-                    services_to_add=["cloud_monitoring"]
+                    services_to_add=["cloud_monitoring"],
                 ),
                 ArchitectureRecommendation(
                     id="rec-2",
@@ -3908,19 +4738,19 @@ Be specific to THIS architecture. Mix different action types based on what would
                     title="Add Secret Manager",
                     description="Securely manage API keys and credentials with Secret Manager.",
                     action="Add Secret Manager for credential management.",
-                    services_to_add=["secret_manager"]
-                )
+                    services_to_add=["secret_manager"],
+                ),
             ],
-            message="Diana provided general recommendations. Add a project description for more specific advice."
+            message="Diana provided general recommendations. Add a project description for more specific advice.",
         )
-        
+
     except Exception as e:
-        print(f"❌ Error analyzing architecture: {e}")
+        logger.error(f"❌ Error analyzing architecture: {e}")
         import traceback
+
         traceback.print_exc()
         return AnalyzeArchitectureResponse(
-            success=False,
-            message=f"Analysis failed: {str(e)}"
+            success=False, message=f"Analysis failed: {str(e)}"
         )
 
 
@@ -3935,13 +4765,17 @@ class ApplyRecommendationRequest(BaseModel):
     connections_to_add: Optional[List[Dict]] = None
     connections_to_remove: Optional[List[Dict]] = None
 
+
 class ApplyRecommendationResponse(BaseModel):
     success: bool
     updated_shapes: List[Dict] = []
     updated_connections: List[Dict] = []
     message: str
 
-@app.post("/api/architecture/apply-recommendation", response_model=ApplyRecommendationResponse)
+
+@app.post(
+    "/api/architecture/apply-recommendation", response_model=ApplyRecommendationResponse
+)
 async def apply_recommendation(data: ApplyRecommendationRequest):
     """
     Apply a recommendation to an architecture - adds services and connections.
@@ -3953,22 +4787,20 @@ async def apply_recommendation(data: ApplyRecommendationRequest):
             arch_id = int(data.architecture_id)
         except ValueError:
             return ApplyRecommendationResponse(
-                success=False,
-                message="Invalid architecture ID"
+                success=False, message="Invalid architecture ID"
             )
-        
+
         # Fetch current architecture
         architecture = db.get_designer_architecture(arch_id, data.user_email)
-        
+
         if not architecture:
             return ApplyRecommendationResponse(
-                success=False,
-                message="Architecture not found"
+                success=False, message="Architecture not found"
             )
-        
+
         shapes = list(architecture.get("shapes", []))
         connections = list(architecture.get("connections", []))
-        
+
         # Find rightmost and bottom positions for new services
         max_x = 150
         max_y = 150
@@ -3977,11 +4809,11 @@ async def apply_recommendation(data: ApplyRecommendationRequest):
                 max_x = shape.get("x", 0)
             if shape.get("y", 0) > max_y:
                 max_y = shape.get("y", 0)
-        
+
         new_shapes = []
         new_connections = []
         removed_shape_ids = []
-        
+
         # Handle REMOVE action - remove services
         if data.services_to_remove:
             for service_key in data.services_to_remove:
@@ -3989,10 +4821,14 @@ async def apply_recommendation(data: ApplyRecommendationRequest):
                 for shape in shapes[:]:  # Iterate over copy
                     shape_name = shape.get("cloudIcon", {}).get("name", "").lower()
                     shape_text = shape.get("text", "").lower()
-                    if service_key_lower in shape_name or service_key_lower in shape_text or shape_name in service_key_lower:
+                    if (
+                        service_key_lower in shape_name
+                        or service_key_lower in shape_text
+                        or shape_name in service_key_lower
+                    ):
                         shape["isRemoved"] = True  # Mark for visual indication
                         removed_shape_ids.append(shape["id"])
-        
+
         # Handle REPLACE action - replace one service with another
         if data.services_to_replace:
             for old_service, new_service in data.services_to_replace.items():
@@ -4000,51 +4836,66 @@ async def apply_recommendation(data: ApplyRecommendationRequest):
                 for shape in shapes:
                     shape_name = shape.get("cloudIcon", {}).get("name", "").lower()
                     shape_text = shape.get("text", "").lower()
-                    if old_service_lower in shape_name or old_service_lower in shape_text:
+                    if (
+                        old_service_lower in shape_name
+                        or old_service_lower in shape_text
+                    ):
                         # Get new service info
-                        new_service_info = ALL_SERVICES.get(new_service, {
-                            "name": new_service.replace("_", " ").title(),
-                            "category": shape.get("cloudIcon", {}).get("category", "General"),
-                            "icon": "cloud_generic.svg"
-                        })
+                        new_service_info = ALL_SERVICES.get(
+                            new_service,
+                            {
+                                "name": new_service.replace("_", " ").title(),
+                                "category": shape.get("cloudIcon", {}).get(
+                                    "category", "General"
+                                ),
+                                "icon": "cloud_generic.svg",
+                            },
+                        )
                         is_external = new_service_info.get("external", False)
                         icon_file = new_service_info.get("icon", "cloud_generic.svg")
-                        icon_path = f"/logo-cloud/{icon_file}" if is_external else f"/logo-cloud/gcp_svg/{icon_file}"
-                        
+                        icon_path = (
+                            f"/logo-cloud/{icon_file}"
+                            if is_external
+                            else f"/logo-cloud/gcp_svg/{icon_file}"
+                        )
+
                         # Update the shape in place
                         shape["cloudIcon"] = {
                             "name": new_service_info["name"],
                             "category": new_service_info["category"],
                             "provider": "external" if is_external else "gcp",
-                            "path": icon_path
+                            "path": icon_path,
                         }
                         shape["text"] = new_service_info["name"]
                         shape["isReplaced"] = True  # Mark for visual indication
                         break
-        
+
         # Handle ADD action - add new services
         if data.services_to_add:
             for idx, service_key in enumerate(data.services_to_add):
                 # Get service info
-                service_info = ALL_SERVICES.get(service_key, {
-                    "name": service_key.replace("_", " ").title(),
-                    "category": "General",
-                    "icon": "cloud_generic.svg"
-                })
-                
+                service_info = ALL_SERVICES.get(
+                    service_key,
+                    {
+                        "name": service_key.replace("_", " ").title(),
+                        "category": "General",
+                        "icon": "cloud_generic.svg",
+                    },
+                )
+
                 is_external = service_info.get("external", False)
                 icon_file = service_info.get("icon", "cloud_generic.svg")
                 if is_external:
                     icon_path = f"/logo-cloud/{icon_file}"
                 else:
                     icon_path = f"/logo-cloud/gcp_svg/{icon_file}"
-                
+
                 # Position new service
                 new_x = max_x + 200
                 new_y = 150 + (idx * 180)
-                
+
                 shape_id = f"diana-rec-{service_key}-{uuid.uuid4().hex[:8]}"
-                
+
                 new_shape = {
                     "id": shape_id,
                     "type": "cloud-icon",
@@ -4056,50 +4907,65 @@ async def apply_recommendation(data: ApplyRecommendationRequest):
                         "name": service_info["name"],
                         "category": service_info["category"],
                         "provider": "external" if is_external else "gcp",
-                        "path": icon_path
+                        "path": icon_path,
                     },
                     "text": service_info["name"],
-                    "isNew": True  # Flag for animation
+                    "isNew": True,  # Flag for animation
                 }
-                
+
                 new_shapes.append(new_shape)
-        
+
         # Add new connections
         if data.connections_to_add:
             for conn in data.connections_to_add:
                 # Find source and target shape IDs
                 from_key = conn.get("from", "")
                 to_key = conn.get("to", "")
-                
+
                 from_id = None
                 to_id = None
-                
+
                 # Search in existing and new shapes
                 all_shapes = shapes + new_shapes
                 for shape in all_shapes:
-                    shape_key = shape.get("cloudIcon", {}).get("name", "").lower().replace(" ", "_")
+                    shape_key = (
+                        shape.get("cloudIcon", {})
+                        .get("name", "")
+                        .lower()
+                        .replace(" ", "_")
+                    )
                     shape_text = shape.get("text", "").lower().replace(" ", "_")
-                    
-                    if from_key.lower() in shape_key or from_key.lower() in shape_text or shape_key in from_key.lower():
+
+                    if (
+                        from_key.lower() in shape_key
+                        or from_key.lower() in shape_text
+                        or shape_key in from_key.lower()
+                    ):
                         from_id = shape["id"]
-                    if to_key.lower() in shape_key or to_key.lower() in shape_text or shape_key in to_key.lower():
+                    if (
+                        to_key.lower() in shape_key
+                        or to_key.lower() in shape_text
+                        or shape_key in to_key.lower()
+                    ):
                         to_id = shape["id"]
-                
+
                 if from_id and to_id:
-                    new_connections.append({
-                        "id": f"conn-diana-{uuid.uuid4().hex[:8]}",
-                        "from": from_id,
-                        "to": to_id,
-                        "type": "curved",
-                        "style": "dashed",
-                        "color": "#10b981",  # Green for new connections
-                        "width": 2,
-                        "startMarker": "none",
-                        "endMarker": "arrow",
-                        "animated": True,
-                        "isNew": True
-                    })
-        
+                    new_connections.append(
+                        {
+                            "id": f"conn-diana-{uuid.uuid4().hex[:8]}",
+                            "from": from_id,
+                            "to": to_id,
+                            "type": "curved",
+                            "style": "dashed",
+                            "color": "#10b981",  # Green for new connections
+                            "width": 2,
+                            "startMarker": "none",
+                            "endMarker": "arrow",
+                            "animated": True,
+                            "isNew": True,
+                        }
+                    )
+
         # Build message based on actions taken
         actions = []
         if new_shapes:
@@ -4110,22 +4976,21 @@ async def apply_recommendation(data: ApplyRecommendationRequest):
             actions.append(f"replaced {len(data.services_to_replace)} service(s)")
         if new_connections:
             actions.append(f"added {len(new_connections)} connection(s)")
-        
+
         message = "Applied: " + ", ".join(actions) if actions else "No changes made"
-        
+
         # Return updated architecture (not saved yet - just for preview)
         return ApplyRecommendationResponse(
             success=True,
             updated_shapes=shapes + new_shapes,
             updated_connections=connections + new_connections,
-            message=message
+            message=message,
         )
-        
+
     except Exception as e:
-        print(f"❌ Error applying recommendation: {e}")
+        logger.error(f"❌ Error applying recommendation: {e}")
         return ApplyRecommendationResponse(
-            success=False,
-            message=f"Failed to apply recommendation: {str(e)}"
+            success=False, message=f"Failed to apply recommendation: {str(e)}"
         )
 
 
@@ -4134,6 +4999,7 @@ class SaveArchitectureChangesRequest(BaseModel):
     architecture_id: str
     shapes: List[Dict]
     connections: List[Dict]
+
 
 @app.post("/api/architecture/save-changes")
 async def save_architecture_changes(data: SaveArchitectureChangesRequest):
@@ -4146,32 +5012,33 @@ async def save_architecture_changes(data: SaveArchitectureChangesRequest):
             arch_id = int(data.architecture_id)
         except ValueError:
             raise HTTPException(status_code=400, detail="Invalid architecture ID")
-        
+
         # Get current architecture to preserve name
         architecture = db.get_designer_architecture(arch_id, data.user_email)
-        
+
         if not architecture:
             raise HTTPException(status_code=404, detail="Architecture not found")
-        
+
         # Update the architecture
         db.update_designer_architecture(
             architecture_id=arch_id,
             user_email=data.user_email,
             name=architecture.get("name", "Updated Architecture"),
             shapes=data.shapes,
-            connections=data.connections
+            connections=data.connections,
         )
-        
+
         return {"success": True, "message": "Architecture saved successfully"}
-        
+
     except Exception as e:
-        print(f"❌ Error saving architecture: {e}")
+        logger.error(f"❌ Error saving architecture: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
 # ============================================
 # DESIGN CENTER / TERRAFORM GENERATION ENDPOINTS
 # ============================================
+
 
 class GenerateTerraformRequest(BaseModel):
     architecture: Dict
@@ -4183,9 +5050,11 @@ class GenerateTerraformRequest(BaseModel):
     location: str = "us-central1"
     space: str = "default-space"
 
+
 class TerraformFileUpdate(BaseModel):
     path: str
     content: str
+
 
 class UpdateTerraformRequest(BaseModel):
     files: List[TerraformFileUpdate]
@@ -4214,7 +5083,9 @@ def _infer_project_id(service_account_json: Optional[str]) -> Optional[str]:
 
 
 def _get_design_center_creds() -> tuple[Optional[str], Optional[str]]:
-    service_account_json = os.getenv("GOOGLE_APPLICATION_CREDENTIALS") or os.getenv("GCS_SERVICE_ACCOUNT_PATH")
+    service_account_json = os.getenv("GOOGLE_APPLICATION_CREDENTIALS") or os.getenv(
+        "GCS_SERVICE_ACCOUNT_PATH"
+    )
     project = os.getenv("GCP_PROJECT_ID")
     if not project:
         project = _infer_project_id(service_account_json)
@@ -4225,7 +5096,7 @@ def _get_design_center_creds() -> tuple[Optional[str], Optional[str]]:
 async def generate_terraform_endpoint(data: GenerateTerraformRequest):
     """
     Generate Terraform files from canvas architecture.
-    
+
     If use_design_center is True, deploys to GCP App Design Center and retrieves
     auto-generated Terraform. Otherwise, generates mock Terraform locally.
     """
@@ -4233,26 +5104,28 @@ async def generate_terraform_endpoint(data: GenerateTerraformRequest):
         if data.use_design_center:
             # Use real Design Center API
             service_account_json, project = _get_design_center_creds()
-            
+
             if not service_account_json or not project:
                 raise HTTPException(
                     status_code=400,
-                    detail="Design Center requires GOOGLE_APPLICATION_CREDENTIALS and GCP_PROJECT_ID"
+                    detail="Design Center requires GOOGLE_APPLICATION_CREDENTIALS and GCP_PROJECT_ID",
                 )
-            
+
             if not data.service_account_email:
-                data.service_account_email = _infer_service_account_email(service_account_json)
+                data.service_account_email = _infer_service_account_email(
+                    service_account_json
+                )
             if not data.service_account_email:
                 raise HTTPException(
                     status_code=400,
-                    detail="service_account_email is required for Design Center deployment"
+                    detail="service_account_email is required for Design Center deployment",
                 )
-            
+
             client = DesignCenterClient(
                 service_account_json=service_account_json,
                 project=project,
             )
-            
+
             result, terraform_project = await deploy_and_generate_terraform(
                 client=client,
                 architecture=data.architecture,
@@ -4263,7 +5136,7 @@ async def generate_terraform_endpoint(data: GenerateTerraformRequest):
                 location=data.location,
                 space=data.space,
             )
-            
+
             return {
                 "success": True,
                 "source": "design_center",
@@ -4276,17 +5149,17 @@ async def generate_terraform_endpoint(data: GenerateTerraformRequest):
                 architecture=data.architecture,
                 name=data.name,
             )
-            
+
             return {
                 "success": True,
                 "source": "local_generator",
                 "terraform": terraform_project.to_dict(),
             }
-            
+
     except DesignCenterError as e:
         raise HTTPException(status_code=500, detail=str(e))
     except Exception as e:
-        print(f"❌ Error generating Terraform: {e}")
+        logger.error(f"❌ Error generating Terraform: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -4306,7 +5179,7 @@ async def preview_adc_config(data: GenerateTerraformRequest):
             location=data.location,
             space=data.space,
         )
-        
+
         return {
             "success": True,
             "config": config,
@@ -4314,7 +5187,7 @@ async def preview_adc_config(data: GenerateTerraformRequest):
             "connection_count": len(config.get("connections", [])),
         }
     except Exception as e:
-        print(f"❌ Error previewing ADC config: {e}")
+        logger.error(f"❌ Error previewing ADC config: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -4324,15 +5197,17 @@ async def list_shared_templates():
     List available GCP shared templates that can be used in architectures.
     """
     from design_center_integration import CANVAS_TO_ADC_TEMPLATES
-    
+
     templates = []
     for key, uri in CANVAS_TO_ADC_TEMPLATES.items():
-        templates.append({
-            "key": key,
-            "display_name": key.replace("_", " ").title(),
-            "uri": uri,
-        })
-    
+        templates.append(
+            {
+                "key": key,
+                "display_name": key.replace("_", " ").title(),
+                "uri": uri,
+            }
+        )
+
     return {
         "templates": templates,
         "count": len(templates),
@@ -4341,6 +5216,7 @@ async def list_shared_templates():
 
 # In-memory store for generated terraform (for editing)
 _terraform_sessions: Dict[str, Dict] = {}
+
 
 @app.post("/api/design-center/terraform-session")
 async def create_terraform_session(data: GenerateTerraformRequest):
@@ -4357,15 +5233,17 @@ async def create_terraform_session(data: GenerateTerraformRequest):
             if not service_account_json or not project:
                 raise HTTPException(
                     status_code=400,
-                    detail="Design Center requires GOOGLE_APPLICATION_CREDENTIALS and GCP_PROJECT_ID"
+                    detail="Design Center requires GOOGLE_APPLICATION_CREDENTIALS and GCP_PROJECT_ID",
                 )
 
             if not data.service_account_email:
-                data.service_account_email = _infer_service_account_email(service_account_json)
+                data.service_account_email = _infer_service_account_email(
+                    service_account_json
+                )
             if not data.service_account_email:
                 raise HTTPException(
                     status_code=400,
-                    detail="service_account_email is required for Design Center deployment"
+                    detail="service_account_email is required for Design Center deployment",
                 )
 
             client = DesignCenterClient(
@@ -4389,7 +5267,7 @@ async def create_terraform_session(data: GenerateTerraformRequest):
                 architecture=data.architecture,
                 name=data.name,
             )
-        
+
         session_id = str(uuid.uuid4())
         _terraform_sessions[session_id] = {
             "created_at": datetime.now().isoformat(),
@@ -4397,7 +5275,7 @@ async def create_terraform_session(data: GenerateTerraformRequest):
             "terraform": terraform_project.to_dict(),
             "files": {f.path: f.content for f in terraform_project.files},
         }
-        
+
         return {
             "success": True,
             "session_id": session_id,
@@ -4414,7 +5292,7 @@ async def get_terraform_session(session_id: str):
     """Get terraform session data."""
     if session_id not in _terraform_sessions:
         raise HTTPException(status_code=404, detail="Session not found")
-    
+
     session = _terraform_sessions[session_id]
     return {
         "success": True,
@@ -4429,13 +5307,13 @@ async def get_terraform_file(session_id: str, file_path: str):
     """Get a specific file from terraform session."""
     if session_id not in _terraform_sessions:
         raise HTTPException(status_code=404, detail="Session not found")
-    
+
     session = _terraform_sessions[session_id]
     files = session.get("files", {})
-    
+
     if file_path not in files:
         raise HTTPException(status_code=404, detail="File not found")
-    
+
     return {
         "success": True,
         "path": file_path,
@@ -4444,21 +5322,23 @@ async def get_terraform_file(session_id: str, file_path: str):
 
 
 @app.put("/api/design-center/terraform-session/{session_id}/file/{file_path:path}")
-async def update_terraform_file(session_id: str, file_path: str, content: str = Body(...)):
+async def update_terraform_file(
+    session_id: str, file_path: str, content: str = Body(...)
+):
     """Update a specific file in terraform session."""
     if session_id not in _terraform_sessions:
         raise HTTPException(status_code=404, detail="Session not found")
-    
+
     session = _terraform_sessions[session_id]
     session["files"][file_path] = content
     session["updated_at"] = datetime.now().isoformat()
-    
+
     # Update the terraform dict as well
     for f in session["terraform"]["files"]:
         if f["path"] == file_path:
             f["content"] = content
             break
-    
+
     return {
         "success": True,
         "path": file_path,
@@ -4471,7 +5351,7 @@ async def delete_terraform_session(session_id: str):
     """Delete a terraform session."""
     if session_id in _terraform_sessions:
         del _terraform_sessions[session_id]
-    
+
     return {"success": True, "message": "Session deleted"}
 
 

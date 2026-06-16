@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Palette, ArrowRight, Circle, Diamond, Minus, MoreHorizontal } from 'lucide-react';
+import { X, Palette, ArrowRight, Circle, Diamond, Minus } from 'lucide-react';
 
 export interface EdgeStyleConfig {
   strokeColor: string;

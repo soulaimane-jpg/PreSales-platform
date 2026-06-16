@@ -1,7 +1,7 @@
 'use client';
 
 import React, { ReactNode } from 'react';
-import { usePermissions, useHasPermission, useCan } from '@/hooks/usePermissions';
+import { usePermissions } from '@/hooks/usePermissions';
 import { ResourceType, ActionType } from '@/lib/database/schemas/rbac';
 import { Lock, AlertCircle } from 'lucide-react';
 

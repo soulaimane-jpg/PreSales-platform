@@ -10,7 +10,6 @@ import {
   Globe,
   Server,
   X,
-  ChevronRight,
   Check,
   AlertTriangle,
   Info,
@@ -126,7 +125,7 @@ export default function SecurityConfigurator({
     
     onApplySecurityLayer({
       authType: selectedAuthType,
-      flow: selectedFlow || undefined,
+      ...(selectedFlow ? { flow: selectedFlow } : {}),
       targetServices: selectedServices,
       options,
     });

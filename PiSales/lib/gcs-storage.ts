@@ -248,7 +248,7 @@ function sanitizeEmail(email: string): string {
 }
 
 // User base path: {user_email}/
-export function getUserBasePath(userEmail: string, platform: PlatformType = 'custom_platform'): string {
+export function getUserBasePath(userEmail: string, _platform: PlatformType = 'custom_platform'): string {
   return sanitizeEmail(userEmail);
 }
 
@@ -257,7 +257,7 @@ export function getUserBasePath(userEmail: string, platform: PlatformType = 'cus
 // =============================================================================
 
 // Tenant base path: tenants/{tenant_id}/
-export function getTenantBasePath(tenantId: string, platform: PlatformType = 'custom_platform'): string {
+export function getTenantBasePath(tenantId: string, _platform: PlatformType = 'custom_platform'): string {
   return `tenants/${tenantId}`;
 }
 
@@ -320,7 +320,7 @@ export function getImagesPath(userEmail: string, orgName: string, projectName: s
 // =============================================================================
 
 // Shared project path: shared/{org_name}/{project_name}/
-export function getSharedProjectPath(orgName: string, projectName: string, platform: PlatformType = 'custom_platform'): string {
+export function getSharedProjectPath(orgName: string, projectName: string, _platform: PlatformType = 'custom_platform'): string {
   const sanitizedOrg = sanitizeName(orgName);
   const sanitizedProject = sanitizeName(projectName);
   return `shared/${sanitizedOrg}/${sanitizedProject}`;
@@ -492,7 +492,7 @@ export async function createProjectFolders(
   orgName: string, 
   projectName: string,
   platform: PlatformType = 'custom_platform'
-): Promise<{ success: boolean; filesPath: string; imagesPath: string }> {
+): Promise<{ success: boolean; filesPath: string; imagesPath: string; error?: string }> {
   console.log('========================================');
   console.log('createProjectFolders called with:');
   console.log('  userEmail:', userEmail);
@@ -568,7 +568,6 @@ export async function uploadFile(
     const filename = `${sanitizedName}_${timestamp}${ext}`;
     const fullPath = `${destinationPath}/${filename}`;
     
-    const bucketName = getBucketName(platform);
     const file = getBucket(platform).file(fullPath);
     
     await file.save(buffer, {

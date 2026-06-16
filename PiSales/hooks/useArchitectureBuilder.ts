@@ -53,6 +53,52 @@ interface RemoveServiceAction {
 
 type ArchitectureAction = ThinkingAction | ClusterAction | ServiceAction | ConnectionAction | CompleteAction | RemoveConnectionAction | RemoveServiceAction;
 
+// Documentation / decision artifacts produced for the enterprise designer panels
+export interface DiagramArtifact {
+  id: string;
+  title: string;
+  type: string;
+  code: string;
+  timestamp: number;
+}
+
+export interface ApiSpecArtifact {
+  id: string;
+  title: string;
+  format: string;
+  version: string;
+  spec: string;
+  timestamp: number;
+}
+
+export interface K8sArtifact {
+  id: string;
+  name: string;
+  resourceType: string;
+  namespace?: string;
+  manifest: string;
+  timestamp: number;
+}
+
+export interface NoteArtifact {
+  id: string;
+  title: string;
+  type: string;
+  content: string;
+  context?: string;
+  decision?: string;
+  consequences?: string[];
+  timestamp: number;
+}
+
+export interface AppliedPattern {
+  id: string;
+  patternName: string;
+  category: string;
+  description: string;
+  appliedAt: number;
+}
+
 // Known service base keys for icon mapping
 const KNOWN_SERVICE_KEYS = [
   // GCP

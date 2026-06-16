@@ -32,10 +32,14 @@ class GcpAuditTool(Tool):
         # own audit filter so the LLM never has to author one.
         self._logging = GcpLoggingTool(settings=self.settings)
 
-    async def _run(self, tenant_id: Optional[str], inputs: Dict[str, Any]) -> ToolResult:
+    async def _run(
+        self, tenant_id: Optional[str], inputs: Dict[str, Any]
+    ) -> ToolResult:
         parts = ['logName:"cloudaudit.googleapis.com"']
         if inputs.get("actor"):
-            parts.append(f'protoPayload.authenticationInfo.principalEmail="{inputs["actor"]}"')
+            parts.append(
+                f'protoPayload.authenticationInfo.principalEmail="{inputs["actor"]}"'
+            )
         if inputs.get("resource_type"):
             parts.append(f'resource.type="{inputs["resource_type"]}"')
         flt = " AND ".join(parts)

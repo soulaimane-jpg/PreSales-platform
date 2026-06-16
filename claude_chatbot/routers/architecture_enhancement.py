@@ -18,7 +18,8 @@ router = APIRouter(tags=["architecture-enhancement"])
 async def get_architecture_templates(provider: str = None):
     """List available architecture templates, optionally filtered by provider."""
     try:
-        from architecture_enhancements import list_templates, get_template
+        from architecture_enhancements import list_templates
+
         templates = list_templates(provider)
         return {"templates": templates}
     except Exception as e:
@@ -29,10 +30,16 @@ async def get_architecture_templates(provider: str = None):
 async def get_architecture_template(template_id: str):
     """Get a specific architecture template with full nodes and edges."""
     try:
-        from architecture_enhancements import get_template, generate_action_tags_from_template
+        from architecture_enhancements import (
+            generate_action_tags_from_template,
+            get_template,
+        )
+
         tmpl = get_template(template_id)
         if not tmpl:
-            raise HTTPException(status_code=404, detail=f"Template '{template_id}' not found")
+            raise HTTPException(
+                status_code=404, detail=f"Template '{template_id}' not found"
+            )
         return {
             "template": tmpl,
             "action_tags": generate_action_tags_from_template(template_id),
@@ -48,6 +55,7 @@ async def validate_architecture(request: Dict = Body(...)):
     """Validate an architecture for completeness and correctness."""
     try:
         from architecture_enhancements import ArchitectureValidator
+
         nodes = request.get("nodes", [])
         edges = request.get("edges", [])
         provider = request.get("provider", "aws")
@@ -62,6 +70,7 @@ async def get_architecture_versions(session_id: str):
     """Get all architecture versions for a session."""
     try:
         from architecture_enhancements import ArchitectureVersioning
+
         versioning = ArchitectureVersioning()
         versions = versioning.get_versions(session_id)
         return {"session_id": session_id, "versions": versions, "count": len(versions)}
@@ -74,6 +83,7 @@ async def get_architecture_diff(session_id: str, v1: int = 1, v2: int = 2):
     """Get diff between two architecture versions."""
     try:
         from architecture_enhancements import ArchitectureVersioning
+
         versioning = ArchitectureVersioning()
         diff = versioning.diff(session_id, v1, v2)
         return diff
@@ -86,6 +96,7 @@ async def export_terraform(request: Dict = Body(...)):
     """Export architecture to Terraform HCL scaffold."""
     try:
         from architecture_enhancements import ArchitectureExporter
+
         nodes = request.get("nodes", [])
         edges = request.get("edges", [])
         provider = request.get("provider", "aws")
@@ -100,6 +111,7 @@ async def export_cloudformation(request: Dict = Body(...)):
     """Export architecture to CloudFormation YAML scaffold."""
     try:
         from architecture_enhancements import ArchitectureExporter
+
         nodes = request.get("nodes", [])
         edges = request.get("edges", [])
         cfn_code = ArchitectureExporter.to_cloudformation(nodes, edges)

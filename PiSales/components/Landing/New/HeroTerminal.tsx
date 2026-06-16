@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Terminal } from "./Terminal";
-import { Check, Cloud, Database, Globe, Lock, Server } from "lucide-react";
+import { Check, Database, Globe, Lock, Server } from "lucide-react";
 import { motion } from "framer-motion";
 
 export const HeroTerminal = () => {

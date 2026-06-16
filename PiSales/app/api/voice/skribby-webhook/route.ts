@@ -4,6 +4,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { verifySkribbyWebhook } from '@/lib/security/webhook-verify';
 
 export interface SkribbyWebhookPayload {
   event: 'bot.joined' | 'bot.left' | 'bot.error' | 'audio.ready' | 'participant.joined' | 'participant.left';
@@ -27,8 +28,16 @@ const activeSessions = new Map<string, {
 
 export async function POST(request: NextRequest) {
   try {
-    const payload: SkribbyWebhookPayload = await request.json();
-    
+    // Verify the request is genuinely from Skribby against the RAW body.
+    const rawBody = await request.text();
+    const verification = verifySkribbyWebhook(request.headers, rawBody);
+    if (!verification.valid) {
+      console.error('Rejected Skribby webhook:', verification.reason);
+      return NextResponse.json({ error: 'Invalid signature' }, { status: 401 });
+    }
+
+    const payload: SkribbyWebhookPayload = JSON.parse(rawBody);
+
     console.log('Skribby webhook received:', payload.event, payload.bot_id);
 
     const session = activeSessions.get(payload.bot_id) || {

@@ -1,7 +1,7 @@
 """
 Design Center Integration Module
 
-Bridges the Designer Canvas architecture to GCP App Design Center for 
+Bridges the Designer Canvas architecture to GCP App Design Center for
 Terraform generation. Converts canvas shapes/connections to ADC components
 and retrieves auto-generated Terraform files.
 """
@@ -10,17 +10,14 @@ import asyncio
 import json
 import os
 import re
-import tempfile
 import time
 import uuid
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from google.auth.transport.requests import AuthorizedSession
 from google.cloud import storage
 from google.oauth2 import service_account
-
 
 API_BASE = "https://designcenter.googleapis.com/v1alpha"
 CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
@@ -28,6 +25,7 @@ CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
 
 class DesignCenterError(Exception):
     """Design Center API error."""
+
     pass
 
 
@@ -39,27 +37,21 @@ CANVAS_TO_ADC_TEMPLATES = {
     "cloud_run": "projects/gcpdesigncenter/locations/us-central1/spaces/googlespace/sharedTemplates/1b5e09c8-780f-484e-b8ed-c7178f4e4342/revisions/r-4",
     "app_engine": "projects/gcpdesigncenter/locations/us-central1/spaces/googlespace/sharedTemplates/1b5e09c8-780f-484e-b8ed-c7178f4e4342/revisions/r-4",
     "cloud_functions": "projects/gcpdesigncenter/locations/us-central1/spaces/googlespace/sharedTemplates/1b5e09c8-780f-484e-b8ed-c7178f4e4342/revisions/r-4",
-    
     # Databases
     "cloud_sql": "projects/gcpdesigncenter/locations/us-central1/spaces/googlespace/sharedTemplates/45be1bc2-89bc-477b-9b5d-64c41ff3b146/revisions/r-4",
     "firestore": "projects/gcpdesigncenter/locations/us-central1/spaces/googlespace/sharedTemplates/19fab523-f5fd-4b7f-85f5-525b7d1c0db2/revisions/r-4",
     "bigtable": "projects/gcpdesigncenter/locations/us-central1/spaces/googlespace/sharedTemplates/969d4719-29d0-4343-adc0-c814989ac5bf/revisions/r-4",
     "spanner": "projects/gcpdesigncenter/locations/us-central1/spaces/googlespace/sharedTemplates/26cbe967-63f4-419c-b71d-f8b768c0bc61/revisions/r-4",
     "alloydb": "projects/gcpdesigncenter/locations/us-central1/spaces/googlespace/sharedTemplates/8334461a-111c-43c3-969f-53db88364962/revisions/r-4",
-    
     # Storage & Cache
     "cloud_storage": "projects/gcpdesigncenter/locations/us-central1/spaces/googlespace/sharedTemplates/4091786e-4547-4ab9-b510-b17834685912/revisions/r-4",
     "memorystore": "projects/gcpdesigncenter/locations/us-central1/spaces/googlespace/sharedTemplates/f034589d-3105-49ca-9398-e22415e96df4/revisions/r-4",
-    
     # Messaging
     "pub_sub": "projects/gcpdesigncenter/locations/us-central1/spaces/googlespace/sharedTemplates/2e7ea6a3-c235-4179-9f66-d1f33bdcf554/revisions/r-4",
-    
     # AI/ML
     "vertex_ai": "projects/gcpdesigncenter/locations/us-central1/spaces/googlespace/sharedTemplates/bb2398d9-999e-4a43-bc25-56c857e2ec18/revisions/r-4",
-    
     # Analytics
     "bigquery": "projects/gcpdesigncenter/locations/us-central1/spaces/googlespace/sharedTemplates/19fab523-f5fd-4b7f-85f5-525b7d1c0db2/revisions/r-4",
-    
     # Security
     "secret_manager": "projects/gcpdesigncenter/locations/us-central1/spaces/googlespace/sharedTemplates/33bdf948-a847-4f9d-b514-0b3ad17eefff/revisions/r-4",
     "iam": "projects/gcpdesigncenter/locations/us-central1/spaces/googlespace/sharedTemplates/64f28f7c-92c7-4c8f-aa77-b0cab03fd6a5/revisions/r-4",
@@ -69,11 +61,12 @@ CANVAS_TO_ADC_TEMPLATES = {
 @dataclass
 class TerraformFile:
     """Represents a Terraform file."""
+
     path: str
     name: str
     content: str
     language: str = "hcl"
-    
+
     def to_dict(self) -> Dict[str, Any]:
         return {
             "path": self.path,
@@ -83,32 +76,33 @@ class TerraformFile:
         }
 
 
-@dataclass  
+@dataclass
 class TerraformProject:
     """Collection of Terraform files."""
+
     files: List[TerraformFile] = field(default_factory=list)
     root_path: str = ""
-    
+
     def to_dict(self) -> Dict[str, Any]:
         return {
             "rootPath": self.root_path,
             "files": [f.to_dict() for f in self.files],
             "fileTree": self._build_tree(),
         }
-    
+
     def _build_tree(self) -> List[Dict[str, Any]]:
         """Build a hierarchical file tree structure."""
         tree: Dict[str, Any] = {}
-        
+
         for f in self.files:
             parts = f.path.split("/")
             current = tree
-            
+
             for i, part in enumerate(parts[:-1]):
                 if part not in current:
                     current[part] = {"__type": "folder", "__children": {}}
                 current = current[part]["__children"]
-            
+
             filename = parts[-1]
             current[filename] = {
                 "__type": "file",
@@ -116,48 +110,54 @@ class TerraformProject:
                 "__name": f.name,
                 "__language": f.language,
             }
-        
+
         def convert_to_list(node: Dict, path: str = "") -> List[Dict[str, Any]]:
             result = []
             for name, value in sorted(node.items()):
                 if name.startswith("__"):
                     continue
-                    
+
                 full_path = f"{path}/{name}" if path else name
-                
+
                 if value.get("__type") == "folder":
-                    result.append({
-                        "type": "folder",
-                        "name": name,
-                        "path": full_path,
-                        "children": convert_to_list(value["__children"], full_path),
-                    })
+                    result.append(
+                        {
+                            "type": "folder",
+                            "name": name,
+                            "path": full_path,
+                            "children": convert_to_list(value["__children"], full_path),
+                        }
+                    )
                 else:
-                    result.append({
-                        "type": "file",
-                        "name": name,
-                        "path": value["__path"],
-                        "language": value.get("__language", "hcl"),
-                    })
+                    result.append(
+                        {
+                            "type": "file",
+                            "name": name,
+                            "path": value["__path"],
+                            "language": value.get("__language", "hcl"),
+                        }
+                    )
             return result
-        
+
         return convert_to_list(tree)
 
 
 class DesignCenterClient:
     """Client for GCP Application Design Center API."""
-    
+
     def __init__(
-        self, 
+        self,
         service_account_json: Optional[str] = None,
         project: Optional[str] = None,
     ):
-        self.service_account_json = service_account_json or os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
+        self.service_account_json = service_account_json or os.getenv(
+            "GOOGLE_APPLICATION_CREDENTIALS"
+        )
         self.project = project or os.getenv("GCP_PROJECT_ID")
         self._session: Optional[AuthorizedSession] = None
         self._storage_client: Optional[storage.Client] = None
         self._credentials = None
-        
+
     @property
     def session(self) -> AuthorizedSession:
         if self._session is None:
@@ -169,7 +169,7 @@ class DesignCenterClient:
             )
             self._session = AuthorizedSession(self._credentials)
         return self._session
-    
+
     @property
     def storage_client(self) -> storage.Client:
         if self._storage_client is None:
@@ -180,7 +180,7 @@ class DesignCenterClient:
             else:
                 self._storage_client = storage.Client()
         return self._storage_client
-    
+
     def _api_request(
         self,
         method: str,
@@ -191,22 +191,26 @@ class DesignCenterClient:
     ) -> Optional[Dict[str, Any]]:
         if not path.startswith("/"):
             path = f"/{path}"
-        
+
         url = f"{API_BASE}{path}"
-        resp = self.session.request(method, url, params=params, json=body, timeout=timeout_s)
-        
+        resp = self.session.request(
+            method, url, params=params, json=body, timeout=timeout_s
+        )
+
         if resp.status_code >= 400:
-            raise DesignCenterError(f"{method} {url} failed: {resp.status_code} {resp.text}")
-        
+            raise DesignCenterError(
+                f"{method} {url} failed: {resp.status_code} {resp.text}"
+            )
+
         if not resp.content:
             return None
-        
+
         content_type = resp.headers.get("content-type", "")
         if "application/json" not in content_type:
             raise DesignCenterError(f"Unexpected content-type: {content_type}")
-        
+
         return resp.json()
-    
+
     def _wait_operation(
         self,
         operation_name: str,
@@ -215,24 +219,28 @@ class DesignCenterClient:
     ) -> Dict[str, Any]:
         if operation_name.startswith("/"):
             operation_name = operation_name[1:]
-        
+
         deadline = time.time() + timeout_s
-        
+
         while True:
             op = self._api_request("GET", f"/{operation_name}")
             if not op:
-                raise DesignCenterError(f"Operation GET returned empty: {operation_name}")
-            
+                raise DesignCenterError(
+                    f"Operation GET returned empty: {operation_name}"
+                )
+
             if op.get("done") is True:
                 if "error" in op:
-                    raise DesignCenterError(f"Operation failed: {json.dumps(op['error'], indent=2)}")
+                    raise DesignCenterError(
+                        f"Operation failed: {json.dumps(op['error'], indent=2)}"
+                    )
                 return op
-            
+
             if time.time() > deadline:
                 raise TimeoutError(f"Timed out waiting for operation: {operation_name}")
-            
+
             time.sleep(poll_interval_s)
-    
+
     def create_template(
         self,
         location: str,
@@ -251,7 +259,7 @@ class DesignCenterClient:
             params={"applicationTemplateId": template_id},
             body=body,
         )
-    
+
     def add_component(
         self,
         location: str,
@@ -268,14 +276,14 @@ class DesignCenterClient:
         }
         if parameters:
             body["parameters"] = [{"key": k, "value": v} for k, v in parameters.items()]
-        
+
         return self._api_request(
             "POST",
             f"/projects/{self.project}/locations/{location}/spaces/{space}/applicationTemplates/{template_id}/components",
             params={"componentId": component_id},
             body=body,
         )
-    
+
     def add_connection(
         self,
         location: str,
@@ -292,13 +300,15 @@ class DesignCenterClient:
             params={"connectionId": connection_id},
             body=body,
         )
-    
-    def commit_template(self, location: str, space: str, template_id: str) -> Dict[str, Any]:
+
+    def commit_template(
+        self, location: str, space: str, template_id: str
+    ) -> Dict[str, Any]:
         return self._api_request(
             "POST",
             f"/projects/{self.project}/locations/{location}/spaces/{space}/applicationTemplates/{template_id}:commit",
         )
-    
+
     def generate_terraform(
         self,
         location: str,
@@ -309,13 +319,13 @@ class DesignCenterClient:
         body: Dict[str, Any] = {"iacFormat": "TERRAFORM"}
         if gcs_uri:
             body["artifactLocation"] = {"gcsUri": gcs_uri}
-        
+
         return self._api_request(
             "POST",
             f"/projects/{self.project}/locations/{location}/spaces/{space}/applicationTemplates/{template_id}:generate",
             body=body,
         )
-    
+
     def create_application(
         self,
         location: str,
@@ -344,7 +354,7 @@ class DesignCenterClient:
             params={"applicationId": application_id},
             body=body,
         )
-    
+
     def preview_application(
         self,
         location: str,
@@ -360,37 +370,39 @@ class DesignCenterClient:
         if data and "name" in data:
             return self._wait_operation(data["name"], timeout_s=timeout_s)
         return data
-    
-    def get_application(self, location: str, space: str, application_id: str) -> Dict[str, Any]:
+
+    def get_application(
+        self, location: str, space: str, application_id: str
+    ) -> Dict[str, Any]:
         return self._api_request(
             "GET",
             f"/projects/{self.project}/locations/{location}/spaces/{space}/applications/{application_id}",
         )
-    
+
     def download_terraform_from_gcs(self, gcs_uri: str) -> TerraformProject:
         """Download Terraform files from GCS and return as TerraformProject."""
         if not gcs_uri.startswith("gs://"):
             raise ValueError(f"Invalid GCS URI: {gcs_uri}")
-        
+
         parts = gcs_uri[5:].split("/", 1)
         bucket_name = parts[0]
         prefix = parts[1] if len(parts) > 1 else ""
-        
+
         bucket = self.storage_client.bucket(bucket_name)
         blobs = list(bucket.list_blobs(prefix=prefix))
-        
+
         files = []
         for blob in blobs:
             if blob.name.endswith("/"):
                 continue
-            
+
             relative_path = blob.name
             if prefix:
-                relative_path = blob.name[len(prefix):].lstrip("/")
-            
+                relative_path = blob.name[len(prefix) :].lstrip("/")
+
             content = blob.download_as_text()
             name = relative_path.split("/")[-1]
-            
+
             # Determine language
             language = "hcl"
             if name.endswith(".json"):
@@ -399,21 +411,23 @@ class DesignCenterClient:
                 language = "yaml"
             elif name.endswith(".md"):
                 language = "markdown"
-            
-            files.append(TerraformFile(
-                path=relative_path,
-                name=name,
-                content=content,
-                language=language,
-            ))
-        
+
+            files.append(
+                TerraformFile(
+                    path=relative_path,
+                    name=name,
+                    content=content,
+                    language=language,
+                )
+            )
+
         return TerraformProject(files=files, root_path=gcs_uri)
 
 
 def _normalize_service_key(key: str) -> str:
     """Normalize service key to match ADC template mapping."""
     key = key.lower().replace("-", "_").replace(" ", "_")
-    
+
     # Common aliases
     aliases = {
         "gcs": "cloud_storage",
@@ -432,7 +446,7 @@ def _normalize_service_key(key: str) -> str:
         "run": "cloud_run",
         "secrets": "secret_manager",
     }
-    
+
     return aliases.get(key, key)
 
 
@@ -447,7 +461,7 @@ def convert_canvas_to_adc(
 ) -> Dict[str, Any]:
     """
     Convert canvas architecture to ADC deployment config.
-    
+
     Args:
         architecture: Canvas architecture with shapes and connections
         template_id: ID for the ADC template
@@ -456,55 +470,61 @@ def convert_canvas_to_adc(
         description: Description
         location: GCP location
         space: ADC space
-        
+
     Returns:
         ADC deployment configuration
     """
     shapes = architecture.get("shapes", [])
     connections = architecture.get("connections", [])
-    
+
     # Build component list from shapes
     components = []
     shape_to_component: Dict[str, str] = {}
-    
+
     for shape in shapes:
         if shape.get("type") != "cloud-icon":
             continue
-        
+
         cloud_icon = shape.get("cloudIcon", {})
         service_key = _normalize_service_key(cloud_icon.get("name", ""))
-        
+
         # Skip if not a supported ADC template
         if service_key not in CANVAS_TO_ADC_TEMPLATES:
             continue
-        
+
         shape_id = shape.get("id", "")
         component_id = f"comp-{service_key}-{uuid.uuid4().hex[:6]}"
         shape_to_component[shape_id] = component_id
-        
-        components.append({
-            "component_id": component_id,
-            "display_name": shape.get("text", service_key.replace("_", " ").title()),
-            "shared_template_revision_uri": CANVAS_TO_ADC_TEMPLATES[service_key],
-            "parameters": {},
-        })
-    
+
+        components.append(
+            {
+                "component_id": component_id,
+                "display_name": shape.get(
+                    "text", service_key.replace("_", " ").title()
+                ),
+                "shared_template_revision_uri": CANVAS_TO_ADC_TEMPLATES[service_key],
+                "parameters": {},
+            }
+        )
+
     # Build connection list
     adc_connections = []
     for conn in connections:
         from_id = conn.get("from") or conn.get("source", "")
         to_id = conn.get("to") or conn.get("target", "")
-        
+
         from_component = shape_to_component.get(from_id)
         to_component = shape_to_component.get(to_id)
-        
+
         if from_component and to_component:
-            adc_connections.append({
-                "source_component_id": from_component,
-                "connection_id": f"conn-{uuid.uuid4().hex[:6]}",
-                "destination_component_id": to_component,
-            })
-    
+            adc_connections.append(
+                {
+                    "source_component_id": from_component,
+                    "connection_id": f"conn-{uuid.uuid4().hex[:6]}",
+                    "destination_component_id": to_component,
+                }
+            )
+
     return {
         "template_id": template_id,
         "template_display_name": display_name,
@@ -531,7 +551,7 @@ async def deploy_and_generate_terraform(
 ) -> Tuple[Dict[str, Any], TerraformProject]:
     """
     Full workflow: deploy architecture to ADC and retrieve generated Terraform.
-    
+
     Returns:
         Tuple of (deployment_result, terraform_project)
     """
@@ -539,7 +559,7 @@ async def deploy_and_generate_terraform(
     timestamp = int(time.time())
     template_id = f"tpl-{template_name}-{timestamp}"
     application_id = f"app-{template_name}-{timestamp}"
-    
+
     # Convert canvas to ADC config
     config = convert_canvas_to_adc(
         architecture=architecture,
@@ -549,14 +569,14 @@ async def deploy_and_generate_terraform(
         location=location,
         space=space,
     )
-    
+
     result = {
         "template_id": template_id,
         "application_id": application_id,
         "status": "pending",
         "steps": [],
     }
-    
+
     try:
         # 1. Create template
         result["steps"].append({"step": "create_template", "status": "running"})
@@ -570,10 +590,12 @@ async def deploy_and_generate_terraform(
         )
         result["steps"][-1]["status"] = "completed"
         result["steps"][-1]["result"] = template_result
-        
+
         # 2. Add components
         for comp in config["components"]:
-            result["steps"].append({"step": f"add_component:{comp['component_id']}", "status": "running"})
+            result["steps"].append(
+                {"step": f"add_component:{comp['component_id']}", "status": "running"}
+            )
             await asyncio.to_thread(
                 client.add_component,
                 location=location,
@@ -585,10 +607,12 @@ async def deploy_and_generate_terraform(
                 parameters=comp.get("parameters"),
             )
             result["steps"][-1]["status"] = "completed"
-        
+
         # 3. Add connections
         for conn in config["connections"]:
-            result["steps"].append({"step": f"add_connection:{conn['connection_id']}", "status": "running"})
+            result["steps"].append(
+                {"step": f"add_connection:{conn['connection_id']}", "status": "running"}
+            )
             dest_uri = f"projects/{client.project}/locations/{location}/spaces/{space}/applicationTemplates/{template_id}/components/{conn['destination_component_id']}"
             await asyncio.to_thread(
                 client.add_connection,
@@ -600,7 +624,7 @@ async def deploy_and_generate_terraform(
                 destination_component_uri=dest_uri,
             )
             result["steps"][-1]["status"] = "completed"
-        
+
         # 4. Commit template
         result["steps"].append({"step": "commit_template", "status": "running"})
         await asyncio.to_thread(
@@ -610,7 +634,7 @@ async def deploy_and_generate_terraform(
             template_id=template_id,
         )
         result["steps"][-1]["status"] = "completed"
-        
+
         # 5. Generate Terraform
         result["steps"].append({"step": "generate_terraform", "status": "running"})
         gen_result = await asyncio.to_thread(
@@ -621,12 +645,14 @@ async def deploy_and_generate_terraform(
         )
         result["steps"][-1]["status"] = "completed"
         result["steps"][-1]["result"] = gen_result
-        
+
         # 6. Create application
         result["steps"].append({"step": "create_application", "status": "running"})
         template_revision = f"projects/{client.project}/locations/{location}/spaces/{space}/applicationTemplates/{template_id}/revisions/r-1"
-        service_account_uri = f"projects/{client.project}/serviceAccounts/{service_account_email}"
-        
+        service_account_uri = (
+            f"projects/{client.project}/serviceAccounts/{service_account_email}"
+        )
+
         await asyncio.to_thread(
             client.create_application,
             location=location,
@@ -640,7 +666,7 @@ async def deploy_and_generate_terraform(
             deployment_region=deployment_region,
         )
         result["steps"][-1]["status"] = "completed"
-        
+
         # 7. Preview to get Terraform location
         result["steps"].append({"step": "preview_application", "status": "running"})
         preview_result = await asyncio.to_thread(
@@ -651,28 +677,28 @@ async def deploy_and_generate_terraform(
         )
         result["steps"][-1]["status"] = "completed"
         result["steps"][-1]["result"] = preview_result
-        
+
         # 8. Extract Terraform files
         result["steps"].append({"step": "download_terraform", "status": "running"})
         terraform_project = TerraformProject(files=[], root_path="")
-        
+
         preview_response = preview_result.get("response", {})
         preview_data = preview_response.get("preview", {})
         tf_blueprint = preview_data.get("terraformBlueprint", {})
         gcs_source = tf_blueprint.get("gcsSource", "")
-        
+
         if gcs_source:
             terraform_project = await asyncio.to_thread(
                 client.download_terraform_from_gcs,
                 gcs_source,
             )
-        
+
         result["steps"][-1]["status"] = "completed"
         result["status"] = "completed"
         result["terraform_gcs_uri"] = gcs_source
-        
+
         return result, terraform_project
-        
+
     except Exception as e:
         result["status"] = "failed"
         result["error"] = str(e)
@@ -682,18 +708,19 @@ async def deploy_and_generate_terraform(
         raise DesignCenterError(f"Deployment failed: {str(e)}") from e
 
 
-def generate_mock_terraform(architecture: Dict[str, Any], name: str = "architecture") -> TerraformProject:
+def generate_mock_terraform(
+    architecture: Dict[str, Any], name: str = "architecture"
+) -> TerraformProject:
     """
     Generate mock Terraform files for demo/testing when ADC is not available.
     This creates realistic Terraform based on the canvas architecture.
     """
     shapes = architecture.get("shapes", [])
-    connections = architecture.get("connections", [])
-    
+
     files = []
-    
+
     # main.tf - Provider and locals
-    main_tf = '''# Generated by PiSales Design Center Integration
+    main_tf = """# Generated by PiSales Design Center Integration
 # Architecture: {name}
 
 terraform {{
@@ -728,12 +755,12 @@ locals {{
     created_by  = "pisales-design-center"
   }}
 }}
-'''.format(name=name)
-    
+""".format(name=name)
+
     files.append(TerraformFile(path="main.tf", name="main.tf", content=main_tf))
-    
+
     # variables.tf
-    variables_tf = '''# Input Variables
+    variables_tf = """# Input Variables
 
 variable "project_id" {
   description = "GCP Project ID"
@@ -757,24 +784,26 @@ variable "network_name" {
   type        = string
   default     = "main-vpc"
 }
-'''
-    files.append(TerraformFile(path="variables.tf", name="variables.tf", content=variables_tf))
-    
+"""
+    files.append(
+        TerraformFile(path="variables.tf", name="variables.tf", content=variables_tf)
+    )
+
     # Generate resource files based on shapes
     resources_content = "# Generated Resources\n\n"
     outputs_content = "# Outputs\n\n"
-    
+
     for shape in shapes:
         if shape.get("type") != "cloud-icon":
             continue
-            
+
         cloud_icon = shape.get("cloudIcon", {})
         service_key = _normalize_service_key(cloud_icon.get("name", ""))
         display_name = shape.get("text", service_key)
-        safe_name = re.sub(r'[^a-z0-9_]', '_', display_name.lower())
-        
+        safe_name = re.sub(r"[^a-z0-9_]", "_", display_name.lower())
+
         if service_key == "cloud_sql":
-            resources_content += f'''
+            resources_content += f"""
 # Cloud SQL Instance: {display_name}
 resource "google_sql_database_instance" "{safe_name}" {{
   name             = "{safe_name}-${{var.environment}}"
@@ -804,15 +833,15 @@ resource "google_sql_database" "{safe_name}_db" {{
   name     = "{safe_name}"
   instance = google_sql_database_instance.{safe_name}.name
 }}
-'''
-            outputs_content += f'''
+"""
+            outputs_content += f"""
 output "{safe_name}_connection_name" {{
   value       = google_sql_database_instance.{safe_name}.connection_name
   description = "Cloud SQL connection name for {display_name}"
 }}
-'''
+"""
         elif service_key == "cloud_run":
-            resources_content += f'''
+            resources_content += f"""
 # Cloud Run Service: {display_name}
 resource "google_cloud_run_v2_service" "{safe_name}" {{
   name     = "{safe_name}"
@@ -845,15 +874,15 @@ resource "google_cloud_run_service_iam_member" "{safe_name}_invoker" {{
   role     = "roles/run.invoker"
   member   = "allUsers"
 }}
-'''
-            outputs_content += f'''
+"""
+            outputs_content += f"""
 output "{safe_name}_url" {{
   value       = google_cloud_run_v2_service.{safe_name}.uri
   description = "Cloud Run URL for {display_name}"
 }}
-'''
+"""
         elif service_key == "cloud_storage":
-            resources_content += f'''
+            resources_content += f"""
 # Cloud Storage Bucket: {display_name}
 resource "google_storage_bucket" "{safe_name}" {{
   name     = "${{var.project_id}}-{safe_name}-${{var.environment}}"
@@ -876,15 +905,15 @@ resource "google_storage_bucket" "{safe_name}" {{
   
   labels = local.labels
 }}
-'''
-            outputs_content += f'''
+"""
+            outputs_content += f"""
 output "{safe_name}_bucket_name" {{
   value       = google_storage_bucket.{safe_name}.name
   description = "Bucket name for {display_name}"
 }}
-'''
+"""
         elif service_key == "pub_sub":
-            resources_content += f'''
+            resources_content += f"""
 # Pub/Sub Topic: {display_name}
 resource "google_pubsub_topic" "{safe_name}" {{
   name = "{safe_name}"
@@ -900,9 +929,9 @@ resource "google_pubsub_subscription" "{safe_name}_sub" {{
   
   labels = local.labels
 }}
-'''
+"""
         elif service_key == "memorystore":
-            resources_content += f'''
+            resources_content += f"""
 # Memorystore Redis: {display_name}
 resource "google_redis_instance" "{safe_name}" {{
   name           = "{safe_name}"
@@ -914,15 +943,15 @@ resource "google_redis_instance" "{safe_name}" {{
   
   labels = local.labels
 }}
-'''
-            outputs_content += f'''
+"""
+            outputs_content += f"""
 output "{safe_name}_host" {{
   value       = google_redis_instance.{safe_name}.host
   description = "Redis host for {display_name}"
 }}
-'''
+"""
         elif service_key in ("gke", "kubernetes"):
-            resources_content += f'''
+            resources_content += f"""
 # GKE Cluster: {display_name}
 resource "google_container_cluster" "{safe_name}" {{
   name     = "{safe_name}"
@@ -954,9 +983,9 @@ resource "google_container_node_pool" "{safe_name}_nodes" {{
     labels = local.labels
   }}
 }}
-'''
+"""
         elif service_key == "bigquery":
-            resources_content += f'''
+            resources_content += f"""
 # BigQuery Dataset: {display_name}
 resource "google_bigquery_dataset" "{safe_name}" {{
   dataset_id = "{safe_name}"
@@ -964,9 +993,9 @@ resource "google_bigquery_dataset" "{safe_name}" {{
   
   labels = local.labels
 }}
-'''
+"""
         elif service_key == "secret_manager":
-            resources_content += f'''
+            resources_content += f"""
 # Secret Manager: {display_name}
 resource "google_secret_manager_secret" "{safe_name}" {{
   secret_id = "{safe_name}"
@@ -977,9 +1006,9 @@ resource "google_secret_manager_secret" "{safe_name}" {{
   
   labels = local.labels
 }}
-'''
+"""
         elif service_key == "load_balancer":
-            resources_content += f'''
+            resources_content += f"""
 # Load Balancer: {display_name}
 resource "google_compute_global_address" "{safe_name}_ip" {{
   name = "{safe_name}-ip"
@@ -1006,9 +1035,9 @@ resource "google_compute_health_check" "{safe_name}_health" {{
     port = 80
   }}
 }}
-'''
+"""
         elif service_key == "vpc":
-            resources_content += f'''
+            resources_content += f"""
 # VPC Network: {display_name}
 resource "google_compute_network" "{safe_name}" {{
   name                    = "{safe_name}"
@@ -1021,26 +1050,38 @@ resource "google_compute_subnetwork" "{safe_name}_subnet" {{
   region        = var.region
   network       = google_compute_network.{safe_name}.id
 }}
-'''
-    
+"""
+
     if resources_content.strip() != "# Generated Resources":
-        files.append(TerraformFile(path="resources.tf", name="resources.tf", content=resources_content))
-    
+        files.append(
+            TerraformFile(
+                path="resources.tf", name="resources.tf", content=resources_content
+            )
+        )
+
     if outputs_content.strip() != "# Outputs":
-        files.append(TerraformFile(path="outputs.tf", name="outputs.tf", content=outputs_content))
-    
+        files.append(
+            TerraformFile(path="outputs.tf", name="outputs.tf", content=outputs_content)
+        )
+
     # terraform.tfvars.example
-    tfvars = '''# Example terraform.tfvars
+    tfvars = """# Example terraform.tfvars
 # Copy this file to terraform.tfvars and fill in your values
 
 project_id  = "your-project-id"
 region      = "us-central1"
 environment = "dev"
-'''
-    files.append(TerraformFile(path="terraform.tfvars.example", name="terraform.tfvars.example", content=tfvars))
-    
+"""
+    files.append(
+        TerraformFile(
+            path="terraform.tfvars.example",
+            name="terraform.tfvars.example",
+            content=tfvars,
+        )
+    )
+
     # README.md
-    readme = f'''# {name} - Terraform Configuration
+    readme = f"""# {name} - Terraform Configuration
 
 Generated by PiSales Design Center Integration.
 
@@ -1073,7 +1114,11 @@ This configuration creates the following resources:
 ```bash
 terraform destroy
 ```
-'''
-    files.append(TerraformFile(path="README.md", name="README.md", content=readme, language="markdown"))
-    
+"""
+    files.append(
+        TerraformFile(
+            path="README.md", name="README.md", content=readme, language="markdown"
+        )
+    )
+
     return TerraformProject(files=files, root_path="generated-terraform")

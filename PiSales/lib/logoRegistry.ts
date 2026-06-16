@@ -936,7 +936,7 @@ export function findLogo(query: string): string | null {
   const keywordKeys = keywordMap.get(normalizedQuery);
   if (keywordKeys && keywordKeys.length > 0) {
     const firstKey = keywordKeys[0];
-    const keywordMatch = LOGO_REGISTRY[firstKey];
+    const keywordMatch = firstKey ? LOGO_REGISTRY[firstKey] : undefined;
     if (keywordMatch) {
       return `/logo-cloud/logos/${keywordMatch.file}`;
     }
@@ -953,14 +953,16 @@ export function getLogoEntry(query: string): LogoEntry | null {
   
   // Direct key match
   const directKey = normalizedQuery.replace(/ /g, '_');
-  if (LOGO_REGISTRY[directKey]) {
-    return LOGO_REGISTRY[directKey];
+  const directEntry = LOGO_REGISTRY[directKey];
+  if (directEntry) {
+    return directEntry;
   }
   
   // Alias match
   const aliasKey = aliasMap.get(normalizedQuery);
-  if (aliasKey && LOGO_REGISTRY[aliasKey]) {
-    return LOGO_REGISTRY[aliasKey];
+  const aliasEntry = aliasKey ? LOGO_REGISTRY[aliasKey] : undefined;
+  if (aliasEntry) {
+    return aliasEntry;
   }
   
   return null;

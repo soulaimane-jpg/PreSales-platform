@@ -22,7 +22,9 @@ class MockDeploymentsTool(Tool):
         },
     }
 
-    async def _run(self, tenant_id: Optional[str], inputs: Dict[str, Any]) -> ToolResult:
+    async def _run(
+        self, tenant_id: Optional[str], inputs: Dict[str, Any]
+    ) -> ToolResult:
         service = inputs.get("service") or "checkout-api"
         env = inputs.get("environment") or "prod"
         since = int(inputs.get("since_hours") or 24)
@@ -41,6 +43,11 @@ class MockDeploymentsTool(Tool):
         ]
         return ToolResult(
             status="ok",
-            data={"service": service, "environment": env, "since_hours": since, "deployments": deploys},
+            data={
+                "service": service,
+                "environment": env,
+                "since_hours": since,
+                "deployments": deploys,
+            },
             mock=True,
         )

@@ -18,14 +18,19 @@ class GcpSccTool(Tool):
         "type": "object",
         "properties": {
             "organization_id": {"type": "string"},
-            "severity": {"type": "string", "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW"]},
+            "severity": {
+                "type": "string",
+                "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW"],
+            },
             "state": {"type": "string", "enum": ["ACTIVE", "INACTIVE"]},
             "category": {"type": "string"},
             "limit": {"type": "integer", "default": 25},
         },
     }
 
-    async def _run(self, tenant_id: Optional[str], inputs: Dict[str, Any]) -> ToolResult:
+    async def _run(
+        self, tenant_id: Optional[str], inputs: Dict[str, Any]
+    ) -> ToolResult:
         creds = get_gcp_creds(tenant_id)
         org_id = inputs.get("organization_id")
         severity = (inputs.get("severity") or "HIGH").upper()
@@ -34,13 +39,19 @@ class GcpSccTool(Tool):
         limit = max(1, min(int(inputs.get("limit") or 25), 100))
 
         if not creds.configured or not org_id:
-            return ToolResult(status="ok", data=self._mock(severity, state, category, limit, tenant_id, inputs), mock=True)
+            return ToolResult(
+                status="ok",
+                data=self._mock(severity, state, category, limit, tenant_id, inputs),
+                mock=True,
+            )
 
         try:
             from google.cloud import securitycenter_v1
             from google.oauth2 import service_account
 
-            sa_creds = service_account.Credentials.from_service_account_file(creds.service_account_path)
+            sa_creds = service_account.Credentials.from_service_account_file(
+                creds.service_account_path
+            )
             client = securitycenter_v1.SecurityCenterClient(credentials=sa_creds)
             parent = f"organizations/{org_id}/sources/-"
             parts = [f'severity="{severity}"', f'state="{state}"']
@@ -50,7 +61,13 @@ class GcpSccTool(Tool):
 
             def _fetch() -> List[Dict[str, Any]]:
                 findings: List[Dict[str, Any]] = []
-                for resp in client.list_findings(request={"parent": parent, "filter": filter_expr, "page_size": min(limit, 100)}):
+                for resp in client.list_findings(
+                    request={
+                        "parent": parent,
+                        "filter": filter_expr,
+                        "page_size": min(limit, 100),
+                    }
+                ):
                     f = resp.finding
                     findings.append(
                         {
@@ -59,7 +76,9 @@ class GcpSccTool(Tool):
                             "severity": str(f.severity),
                             "state": str(f.state),
                             "resource_name": f.resource_name,
-                            "event_time": f.event_time.isoformat() if f.event_time else None,
+                            "event_time": (
+                                f.event_time.isoformat() if f.event_time else None
+                            ),
                         }
                     )
                     if len(findings) >= limit:
@@ -67,7 +86,16 @@ class GcpSccTool(Tool):
                 return findings
 
             data = await asyncio.to_thread(_fetch)
-            return ToolResult(status="ok", data={"organization_id": org_id, "filter": filter_expr, "findings": data, "count": len(data)}, mock=False)
+            return ToolResult(
+                status="ok",
+                data={
+                    "organization_id": org_id,
+                    "filter": filter_expr,
+                    "findings": data,
+                    "count": len(data),
+                },
+                mock=False,
+            )
         except Exception as exc:
             return ToolResult(status="error", error=str(exc))
 
@@ -80,11 +108,18 @@ class GcpSccTool(Tool):
         tenant_id: Optional[str],
         inputs: Dict[str, Any],
     ) -> Dict[str, Any]:
-        categories = ["PUBLIC_BUCKET_ACL", "OPEN_FIREWALL", "WEAK_SSL_POLICY", "SQL_PUBLIC_IP", "OVER_PRIVILEGED_SERVICE_ACCOUNT"]
+        categories = [
+            "PUBLIC_BUCKET_ACL",
+            "OPEN_FIREWALL",
+            "WEAK_SSL_POLICY",
+            "SQL_PUBLIC_IP",
+            "OVER_PRIVILEGED_SERVICE_ACCOUNT",
+        ]
         items = [
             {
                 "name": f"organizations/0000/sources/0/findings/{deterministic_int(0x10000000, 0xFFFFFFFF, tenant_id, inputs, f'f{i}'):08x}",
-                "category": category or deterministic_choice(categories, tenant_id, inputs, f"c{i}"),
+                "category": category
+                or deterministic_choice(categories, tenant_id, inputs, f"c{i}"),
                 "severity": severity,
                 "state": state,
                 "resource_name": deterministic_choice(
@@ -100,4 +135,9 @@ class GcpSccTool(Tool):
             }
             for i in range(min(limit, 5))
         ]
-        return {"organization_id": None, "filter": f'severity="{severity}" AND state="{state}"', "count": len(items), "findings": items}
+        return {
+            "organization_id": None,
+            "filter": f'severity="{severity}" AND state="{state}"',
+            "count": len(items),
+            "findings": items,
+        }

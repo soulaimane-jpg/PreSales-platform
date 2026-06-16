@@ -21,7 +21,6 @@ identical for everyone.
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import os
@@ -76,7 +75,8 @@ class LLMSpecialist(Specialist):
                 {
                     "name": t.name.replace(".", "_"),
                     "description": t.description,
-                    "input_schema": t.input_schema or {"type": "object", "properties": {}},
+                    "input_schema": t.input_schema
+                    or {"type": "object", "properties": {}},
                 }
             )
         return out
@@ -87,7 +87,11 @@ class LLMSpecialist(Specialist):
         direct = self._tool_index.get(anthropic_name)
         if direct:
             return direct
-        dotted = anthropic_name.replace("_", ".", 1) if "_" in anthropic_name else anthropic_name
+        dotted = (
+            anthropic_name.replace("_", ".", 1)
+            if "_" in anthropic_name
+            else anthropic_name
+        )
         return self._tool_index.get(dotted)
 
     # ------------------------------------------------------------------
@@ -192,7 +196,11 @@ class LLMSpecialist(Specialist):
                 final_text = joined
                 await context.emit(
                     "specialist.delta",
-                    {"run_id": context.run_id, "specialist_id": self.id, "text": joined},
+                    {
+                        "run_id": context.run_id,
+                        "specialist_id": self.id,
+                        "text": joined,
+                    },
                 )
 
             stop_reason = getattr(resp, "stop_reason", None)
@@ -210,7 +218,9 @@ class LLMSpecialist(Specialist):
                         {
                             "type": "tool_result",
                             "tool_use_id": tu.id,
-                            "content": json.dumps({"status": "error", "error": "tool budget exceeded"}),
+                            "content": json.dumps(
+                                {"status": "error", "error": "tool budget exceeded"}
+                            ),
                             "is_error": True,
                         }
                     )
@@ -221,7 +231,9 @@ class LLMSpecialist(Specialist):
                         {
                             "type": "tool_result",
                             "tool_use_id": tu.id,
-                            "content": json.dumps({"status": "error", "error": f"unknown tool {tu.name}"}),
+                            "content": json.dumps(
+                                {"status": "error", "error": f"unknown tool {tu.name}"}
+                            ),
                             "is_error": True,
                         }
                     )

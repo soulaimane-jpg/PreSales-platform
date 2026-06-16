@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { 
-  X, TrendingUp, Users, Layers, AlertTriangle, Award, 
-  DollarSign, Clock, Shield, Lightbulb, ChevronRight,
+  X, TrendingUp, Users, AlertTriangle, Award, 
+  DollarSign, Clock, Lightbulb, ChevronRight,
   Edit2, Trash2, CheckCircle, XCircle
 } from "lucide-react";
 import { SolutionPattern } from "./SolutionPatternCard";

@@ -17,28 +17,41 @@ class GcpAssetTool(Tool):
     input_schema = {
         "type": "object",
         "properties": {
-            "scope": {"type": "string", "description": "e.g. projects/123 or organizations/9999"},
+            "scope": {
+                "type": "string",
+                "description": "e.g. projects/123 or organizations/9999",
+            },
             "asset_types": {"type": "array", "items": {"type": "string"}},
             "query": {"type": "string"},
             "limit": {"type": "integer", "default": 50},
         },
     }
 
-    async def _run(self, tenant_id: Optional[str], inputs: Dict[str, Any]) -> ToolResult:
+    async def _run(
+        self, tenant_id: Optional[str], inputs: Dict[str, Any]
+    ) -> ToolResult:
         creds = get_gcp_creds(tenant_id)
-        scope = inputs.get("scope") or (f"projects/{creds.project_id}" if creds.project_id else None)
+        scope = inputs.get("scope") or (
+            f"projects/{creds.project_id}" if creds.project_id else None
+        )
         asset_types = inputs.get("asset_types") or []
         limit = max(1, min(int(inputs.get("limit") or 50), 200))
         query = inputs.get("query") or ""
 
         if not creds.configured or not scope:
-            return ToolResult(status="ok", data=self._mock(scope, asset_types, limit, tenant_id, inputs), mock=True)
+            return ToolResult(
+                status="ok",
+                data=self._mock(scope, asset_types, limit, tenant_id, inputs),
+                mock=True,
+            )
 
         try:
             from google.cloud import asset_v1
             from google.oauth2 import service_account
 
-            sa_creds = service_account.Credentials.from_service_account_file(creds.service_account_path)
+            sa_creds = service_account.Credentials.from_service_account_file(
+                creds.service_account_path
+            )
             client = asset_v1.AssetServiceClient(credentials=sa_creds)
 
             def _fetch() -> List[Dict[str, Any]]:
@@ -61,7 +74,9 @@ class GcpAssetTool(Tool):
                             "project": r.project,
                             "location": r.location,
                             "labels": dict(r.labels) if r.labels else {},
-                            "create_time": r.create_time.isoformat() if r.create_time else None,
+                            "create_time": (
+                                r.create_time.isoformat() if r.create_time else None
+                            ),
                         }
                     )
                 return results
@@ -69,7 +84,12 @@ class GcpAssetTool(Tool):
             data = await asyncio.to_thread(_fetch)
             return ToolResult(
                 status="ok",
-                data={"scope": scope, "query": query, "count": len(data), "resources": data},
+                data={
+                    "scope": scope,
+                    "query": query,
+                    "count": len(data),
+                    "resources": data,
+                },
                 mock=False,
             )
         except Exception as exc:
@@ -93,11 +113,22 @@ class GcpAssetTool(Tool):
         resources = [
             {
                 "name": f"//{deterministic_choice(catalog, tenant_id, inputs, f'k{i}')}/example-{i}",
-                "asset_type": deterministic_choice(catalog, tenant_id, inputs, f'k{i}'),
+                "asset_type": deterministic_choice(catalog, tenant_id, inputs, f"k{i}"),
                 "project": scope or "projects/prod-main",
-                "location": deterministic_choice(["us-central1", "europe-west1", "asia-east1"], tenant_id, inputs, f"l{i}"),
-                "labels": {"env": deterministic_choice(["prod", "staging", "dev"], tenant_id, inputs, f"e{i}")},
+                "location": deterministic_choice(
+                    ["us-central1", "europe-west1", "asia-east1"],
+                    tenant_id,
+                    inputs,
+                    f"l{i}",
+                ),
+                "labels": {
+                    "env": deterministic_choice(
+                        ["prod", "staging", "dev"], tenant_id, inputs, f"e{i}"
+                    )
+                },
             }
-            for i in range(min(limit, deterministic_int(8, 30, tenant_id, inputs, "tot")))
+            for i in range(
+                min(limit, deterministic_int(8, 30, tenant_id, inputs, "tot"))
+            )
         ]
         return {"scope": scope, "count": len(resources), "resources": resources}

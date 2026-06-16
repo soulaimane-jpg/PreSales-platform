@@ -755,9 +755,12 @@ function PlatformContent({ children }: { children: React.ReactNode }) {
           {/* User Info */}
           <div className={`flex items-center ${sidebarCollapsed ? 'justify-center w-12 h-12' : 'gap-3 px-4'} py-3 bg-amber-900/10 rounded-xl`}>
             {user?.profile_picture_url ? (
-              <img 
-                src={user.profile_picture_url} 
-                alt={user?.name || "User"} 
+              <Image
+                src={user.profile_picture_url}
+                alt={user?.name || "User"}
+                width={32}
+                height={32}
+                unoptimized
                 className="w-8 h-8 rounded-full object-cover flex-shrink-0"
               />
             ) : (
@@ -959,9 +962,12 @@ function PlatformContent({ children }: { children: React.ReactNode }) {
                     className="flex items-center gap-2 px-4 py-2 bg-slate-100 rounded-xl hover:bg-slate-200 transition-colors"
                   >
                     {user?.profile_picture_url ? (
-                      <img 
-                        src={user.profile_picture_url} 
-                        alt={user?.name || "User"} 
+                      <Image
+                        src={user.profile_picture_url}
+                        alt={user?.name || "User"}
+                        width={32}
+                        height={32}
+                        unoptimized
                         className="w-8 h-8 rounded-full object-cover"
                       />
                     ) : (

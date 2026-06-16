@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import React, {
   useState,
   useRef,
@@ -31,8 +32,6 @@ import { DesignerToolbar, ArchitectureTemplate } from "@/components/Designer";
 import { getAnyServiceMetadata } from "@/lib/serviceMetadata";
 import { calculateHierarchicalLayout, assignEdgeAnchors } from '@/lib/diana/layout-utils';
 import ServiceConfigPanel from "@/components/Designer/ServiceConfigPanel";
-import { openDianaAssistantPiP } from '@/lib/diana/documentPipAssistant';
-import { isDianaExtensionInstalled, openCalculatorWithDiana, sendServicesToDiana } from '@/lib/diana/extensionBridge';
 import type { DesignerNode, DesignerEdge } from "@/components/Designer/ReactFlowDesignerCanvas";
 import type { Node, Edge } from '@xyflow/react';
 
@@ -1684,9 +1683,6 @@ function MiroStyleWhiteboardContent() {
   >(null);
   const [currentArchitectureName, setCurrentArchitectureName] =
     useState<string>("Untitled Architecture");
-
-  // Costing Plugin state (controlled from toolbar)
-  const [costingPluginOpen, setCostingPluginOpen] = useState(false);
 
   // Custom modal states for Save and Clear All
   const [showSaveModal, setShowSaveModal] = useState(false);
@@ -3890,7 +3886,7 @@ function MiroStyleWhiteboardContent() {
           
           // Build icon path based on provider
           let iconPath: string;
-          let displayName: string = label;
+          const displayName: string = label;
           
           if (node.data?.iconPath) {
             // Preserve the exact icon Diana rendered
@@ -4073,7 +4069,7 @@ function MiroStyleWhiteboardContent() {
       ) {
         setShowExportMenu(false);
       }
-      // calculateMenu removed — now using CostingPlugin panel
+      // calculateMenu removed
       // Close context menu
       setContextMenu(null);
     };
@@ -5368,9 +5364,12 @@ function MiroStyleWhiteboardContent() {
                             title={`Drag ${service} to canvas`}
                           >
                             <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded bg-blue-50 group-hover:bg-blue-100">
-                              <img
+                              <Image
                                 src={getCloudServiceIconPath(selectedProvider, service)}
                                 alt={service}
+                                width={24}
+                                height={24}
+                                unoptimized
                                 className="h-6 w-6 object-contain"
                                 onError={e => {
                                   const target = e.currentTarget;
@@ -5478,9 +5477,11 @@ function MiroStyleWhiteboardContent() {
                 : "border border-slate-200 bg-white/90 text-slate-700 hover:bg-slate-50"
             }`}
           >
-            <img 
-              src="/Diana.png" 
-              alt="Diana" 
+            <Image
+              src="/Diana.png"
+              alt="Diana"
+              width={20}
+              height={20}
               className="w-5 h-5 rounded-full object-cover"
             />
             Diana
@@ -6228,28 +6229,6 @@ function MiroStyleWhiteboardContent() {
             Clear All
           </button>
 
-          {/* Calculate Costs Button - Opens Costing Plugin */}
-          <button
-            onClick={() => setCostingPluginOpen(true)}
-            className="flex items-center gap-2 rounded-lg border border-purple-300 bg-purple-50 px-5 py-2 text-purple-700 shadow-sm transition-all duration-200 hover:border-purple-400 hover:bg-purple-100 hover:shadow-md"
-            title="Calculate architecture costs"
-          >
-            <svg
-              className="h-4 w-4"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"
-              />
-            </svg>
-            Calculate
-          </button>
-
           {/* Save Button - Creates new version in current architecture's history */}
           <button
             onClick={async () => {
@@ -6843,9 +6822,6 @@ function MiroStyleWhiteboardContent() {
           onToolChange={(tool) => setSelectedTool(tool ?? 'select')}
           onOpenServiceConfig={handleOpenServiceConfig}
           architectureId={currentArchitectureId ? String(currentArchitectureId) : `session-${typeof window !== 'undefined' ? (window as any).__pisalesSessionId || ((window as any).__pisalesSessionId = Date.now()) : 'default'}`}
-          dianaDesigned={!!currentArchitectureId}
-          costingPluginOpen={costingPluginOpen}
-          onCostingPluginToggle={setCostingPluginOpen}
         />
       </div>
 
@@ -7694,11 +7670,12 @@ function MiroStyleWhiteboardContent() {
                                   : "#F3F4F6",
                             }}
                           >
-                            <img
+                            <Image
                               src={shape.cloudIcon.path || '/logo-cloud/gcp_svg/cloud_generic.svg'}
                               alt={String(shape.cloudIcon.name || 'Service')}
                               width={32}
                               height={32}
+                              unoptimized
                               className="pointer-events-none object-contain"
                               onError={e => {
                                 const target = e.currentTarget;

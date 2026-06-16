@@ -3,7 +3,6 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
 import SolutionScenarios from "./SolutionScenarios";
-import EstimationPanel from "./EstimationPanel";
 import { useAuth } from "@/app/context/AuthContext";
 import { Save, Check } from "lucide-react";
 
@@ -26,8 +25,6 @@ const SolutionsTabs = () => {
   const [productsSearchQuery, setProductsSearchQuery] = useState("");
   const [selectedProvider, setSelectedProvider] = useState("GCP");
   const [selectedCategory, setSelectedCategory] = useState("Popular");
-  const [isEstimationOpen, setIsEstimationOpen] = useState(false);
-  const [selectedProduct, setSelectedProduct] = useState<any>(null);
   const [cartItems, setCartItems] = useState<ServiceItem[]>([]);
   const [expandedProviders, setExpandedProviders] = useState<Record<string, boolean>>({});
   
@@ -165,42 +162,18 @@ const SolutionsTabs = () => {
 
 
   const handleAddToEstimate = (product: any) => {
-    setSelectedProduct({
-      ...product,
-      cloudProvider: selectedProvider
-    });
-    setIsEstimationOpen(true);
-  };
-
-  const handleCloseEstimation = () => {
-    setIsEstimationOpen(false);
-    setSelectedProduct(null);
-  };
-
-  const handleClearSelectedProduct = () => {
-    setSelectedProduct(null);
-  };
-
-  const handleAddToCart = (item: ServiceItem) => {
-    setCartItems(prev => [...prev, item]);
-  };
-
-  const handleRemoveFromCart = (id: number) => {
-    setCartItems(prev => prev.filter(item => item.id !== id));
-  };
-
-  const handleUpdateCartItem = (id: number, updates: Partial<ServiceItem>) => {
-    setCartItems(prev => prev.map(item =>
-      item.id === id ? { ...item, ...updates } : item
-    ));
-  };
-
-
-  const handleSelectProduct = (product: any) => {
-    setSelectedProduct({
-      ...product,
-      cloudProvider: product.cloudProvider || selectedProvider
-    });
+    setCartItems(prev => [...prev, {
+      id: Date.now(),
+      title: product.title,
+      description: product.description || '',
+      icon: product.icon || '',
+      category: product.category || selectedCategory,
+      cloudProvider: selectedProvider,
+      quantity: 1,
+      usage: 'low',
+      region: 'us-central1',
+      estimatedCost: Number(product.estimatedCost) || 0,
+    }]);
   };
 
   const handleExportToExcel = async () => {
@@ -413,7 +386,7 @@ const SolutionsTabs = () => {
                         if (!acc[provider]) {
                           acc[provider] = [];
                         }
-                        acc[provider].push(item);
+                        acc[provider]!.push(item);
                         return acc;
                       }, {} as Record<string, typeof cartItems>);
 
@@ -509,18 +482,6 @@ const SolutionsTabs = () => {
         </div>
       </div>
 
-      {/* Estimation Panel */}
-      <EstimationPanel
-        isOpen={isEstimationOpen}
-        onClose={handleCloseEstimation}
-        selectedProduct={selectedProduct}
-        cartItems={cartItems}
-        onAddToCart={handleAddToCart}
-        onRemoveFromCart={handleRemoveFromCart}
-        onUpdateCartItem={handleUpdateCartItem}
-        onClearSelectedProduct={handleClearSelectedProduct}
-        onSelectProduct={handleSelectProduct}
-      />
     </>
   );
 };

@@ -14,7 +14,10 @@ from datetime import datetime
 from anthropic import Anthropic
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
-from config.models import model_work, model_frontier
+from config.models import model_frontier, model_work
+from logging_config import get_logger
+
+logger = get_logger(__name__)
 
 router = APIRouter(tags=["documents"])
 
@@ -51,7 +54,10 @@ async def extract_document_text(file: UploadFile = File(...)):
     try:
         if filename_lower.endswith(".pdf"):
             if not PyPDF2:
-                raise HTTPException(status_code=500, detail="PDF support is not installed on the server (PyPDF2 missing).")
+                raise HTTPException(
+                    status_code=500,
+                    detail="PDF support is not installed on the server (PyPDF2 missing).",
+                )
             try:
                 pdf_reader = PyPDF2.PdfReader(io.BytesIO(content))
                 parts = []
@@ -61,14 +67,21 @@ async def extract_document_text(file: UploadFile = File(...)):
                         parts.append(f"=== PAGE {idx + 1} ===\n{page_text}")
                 text = "\n\n".join(parts)
             except Exception as e:
-                raise HTTPException(status_code=400, detail=f"Failed to read the PDF: {e}")
+                raise HTTPException(
+                    status_code=400, detail=f"Failed to read the PDF: {e}"
+                )
         elif filename_lower.endswith(".docx"):
             if not docx2txt:
-                raise HTTPException(status_code=500, detail="DOCX support is not installed on the server (docx2txt missing).")
+                raise HTTPException(
+                    status_code=500,
+                    detail="DOCX support is not installed on the server (docx2txt missing).",
+                )
             try:
                 text = (docx2txt.process(io.BytesIO(content)) or "").strip()
             except Exception as e:
-                raise HTTPException(status_code=400, detail=f"Failed to read the .docx file: {e}")
+                raise HTTPException(
+                    status_code=400, detail=f"Failed to read the .docx file: {e}"
+                )
         elif filename_lower.endswith(".doc"):
             raise HTTPException(
                 status_code=415,
@@ -76,38 +89,57 @@ async def extract_document_text(file: UploadFile = File(...)):
             )
         elif filename_lower.endswith((".xlsx", ".xlsm")):
             if not openpyxl:
-                raise HTTPException(status_code=500, detail="Excel support is not installed on the server (openpyxl missing).")
+                raise HTTPException(
+                    status_code=500,
+                    detail="Excel support is not installed on the server (openpyxl missing).",
+                )
             try:
-                workbook = openpyxl.load_workbook(io.BytesIO(content), data_only=True, read_only=True)
+                workbook = openpyxl.load_workbook(
+                    io.BytesIO(content), data_only=True, read_only=True
+                )
                 max_rows_per_sheet = 1000
                 sheet_parts = []
                 for worksheet in workbook.worksheets:
                     rows_out = []
                     truncated_rows = 0
-                    for row_idx, row in enumerate(worksheet.iter_rows(values_only=True)):
+                    for row_idx, row in enumerate(
+                        worksheet.iter_rows(values_only=True)
+                    ):
                         if row_idx >= max_rows_per_sheet:
-                            truncated_rows = (worksheet.max_row or 0) - max_rows_per_sheet
+                            truncated_rows = (
+                                worksheet.max_row or 0
+                            ) - max_rows_per_sheet
                             break
-                        cells = ["" if cell is None else str(cell).strip() for cell in row]
+                        cells = [
+                            "" if cell is None else str(cell).strip() for cell in row
+                        ]
                         if not any(cells):
                             continue
                         rows_out.append(" | ".join(cells).rstrip(" |"))
                     if truncated_rows > 0:
-                        rows_out.append(f"[... {truncated_rows} more rows truncated ...]")
+                        rows_out.append(
+                            f"[... {truncated_rows} more rows truncated ...]"
+                        )
                     if rows_out:
-                        sheet_parts.append(f"=== SHEET: {worksheet.title} ===\n" + "\n".join(rows_out))
+                        sheet_parts.append(
+                            f"=== SHEET: {worksheet.title} ===\n" + "\n".join(rows_out)
+                        )
                 workbook.close()
                 text = "\n\n".join(sheet_parts)
             except HTTPException:
                 raise
             except Exception as e:
-                raise HTTPException(status_code=400, detail=f"Failed to read the Excel file: {e}")
+                raise HTTPException(
+                    status_code=400, detail=f"Failed to read the Excel file: {e}"
+                )
         elif filename_lower.endswith(".xls"):
             raise HTTPException(
                 status_code=415,
                 detail="Legacy .xls files are not supported. Please save as .xlsx and re-upload.",
             )
-        elif filename_lower.endswith((".txt", ".md", ".csv", ".json", ".yaml", ".yml", ".log")):
+        elif filename_lower.endswith(
+            (".txt", ".md", ".csv", ".json", ".yaml", ".yml", ".log")
+        ):
             try:
                 text = content.decode("utf-8")
             except UnicodeDecodeError:
@@ -123,13 +155,21 @@ async def extract_document_text(file: UploadFile = File(...)):
 
         text = (text or "").strip()
         if not text:
-            raise HTTPException(status_code=400, detail="The document is empty or contains no extractable text.")
+            raise HTTPException(
+                status_code=400,
+                detail="The document is empty or contains no extractable text.",
+            )
 
         truncated = len(text) > max_chars
         if truncated:
             text = text[:max_chars] + "\n\n[... content truncated ...]"
 
-        return {"filename": filename, "text": text, "truncated": truncated, "characters": len(text)}
+        return {
+            "filename": filename,
+            "text": text,
+            "truncated": truncated,
+            "characters": len(text),
+        }
     except HTTPException:
         raise
     except Exception as e:
@@ -153,7 +193,9 @@ async def analyze_rfp_document(file: UploadFile = File(...), user_email: str = N
 
     api_key = os.getenv("ANTHROPIC_API_KEY")
     if not api_key:
-        raise HTTPException(status_code=500, detail="ANTHROPIC_API_KEY is not configured")
+        raise HTTPException(
+            status_code=500, detail="ANTHROPIC_API_KEY is not configured"
+        )
 
     try:
         # Read file content
@@ -163,23 +205,29 @@ async def analyze_rfp_document(file: UploadFile = File(...), user_email: str = N
         filename_lower = (file.filename or "").lower()
 
         # Extract text based on file type
-        if filename_lower.endswith('.pdf') and PyPDF2:
+        if filename_lower.endswith(".pdf") and PyPDF2:
             try:
                 pdf_reader = PyPDF2.PdfReader(io.BytesIO(content))
                 for idx, page in enumerate(pdf_reader.pages):
                     page_num = idx + 1
                     text = page.extract_text() or ""
                     text = text.strip()
-                    document_pages.append({
-                        "page": page_num,
-                        "text": (text[:4000] + "\n\n[... page truncated ...]") if len(text) > 4000 else text
-                    })
+                    document_pages.append(
+                        {
+                            "page": page_num,
+                            "text": (
+                                (text[:4000] + "\n\n[... page truncated ...]")
+                                if len(text) > 4000
+                                else text
+                            ),
+                        }
+                    )
                     if text:
                         file_text += f"\n\n=== PAGE {page_num} ===\n{text}\n"
             except Exception as e:
-                print(f"PDF extraction error: {e}")
+                logger.info(f"PDF extraction error: {e}")
                 file_text = "[Could not extract PDF content]"
-        elif filename_lower.endswith('.docx') and docx2txt:
+        elif filename_lower.endswith(".docx") and docx2txt:
             try:
                 raw_text = docx2txt.process(io.BytesIO(content)) or ""
                 raw_text = raw_text.strip()
@@ -197,10 +245,16 @@ async def analyze_rfp_document(file: UploadFile = File(...), user_email: str = N
                     para_len = len(para) + 1
                     if buf and buf_len + para_len > page_size:
                         page_text = "\n".join(buf).strip()
-                        document_pages.append({
-                            "page": page_num,
-                            "text": (page_text[:4000] + "\n\n[... page truncated ...]") if len(page_text) > 4000 else page_text,
-                        })
+                        document_pages.append(
+                            {
+                                "page": page_num,
+                                "text": (
+                                    (page_text[:4000] + "\n\n[... page truncated ...]")
+                                    if len(page_text) > 4000
+                                    else page_text
+                                ),
+                            }
+                        )
                         if page_text:
                             file_text += f"\n\n=== PAGE {page_num} ===\n{page_text}\n"
                         page_num += 1
@@ -210,31 +264,37 @@ async def analyze_rfp_document(file: UploadFile = File(...), user_email: str = N
                         buf_len += para_len
                 if buf:
                     page_text = "\n".join(buf).strip()
-                    document_pages.append({
-                        "page": page_num,
-                        "text": (page_text[:4000] + "\n\n[... page truncated ...]") if len(page_text) > 4000 else page_text,
-                    })
+                    document_pages.append(
+                        {
+                            "page": page_num,
+                            "text": (
+                                (page_text[:4000] + "\n\n[... page truncated ...]")
+                                if len(page_text) > 4000
+                                else page_text
+                            ),
+                        }
+                    )
                     if page_text:
                         file_text += f"\n\n=== PAGE {page_num} ===\n{page_text}\n"
             except HTTPException:
                 raise
             except Exception as e:
-                print(f"DOCX extraction error: {e}")
+                logger.info(f"DOCX extraction error: {e}")
                 raise HTTPException(
                     status_code=400,
                     detail=f"Failed to read the .docx file: {e}",
                 )
-        elif filename_lower.endswith('.doc'):
+        elif filename_lower.endswith(".doc"):
             # Legacy binary .doc not supported (would need antiword/textract)
             raise HTTPException(
                 status_code=415,
                 detail="Legacy .doc files are not supported. Please save the document as .docx or .pdf and re-upload.",
             )
-        elif filename_lower.endswith(('.txt', '.md')):
+        elif filename_lower.endswith((".txt", ".md")):
             try:
-                file_text = content.decode('utf-8')
+                file_text = content.decode("utf-8")
             except UnicodeDecodeError:
-                file_text = content.decode('latin-1', errors='replace')
+                file_text = content.decode("latin-1", errors="replace")
         else:
             # Unknown / unsupported type — refuse instead of feeding binary garbage to Claude
             raise HTTPException(
@@ -389,27 +449,27 @@ Extract as much relevant information as possible from the document. If certain i
             client.messages.create,
             model=model,
             max_tokens=8192,
-            messages=[{"role": "user", "content": prompt}]
+            messages=[{"role": "user", "content": prompt}],
         )
 
         response_text = response.content[0].text.strip()
 
         # Clean up response - remove markdown code blocks if present
-        if response_text.startswith('```'):
-            lines = response_text.split('\n')
+        if response_text.startswith("```"):
+            lines = response_text.split("\n")
             # Remove first and last ``` lines
-            if lines[0].startswith('```'):
+            if lines[0].startswith("```"):
                 lines = lines[1:]
-            if lines and lines[-1].strip() == '```':
+            if lines and lines[-1].strip() == "```":
                 lines = lines[:-1]
-            response_text = '\n'.join(lines)
+            response_text = "\n".join(lines)
 
         # Parse JSON response
         try:
             analysis = json.loads(response_text.strip())
         except json.JSONDecodeError as e:
-            print(f"JSON parse error: {e}")
-            print(f"Response text: {response_text[:500]}")
+            logger.info(f"JSON parse error: {e}")
+            logger.info(f"Response text: {response_text[:500]}")
             analysis = {
                 "projectTitle": "RFP Analysis",
                 "clientName": "Unknown",
@@ -417,7 +477,7 @@ Extract as much relevant information as possible from the document. If certain i
                 "budget": "Not specified",
                 "summary": "Unable to parse document. Please try again.",
                 "sections": [],
-                "toolRecommendations": []
+                "toolRecommendations": [],
             }
 
         if document_pages:
@@ -429,8 +489,9 @@ Extract as much relevant information as possible from the document. If certain i
         # Preserve specific 4xx errors (unsupported type, empty doc, etc.)
         raise
     except Exception as e:
-        print(f"Error analyzing RFP with Claude: {e}")
+        logger.info(f"Error analyzing RFP with Claude: {e}")
         import traceback
+
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Analysis failed: {str(e)}")
 
@@ -440,7 +501,9 @@ async def chat_about_rfp(request: dict):
     """Chat about a previously analyzed RFP document using Claude"""
     api_key = os.getenv("ANTHROPIC_API_KEY")
     if not api_key:
-        raise HTTPException(status_code=500, detail="ANTHROPIC_API_KEY is not configured")
+        raise HTTPException(
+            status_code=500, detail="ANTHROPIC_API_KEY is not configured"
+        )
 
     message = (request.get("message") or "").strip()
     analysis = request.get("analysis") or {}
@@ -474,14 +537,14 @@ If the question relates to a specific extracted requirement/compliance/security 
             client.messages.create,
             model=model,
             max_tokens=4096,
-            messages=[{"role": "user", "content": prompt}]
+            messages=[{"role": "user", "content": prompt}],
         )
         text = (response.content[0].text or "").strip()
         if not text:
             text = "No response"
         return {"response": text}
     except Exception as e:
-        print(f"Error in RFP chat: {e}")
+        logger.info(f"Error in RFP chat: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -497,12 +560,14 @@ async def analyze_document_with_diana(file: UploadFile = File(...)):
 
         # Try to decode as text
         try:
-            file_text = content.decode('utf-8')
+            file_text = content.decode("utf-8")
         except UnicodeDecodeError:
             try:
-                file_text = content.decode('latin-1')
-            except:
-                file_text = f"[Binary file: {file.filename}, size: {len(content)} bytes]"
+                file_text = content.decode("latin-1")
+            except Exception:
+                file_text = (
+                    f"[Binary file: {file.filename}, size: {len(content)} bytes]"
+                )
 
         # Truncate if too long
         max_chars = 50000
@@ -515,9 +580,10 @@ async def analyze_document_with_diana(file: UploadFile = File(...)):
         response = client.messages.create(
             model=model_frontier(),
             max_tokens=2000,
-            messages=[{
-                "role": "user",
-                "content": f"""You are Diana, an AI assistant specialized in analyzing presales and technical documents.
+            messages=[
+                {
+                    "role": "user",
+                    "content": f"""You are Diana, an AI assistant specialized in analyzing presales and technical documents.
 
 Analyze the following document and provide a comprehensive analysis:
 
@@ -545,15 +611,16 @@ Please provide your analysis in the following format:
 ## Potential Concerns
 [Any risks, missing information, or areas that need clarification]
 
-Be specific and reference actual content from the document."""
-            }]
+Be specific and reference actual content from the document.""",
+                }
+            ],
         )
 
         analysis = response.content[0].text
         return {"analysis": analysis, "filename": file.filename}
 
     except Exception as e:
-        print(f"Error analyzing document: {e}")
+        logger.info(f"Error analyzing document: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -571,10 +638,12 @@ async def generate_diana_report(request: dict):
             raise HTTPException(status_code=400, detail="No documents provided")
 
         # Prepare document summaries
-        doc_summaries = "\n\n".join([
-            f"### {doc.get('name', 'Document')}\n{doc.get('analysis', 'No analysis available')}"
-            for doc in documents
-        ])
+        doc_summaries = "\n\n".join(
+            [
+                f"### {doc.get('name', 'Document')}\n{doc.get('analysis', 'No analysis available')}"
+                for doc in documents
+            ]
+        )
 
         # Call Claude API for consolidated report
         client = Anthropic()
@@ -582,9 +651,10 @@ async def generate_diana_report(request: dict):
         response = client.messages.create(
             model=model_frontier(),
             max_tokens=4000,
-            messages=[{
-                "role": "user",
-                "content": f"""You are Diana, an AI assistant specialized in presales analysis.
+            messages=[
+                {
+                    "role": "user",
+                    "content": f"""You are Diana, an AI assistant specialized in presales analysis.
 
 Generate a comprehensive executive report consolidating the following document analyses for a presales deal.
 
@@ -622,13 +692,14 @@ Please generate a professional executive report with the following sections:
 
 ---
 Generated by Diana AI - {datetime.now().strftime('%Y-%m-%d %H:%M')}
-"""
-            }]
+""",
+                }
+            ],
         )
 
         report = response.content[0].text
         return {"report": report, "deal_name": deal_name}
 
     except Exception as e:
-        print(f"Error generating report: {e}")
+        logger.info(f"Error generating report: {e}")
         raise HTTPException(status_code=500, detail=str(e))

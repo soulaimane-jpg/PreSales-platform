@@ -12,7 +12,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 from functools import lru_cache
-from typing import Dict, Optional
+from typing import Dict
 
 from config.models import model_work
 
@@ -111,7 +111,9 @@ def get_settings() -> AgentsSettings:
         tool_timeout_s=_env_int("AGENTS_TOOL_TIMEOUT_S", 10),
         max_tool_calls=_env_int("AGENTS_MAX_TOOL_CALLS", 6),
         max_specialist_iterations=_env_int("AGENTS_MAX_SPECIALIST_ITERATIONS", 4),
-        confidence_clarify_threshold=float(os.getenv("AGENTS_CONFIDENCE_CLARIFY_THRESHOLD", "0.4") or 0.4),
+        confidence_clarify_threshold=float(
+            os.getenv("AGENTS_CONFIDENCE_CLARIFY_THRESHOLD", "0.4") or 0.4
+        ),
         specialist_models=specialist_models,
         tool_enabled=tool_enabled,
     )

@@ -86,7 +86,7 @@ export class DeepgramSTT {
         this.handleMessage(event.data);
       };
 
-      this.ws.onerror = (error) => {
+      this.ws.onerror = () => {
         const err = new Error('Deepgram WebSocket error');
         this.onErrorCallback?.(err);
         reject(err);
@@ -172,6 +172,9 @@ export class DeepgramSTT {
     }
 
     const alternative = channel[0];
+    if (!alternative) {
+      return null;
+    }
     const transcript = alternative.transcript as string;
     
     if (!transcript) {
@@ -182,8 +185,16 @@ export class DeepgramSTT {
     const words = alternative.words as Array<Record<string, unknown>> | undefined;
     let speaker = 0;
     if (words && words.length > 0) {
-      speaker = (words[0].speaker as number) || 0;
+      speaker = (words[0]?.speaker as number) || 0;
     }
+
+    const mappedWords = words?.map((w) => ({
+      word: w.word as string,
+      start: w.start as number,
+      end: w.end as number,
+      confidence: w.confidence as number,
+      speaker: (w.speaker as number) || 0,
+    }));
 
     return {
       text: transcript,
@@ -192,13 +203,7 @@ export class DeepgramSTT {
       confidence: alternative.confidence as number,
       start: message.start as number,
       end: (message.start as number) + (message.duration as number),
-      words: words?.map((w) => ({
-        word: w.word as string,
-        start: w.start as number,
-        end: w.end as number,
-        confidence: w.confidence as number,
-        speaker: (w.speaker as number) || 0,
-      })),
+      ...(mappedWords ? { words: mappedWords } : {}),
     };
   }
 

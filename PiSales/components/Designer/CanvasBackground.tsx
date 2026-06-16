@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from 'react';
+import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Background, BackgroundVariant } from '@xyflow/react';
 import { X, Grid3X3, Minus, Plus, Hash } from 'lucide-react';
@@ -36,7 +36,6 @@ const BACKGROUND_COLORS = [
   { name: 'Zinc', value: '#A1A1AA' },
 ];
 
-const GAP_OPTIONS = [10, 15, 20, 25, 30, 40, 50];
 const SIZE_OPTIONS = [0.5, 1, 1.5, 2, 2.5, 3];
 
 const DEFAULT_CONFIG: CanvasBackgroundConfig = {

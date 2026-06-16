@@ -3,8 +3,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import {
-  Trophy, XCircle, Clock, Beaker, DollarSign, TrendingUp, TrendingDown,
-  BarChart3, Target, Zap, Users, Building2, Cloud, Lightbulb,
+  Trophy, XCircle, Clock, Beaker, DollarSign, TrendingUp,
+  BarChart3, Target, Users, Building2, Cloud, Lightbulb,
   Loader2, ArrowUpRight, ArrowDownRight, Minus
 } from 'lucide-react';
 

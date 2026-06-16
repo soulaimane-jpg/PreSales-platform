@@ -18,13 +18,13 @@ import logging
 import os
 import re
 import time
-import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
 from .base import SpecialistContext, SpecialistResponse, new_run_id
-from .registry import SpecialistRegistry, registry as default_registry
+from .registry import SpecialistRegistry
+from .registry import registry as default_registry
 from .settings import AgentsSettings, get_settings
 from .streaming import (
     EVENT_CLARIFICATION,
@@ -79,7 +79,9 @@ class AgentRun:
     error: Optional[str] = None
     started_at: float = 0.0
     completed_at: float = 0.0
-    total_tokens: Dict[str, int] = field(default_factory=lambda: {"input": 0, "output": 0})
+    total_tokens: Dict[str, int] = field(
+        default_factory=lambda: {"input": 0, "output": 0}
+    )
     cost_usd: float = 0.0
 
     @property
@@ -184,7 +186,10 @@ class Coordinator:
                 started_at=started,
                 completed_at=time.perf_counter(),
             )
-            await emit(EVENT_RUN_COMPLETE, {"run_id": run_id, "total_ms": run.total_ms, "status": run.status})
+            await emit(
+                EVENT_RUN_COMPLETE,
+                {"run_id": run_id, "total_ms": run.total_ms, "status": run.status},
+            )
             return run
 
         # ---- empty / not-in-scope -------------------------------------
@@ -196,7 +201,10 @@ class Coordinator:
                 "architecture/design question?"
             )
             await emit(EVENT_SYNTHESIS_DELTA, {"run_id": run_id, "text": text})
-            await emit(EVENT_SYNTHESIS_COMPLETE, {"run_id": run_id, "text": text, "attributions": []})
+            await emit(
+                EVENT_SYNTHESIS_COMPLETE,
+                {"run_id": run_id, "text": text, "attributions": []},
+            )
             run = AgentRun(
                 run_id=run_id,
                 tenant_id=tenant_id,
@@ -207,7 +215,10 @@ class Coordinator:
                 started_at=started,
                 completed_at=time.perf_counter(),
             )
-            await emit(EVENT_RUN_COMPLETE, {"run_id": run_id, "total_ms": run.total_ms, "status": run.status})
+            await emit(
+                EVENT_RUN_COMPLETE,
+                {"run_id": run_id, "total_ms": run.total_ms, "status": run.status},
+            )
             return run
 
         # ---- enforce fan-out cap --------------------------------------
@@ -235,7 +246,12 @@ class Coordinator:
                 {
                     "run_id": run_id,
                     "text": synthesized,
-                    "attributions": [{"specialist_id": responses[0].specialist_id, "span": [0, len(synthesized)]}],
+                    "attributions": [
+                        {
+                            "specialist_id": responses[0].specialist_id,
+                            "span": [0, len(synthesized)],
+                        }
+                    ],
                 },
             )
         elif len(responses) == 1 and decision.forced:
@@ -244,10 +260,21 @@ class Coordinator:
             await emit(EVENT_SYNTHESIS_DELTA, {"run_id": run_id, "text": synthesized})
             await emit(
                 EVENT_SYNTHESIS_COMPLETE,
-                {"run_id": run_id, "text": synthesized, "attributions": [{"specialist_id": responses[0].specialist_id, "span": [0, len(synthesized)]}]},
+                {
+                    "run_id": run_id,
+                    "text": synthesized,
+                    "attributions": [
+                        {
+                            "specialist_id": responses[0].specialist_id,
+                            "span": [0, len(synthesized)],
+                        }
+                    ],
+                },
             )
         else:
-            synthesized = await self._synthesize(message, responses, bus=bus, run_id=run_id)
+            synthesized = await self._synthesize(
+                message, responses, bus=bus, run_id=run_id
+            )
 
         # ---- finalise --------------------------------------------------
         run = AgentRun(
@@ -300,7 +327,9 @@ class Coordinator:
     # Routing
     # ------------------------------------------------------------------
 
-    async def _route(self, message: str, history: List[Dict[str, Any]]) -> RouteDecision:
+    async def _route(
+        self, message: str, history: List[Dict[str, Any]]
+    ) -> RouteDecision:
         api_key = os.getenv("ANTHROPIC_API_KEY")
         catalog = self.registry.catalog()
         # Heuristic fallback when no API key — pick by keyword match.
@@ -345,7 +374,9 @@ class Coordinator:
                 timeout=self.settings.specialist_timeout_s,
             )
         except Exception as exc:
-            logger.warning("Coordinator LLM call failed (%s); falling back to heuristics.", exc)
+            logger.warning(
+                "Coordinator LLM call failed (%s); falling back to heuristics.", exc
+            )
             return self._heuristic_route(message, catalog)
 
         text = ""
@@ -369,10 +400,16 @@ class Coordinator:
             return self._heuristic_route(message, catalog)
 
         known_ids = {c["id"] for c in catalog}
-        specialists = [s for s in (j.get("specialists") or []) if isinstance(s, str) and s in known_ids]
+        specialists = [
+            s
+            for s in (j.get("specialists") or [])
+            if isinstance(s, str) and s in known_ids
+        ]
         confidence = float(j.get("confidence") or 0.0)
         needs_clarification = bool(j.get("needs_clarification"))
-        clarification_q = j.get("clarification_question") if needs_clarification else None
+        clarification_q = (
+            j.get("clarification_question") if needs_clarification else None
+        )
         reasoning = str(j.get("reasoning") or "")
 
         # Confidence-based clarification fallback.
@@ -396,7 +433,9 @@ class Coordinator:
             clarification_question=clarification_q,
         )
 
-    def _heuristic_route(self, message: str, catalog: List[Dict[str, Any]]) -> RouteDecision:
+    def _heuristic_route(
+        self, message: str, catalog: List[Dict[str, Any]]
+    ) -> RouteDecision:
         """Lightweight keyword router used when no LLM is available."""
 
         msg = (message or "").lower()
@@ -547,7 +586,11 @@ class Coordinator:
             await emit(EVENT_SYNTHESIS_DELTA, {"run_id": run_id, "text": joined})
             await emit(
                 EVENT_SYNTHESIS_COMPLETE,
-                {"run_id": run_id, "text": joined, "attributions": self._span_attributions(joined, responses)},
+                {
+                    "run_id": run_id,
+                    "text": joined,
+                    "attributions": self._span_attributions(joined, responses),
+                },
             )
             return joined
 
@@ -587,7 +630,9 @@ class Coordinator:
             anchor = (r.text or "")[:24]
             if anchor and anchor in text:
                 idx = text.index(anchor)
-                attributions.append({"specialist_id": r.specialist_id, "span": [idx, idx + len(anchor)]})
+                attributions.append(
+                    {"specialist_id": r.specialist_id, "span": [idx, idx + len(anchor)]}
+                )
             else:
                 attributions.append({"specialist_id": r.specialist_id, "span": None})
         return attributions

@@ -196,7 +196,7 @@ export default function ADRSidebar({
                 </div>
               ) : (
                 notes.map((note) => {
-                  const config = NOTE_TYPE_CONFIG[note.type] || NOTE_TYPE_CONFIG.adr;
+                  const config = NOTE_TYPE_CONFIG[note.type] ?? NOTE_TYPE_CONFIG.adr!;
                   const Icon = config.icon;
                   
                   return (

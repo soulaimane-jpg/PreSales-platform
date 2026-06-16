@@ -3,22 +3,22 @@ Redis Cache Utility for Mistio Backend
 Provides caching for AI responses, embeddings, and general data
 """
 
-import os
-import json
+import fnmatch
 import hashlib
+import json
 import logging
-from typing import Optional, Any, Union
+import os
+import time
 from functools import wraps
+from typing import Any, Optional
+
 import redis
 from redis.exceptions import RedisError
-
-import time
-import fnmatch
 
 logger = logging.getLogger(__name__)
 
 # Redis connection
-REDIS_URL = os.getenv('REDIS_URL', 'redis://localhost:6379/0')
+REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 
 
 class InMemoryTTLCache:
@@ -100,15 +100,18 @@ class InMemoryTTLCache:
             "keys": len(self._store),
         }
 
+
 class RedisCache:
     """Redis cache wrapper with connection pooling and error handling"""
-    
+
     def __init__(self):
         self._client: Optional[redis.Redis] = None
         self._connected = False
-        self._fallback = InMemoryTTLCache(max_items=int(os.getenv("CACHE_FALLBACK_MAX_ITEMS") or "20000"))
+        self._fallback = InMemoryTTLCache(
+            max_items=int(os.getenv("CACHE_FALLBACK_MAX_ITEMS") or "20000")
+        )
         self._connect()
-    
+
     def _connect(self):
         """Initialize Redis connection"""
         try:
@@ -117,7 +120,7 @@ class RedisCache:
                 decode_responses=True,
                 socket_connect_timeout=5,
                 socket_timeout=5,
-                retry_on_timeout=True
+                retry_on_timeout=True,
             )
             # Test connection
             self._client.ping()
@@ -126,7 +129,7 @@ class RedisCache:
         except RedisError as e:
             logger.warning(f"⚠️ Redis connection failed: {e}. Caching disabled.")
             self._connected = False
-    
+
     @property
     def is_connected(self) -> bool:
         """Check if Redis is connected"""
@@ -138,7 +141,7 @@ class RedisCache:
         except RedisError:
             self._connected = False
             return False
-    
+
     def get(self, key: str) -> Optional[Any]:
         """Get value from cache"""
         if not self.is_connected:
@@ -151,7 +154,7 @@ class RedisCache:
         except (RedisError, json.JSONDecodeError) as e:
             logger.debug(f"Cache get error for {key}: {e}")
             return self._fallback.get(key)
-    
+
     def set(self, key: str, value: Any, ttl: int = 3600) -> bool:
         """Set value in cache with TTL (default 1 hour)"""
         if not self.is_connected:
@@ -163,7 +166,7 @@ class RedisCache:
         except (RedisError, TypeError) as e:
             logger.debug(f"Cache set error for {key}: {e}")
             return self._fallback.set(key, value, ttl)
-    
+
     def delete(self, key: str) -> bool:
         """Delete key from cache"""
         if not self.is_connected:
@@ -174,7 +177,7 @@ class RedisCache:
         except RedisError as e:
             logger.debug(f"Cache delete error for {key}: {e}")
             return self._fallback.delete(key)
-    
+
     def delete_pattern(self, pattern: str) -> int:
         """Delete all keys matching pattern"""
         if not self.is_connected:
@@ -187,7 +190,7 @@ class RedisCache:
         except RedisError as e:
             logger.debug(f"Cache delete pattern error for {pattern}: {e}")
             return self._fallback.delete_pattern(pattern)
-    
+
     def exists(self, key: str) -> bool:
         """Check if key exists"""
         if not self.is_connected:
@@ -196,7 +199,7 @@ class RedisCache:
             return bool(self._client.exists(key))
         except RedisError:
             return self._fallback.exists(key)
-    
+
     def incr(self, key: str, ttl: int = 3600) -> int:
         """Increment counter (for rate limiting)"""
         if not self.is_connected:
@@ -209,7 +212,7 @@ class RedisCache:
             return results[0]
         except RedisError:
             return self._fallback.incr(key, ttl)
-    
+
     def get_stats(self) -> dict:
         """Get cache statistics"""
         if not self.is_connected:
@@ -223,10 +226,11 @@ class RedisCache:
                 "hits": info.get("keyspace_hits", 0),
                 "misses": info.get("keyspace_misses", 0),
                 "used_memory": memory.get("used_memory_human", "0B"),
-                "keys": self._client.dbsize()
+                "keys": self._client.dbsize(),
             }
         except RedisError:
             return self._fallback.get_stats()
+
 
 cache = RedisCache()
 
@@ -234,6 +238,7 @@ cache = RedisCache()
 # =============================================================================
 # Cache Key Generators
 # =============================================================================
+
 
 def _principal_prefix(user: dict) -> str:
     tenant_id = (user or {}).get("tenant_id") or "no_tenant"
@@ -245,7 +250,10 @@ def _tenant_prefix(user: dict) -> str:
     tenant_id = (user or {}).get("tenant_id") or "no_tenant"
     return f"tenant:{tenant_id}"
 
-def generate_principal_cache_key(user: dict, resource: str, payload: Any | None = None) -> str:
+
+def generate_principal_cache_key(
+    user: dict, resource: str, payload: Any | None = None
+) -> str:
     prefix = _principal_prefix(user)
     if payload is None:
         return f"{prefix}:{resource}"
@@ -256,6 +264,7 @@ def generate_principal_cache_key(user: dict, resource: str, payload: Any | None 
     h = hashlib.sha256(raw.encode()).hexdigest()[:24]
     return f"{prefix}:{resource}:{h}"
 
+
 def invalidate_principal_cache(user: dict, resource_prefix: str) -> int:
     return cache.delete_pattern(f"{_principal_prefix(user)}:{resource_prefix}:*")
 
@@ -263,11 +272,15 @@ def invalidate_principal_cache(user: dict, resource_prefix: str) -> int:
 def invalidate_tenant_cache(user: dict, resource_prefix: str) -> int:
     return cache.delete_pattern(f"{_tenant_prefix(user)}:user:*:{resource_prefix}:*")
 
-def generate_chat_cache_key(message: str, context: str = "", model: str = "claude") -> str:
+
+def generate_chat_cache_key(
+    message: str, context: str = "", model: str = "claude"
+) -> str:
     """Generate cache key for chat responses"""
     content = f"{model}:{message}:{context}"
     hash_val = hashlib.sha256(content.encode()).hexdigest()[:16]
     return f"chat:{hash_val}"
+
 
 def generate_embedding_cache_key(text: str, model: str = "default") -> str:
     """Generate cache key for embeddings"""
@@ -289,8 +302,10 @@ def generate_project_cache_key(project_id: int, resource: str) -> str:
 # Cache Decorators
 # =============================================================================
 
+
 def cached(ttl: int = 3600, key_prefix: str = ""):
     """Decorator to cache function results"""
+
     def decorator(func):
         @wraps(func)
         async def async_wrapper(*args, **kwargs):
@@ -300,21 +315,21 @@ def cached(ttl: int = 3600, key_prefix: str = ""):
             key_parts.extend(f"{k}={v}" for k, v in sorted(kwargs.items()))
             cache_key = hashlib.sha256(":".join(key_parts).encode()).hexdigest()[:24]
             cache_key = f"fn:{key_prefix or func.__name__}:{cache_key}"
-            
+
             # Try to get from cache
             cached_result = cache.get(cache_key)
             if cached_result is not None:
                 logger.debug(f"Cache HIT: {cache_key}")
                 return cached_result
-            
+
             # Execute function and cache result
             result = await func(*args, **kwargs)
             if result is not None:
                 cache.set(cache_key, result, ttl)
                 logger.debug(f"Cache SET: {cache_key}")
-            
+
             return result
-        
+
         @wraps(func)
         def sync_wrapper(*args, **kwargs):
             key_parts = [key_prefix or func.__name__]
@@ -322,24 +337,25 @@ def cached(ttl: int = 3600, key_prefix: str = ""):
             key_parts.extend(f"{k}={v}" for k, v in sorted(kwargs.items()))
             cache_key = hashlib.sha256(":".join(key_parts).encode()).hexdigest()[:24]
             cache_key = f"fn:{key_prefix or func.__name__}:{cache_key}"
-            
+
             cached_result = cache.get(cache_key)
             if cached_result is not None:
                 logger.debug(f"Cache HIT: {cache_key}")
                 return cached_result
-            
+
             result = func(*args, **kwargs)
             if result is not None:
                 cache.set(cache_key, result, ttl)
                 logger.debug(f"Cache SET: {cache_key}")
-            
+
             return result
-        
+
         import asyncio
+
         if asyncio.iscoroutinefunction(func):
             return async_wrapper
         return sync_wrapper
-    
+
     return decorator
 
 
@@ -347,7 +363,10 @@ def cached(ttl: int = 3600, key_prefix: str = ""):
 # AI-Specific Caching Functions
 # =============================================================================
 
-def cache_ai_response(message: str, response: str, context: str = "", ttl: int = 86400) -> bool:
+
+def cache_ai_response(
+    message: str, response: str, context: str = "", ttl: int = 86400
+) -> bool:
     """Cache AI response (default 24 hours)"""
     key = generate_chat_cache_key(message, context)
     return cache.set(key, {"response": response, "cached": True}, ttl)
@@ -362,7 +381,9 @@ def get_cached_ai_response(message: str, context: str = "") -> Optional[str]:
     return None
 
 
-def cache_embedding(text: str, embedding: list, model: str = "default", ttl: int = 604800) -> bool:
+def cache_embedding(
+    text: str, embedding: list, model: str = "default", ttl: int = 604800
+) -> bool:
     """Cache embedding vector (default 7 days)"""
     key = generate_embedding_cache_key(text, model)
     return cache.set(key, embedding, ttl)
@@ -381,7 +402,10 @@ def get_cached_embedding(text: str, model: str = "default") -> Optional[list]:
 CEO_EMAIL = "so.zarria@gmail.com"
 DAILY_MESSAGE_LIMIT = 10
 
-def check_rate_limit(user_email: str, action: str = "chat", limit: int = 60, window: int = 60) -> tuple[bool, int]:
+
+def check_rate_limit(
+    user_email: str, action: str = "chat", limit: int = 60, window: int = 60
+) -> tuple[bool, int]:
     """
     Check rate limit for user action
     Returns (allowed, remaining_requests)
@@ -401,18 +425,18 @@ def check_daily_message_limit(user_email: str) -> tuple[bool, int]:
     """
     if not user_email:
         return False, 0
-    
+
     email_normalized = user_email.strip().lower()
-    
+
     if email_normalized == CEO_EMAIL.lower():
         return True, -1
-    
+
     key = f"diana:daily_limit:{email_normalized}"
     current = cache.get(key) or 0
-    
+
     if current >= DAILY_MESSAGE_LIMIT:
         return False, 0
-    
+
     return True, DAILY_MESSAGE_LIMIT - current
 
 
@@ -423,12 +447,12 @@ def increment_daily_message_count(user_email: str) -> int:
     """
     if not user_email:
         return 0
-    
+
     email_normalized = user_email.strip().lower()
-    
+
     if email_normalized == CEO_EMAIL.lower():
         return 0
-    
+
     key = f"diana:daily_limit:{email_normalized}"
     seconds_until_midnight = 86400 - (int(time.time()) % 86400)
     new_count = cache.incr(key, ttl=seconds_until_midnight)
@@ -461,13 +485,18 @@ def invalidate_project_cache(project_id: int) -> int:
 # Diana Public User Caching
 # =============================================================================
 
-def cache_diana_conversation(user_email: str, conversation_id: int, messages: list, ttl: int = 3600) -> bool:
+
+def cache_diana_conversation(
+    user_email: str, conversation_id: int, messages: list, ttl: int = 3600
+) -> bool:
     """Cache Diana public conversation messages (default 1 hour)"""
     key = f"diana:public:{user_email}:conv:{conversation_id}"
     return cache.set(key, {"messages": messages, "updated_at": time.time()}, ttl)
 
 
-def get_cached_diana_conversation(user_email: str, conversation_id: int) -> Optional[list]:
+def get_cached_diana_conversation(
+    user_email: str, conversation_id: int
+) -> Optional[list]:
     """Get cached Diana public conversation messages"""
     key = f"diana:public:{user_email}:conv:{conversation_id}"
     result = cache.get(key)
@@ -476,7 +505,9 @@ def get_cached_diana_conversation(user_email: str, conversation_id: int) -> Opti
     return None
 
 
-def cache_diana_conversations_list(user_email: str, conversations: list, ttl: int = 300) -> bool:
+def cache_diana_conversations_list(
+    user_email: str, conversations: list, ttl: int = 300
+) -> bool:
     """Cache Diana public conversations list (default 5 minutes)"""
     key = f"diana:public:{user_email}:conversations"
     return cache.set(key, conversations, ttl)
@@ -493,7 +524,9 @@ def invalidate_diana_conversations_cache(user_email: str) -> int:
     return cache.delete_pattern(f"diana:public:{user_email}:*")
 
 
-def cache_diana_architecture(user_email: str, session_id: str, architecture: dict, ttl: int = 3600) -> bool:
+def cache_diana_architecture(
+    user_email: str, session_id: str, architecture: dict, ttl: int = 3600
+) -> bool:
     """Cache Diana architecture state per session (default 1 hour)"""
     key = f"diana:arch:{user_email}:{session_id}"
     return cache.set(key, architecture, ttl)
@@ -505,7 +538,9 @@ def get_cached_diana_architecture(user_email: str, session_id: str) -> Optional[
     return cache.get(key)
 
 
-def cache_diana_agent_state(user_email: str, session_id: str, state: dict, ttl: int = 1800) -> bool:
+def cache_diana_agent_state(
+    user_email: str, session_id: str, state: dict, ttl: int = 1800
+) -> bool:
     """Cache Diana agent state per session (default 30 minutes)"""
     key = f"diana:agent:{user_email}:{session_id}"
     return cache.set(key, state, ttl)

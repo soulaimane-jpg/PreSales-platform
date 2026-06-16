@@ -1,6 +1,6 @@
 "use client";
 
-import { X, Check, Clock, AlertTriangle } from "lucide-react";
+import { X, Check, AlertTriangle } from "lucide-react";
 
 interface FilterState {
   approved?: boolean;
@@ -16,7 +16,7 @@ interface FilterBarProps {
   availableTags?: string[];
 }
 
-export default function FilterBar({ filters, onChange, availableTags = [] }: FilterBarProps) {
+export default function FilterBar({ filters, onChange }: FilterBarProps) {
   const toggleFilter = (key: keyof FilterState, value?: any) => {
     const newFilters = { ...filters };
     if (value !== undefined) {

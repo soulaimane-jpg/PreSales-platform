@@ -6,6 +6,7 @@
 
 import { NextRequest } from 'next/server';
 import { modelWork } from '@/lib/ai/models';
+import { verifyRecallWebhook } from '@/lib/security/webhook-verify';
 
 const RECALL_API_KEY = process.env.RECALL_API_KEY;
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
@@ -115,7 +116,16 @@ const botMuteStatus = new Map<string, boolean>();
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    // Verify the request is genuinely from Recall.ai against the RAW body
+    // before doing any work (this handler triggers paid downstream API calls).
+    const rawBody = await request.text();
+    const verification = verifyRecallWebhook(request.headers, rawBody);
+    if (!verification.valid) {
+      console.error('Rejected Recall webhook:', verification.reason);
+      return Response.json({ error: 'Invalid signature' }, { status: 401 });
+    }
+
+    const body = JSON.parse(rawBody);
     console.log('Recall webhook event:', body.event, JSON.stringify(body.data || {}).substring(0, 200));
 
     const botId = body.data?.bot_id || body.bot_id;

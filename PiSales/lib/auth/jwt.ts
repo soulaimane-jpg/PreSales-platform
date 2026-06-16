@@ -1,4 +1,5 @@
 import jwt, { type SignOptions, type Secret } from 'jsonwebtoken';
+import { getJwtSecretString } from './jwt-secret';
 
 type ExpiresIn = Exclude<SignOptions['expiresIn'], undefined>;
 
@@ -6,18 +7,7 @@ let cachedSecret: Secret | null = null;
 
 function getJwtSecret(): Secret {
   if (cachedSecret) return cachedSecret;
-  
-  const secret = process.env.JWT_SECRET;
-  if (secret) {
-    cachedSecret = secret;
-    return secret;
-  }
-  
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error('JWT_SECRET must be set in production');
-  }
-  
-  cachedSecret = 'pisales-jwt-secret-change-in-production';
+  cachedSecret = getJwtSecretString();
   return cachedSecret;
 }
 

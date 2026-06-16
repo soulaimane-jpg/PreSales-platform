@@ -1,0 +1,36 @@
+# Local quality gates. Install once with:  pre-commit install
+# Run on demand with:                       pre-commit run --all-files
+#
+# Python hooks are scoped to the backend (claude_chatbot/) and mirror the
+# ruff/black config in claude_chatbot/pyproject.toml. Frontend type-check/lint
+# run in CI (see .github/workflows/ci.yml); a fast staged-files ESLint hook is
+# included below as an opt-in for local use.
+default_stages: [pre-commit]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+        files: ^claude_chatbot/.*\.py$
+      - id: end-of-file-fixer
+        files: ^claude_chatbot/.*\.py$
+      - id: check-yaml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: ["--maxkb=2048"]
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.8.6
+    hooks:
+      - id: ruff
+        name: ruff (backend lint)
+        args: ["--fix"]
+        files: ^claude_chatbot/.*\.py$
+
+  - repo: https://github.com/psf/black
+    rev: 24.10.0
+    hooks:
+      - id: black
+        name: black (backend format)
+        files: ^claude_chatbot/.*\.py$

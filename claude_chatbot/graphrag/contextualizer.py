@@ -43,11 +43,20 @@ so it can be found by search. Answer with ONLY the context, no preamble."""
 
 
 def contextual_chunking_enabled() -> bool:
-    return (os.getenv("RETRIEVAL_CONTEXTUAL") or "").strip().lower() in {"1", "true", "yes", "on"}
+    return (os.getenv("RETRIEVAL_CONTEXTUAL") or "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
 
 
-def build_context_prompt(document_text: str, chunk_text: str, *, max_doc_chars: int = 16000) -> str:
-    return _PROMPT.format(document=(document_text or "")[:max_doc_chars], chunk=chunk_text or "")
+def build_context_prompt(
+    document_text: str, chunk_text: str, *, max_doc_chars: int = 16000
+) -> str:
+    return _PROMPT.format(
+        document=(document_text or "")[:max_doc_chars], chunk=chunk_text or ""
+    )
 
 
 def strip_context(text: str) -> str:
@@ -85,11 +94,18 @@ class Contextualizer:
             resp = client.messages.create(
                 model=self._model,
                 max_tokens=128,
-                messages=[{"role": "user", "content": build_context_prompt(document_text, raw_chunk)}],
+                messages=[
+                    {
+                        "role": "user",
+                        "content": build_context_prompt(document_text, raw_chunk),
+                    }
+                ],
             )
             text = resp.content[0].text if resp and resp.content else ""
             return (text or "").strip() or None
-        except Exception as exc:  # noqa: BLE001 - contextualization must never break ingest
+        except (
+            Exception
+        ) as exc:  # noqa: BLE001 - contextualization must never break ingest
             logger.warning("contextualization failed (%s)", type(exc).__name__)
             return None
 

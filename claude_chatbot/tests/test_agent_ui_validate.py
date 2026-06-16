@@ -48,7 +48,10 @@ def auth_client(app, client, monkeypatch):
         raise RuntimeError("LLM disabled in tests")
 
     monkeypatch.setattr(main_module, "_build_ai_draft", _no_llm)
-    app.dependency_overrides[require_auth_user] = lambda: {"email": "test@example.com", "role": "admin"}
+    app.dependency_overrides[require_auth_user] = lambda: {
+        "email": "test@example.com",
+        "role": "admin",
+    }
     yield client
     app.dependency_overrides.pop(require_auth_user, None)
 
@@ -91,7 +94,10 @@ def test_validate_mode_score_describes_current_canvas(auth_client):
             "session_id": "test_score",
             "mode": "validate",
             "current_architecture": {
-                "shapes": [_shape("s1", "compute_engine"), _shape("s2", "cloud_sql", "Database")],
+                "shapes": [
+                    _shape("s1", "compute_engine"),
+                    _shape("s2", "cloud_sql", "Database"),
+                ],
                 "connections": [{"from": "s1", "to": "s2"}],
             },
         },
@@ -106,7 +112,9 @@ def test_validate_mode_score_describes_current_canvas(auth_client):
     assert score["categories"]["security"] < 50, score
 
     # Structural finding for the orphan check path: none here (fully wired).
-    findings = next(e["findings"] for e in events if e.get("type") == "analysis.findings")
+    findings = next(
+        e["findings"] for e in events if e.get("type") == "analysis.findings"
+    )
     assert not any(f.get("id", "").startswith("structure-orphan") for f in findings)
 
 
@@ -128,7 +136,9 @@ def test_validate_mode_reports_orphan_finding(auth_client):
         },
     )
     events = _events(resp.text)
-    findings = next(e["findings"] for e in events if e.get("type") == "analysis.findings")
+    findings = next(
+        e["findings"] for e in events if e.get("type") == "analysis.findings"
+    )
     orphan = [f for f in findings if f.get("id", "").startswith("structure-orphan")]
     assert len(orphan) == 1
     assert "memorystore" in orphan[0]["title"]

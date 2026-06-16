@@ -32,7 +32,13 @@ def _build_xlsx() -> bytes:
 def test_extract_text_xlsx(client):
     response = client.post(
         "/api/documents/extract-text",
-        files={"file": ("report.xlsx", _build_xlsx(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+        files={
+            "file": (
+                "report.xlsx",
+                _build_xlsx(),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+        },
     )
     assert response.status_code == 200, response.text
     body = response.json()

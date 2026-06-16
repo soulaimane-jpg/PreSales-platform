@@ -6,11 +6,19 @@ from typing import Dict
 
 from fastapi import APIRouter, Depends
 
-from cache import cache, generate_principal_cache_key
 from auth import require_auth_user
+from cache import cache, generate_principal_cache_key
 
 from .engine import build_metric, monte_carlo_cost_projection
-from .models import SimulationRequest, SimulationResponse, SimulationResult, WorldState, WorldStateEdge, WorldStateEntity, WorldStateRequest
+from .models import (
+    SimulationRequest,
+    SimulationResponse,
+    SimulationResult,
+    WorldState,
+    WorldStateEdge,
+    WorldStateEntity,
+    WorldStateRequest,
+)
 
 router = APIRouter(prefix="/api/worldmodel", tags=["worldmodel"])
 
@@ -59,7 +67,9 @@ async def state(req: WorldStateRequest, user: Dict = Depends(require_auth_user))
     edges = []
     seen_edges = set()
     for i in range(len(found) - 1):
-        for pth in graph.paths_between(found[i].id, found[i + 1].id, max_hops=2, limit=2):
+        for pth in graph.paths_between(
+            found[i].id, found[i + 1].id, max_hops=2, limit=2
+        ):
             for r in pth.relationships:
                 key = (r.from_id, r.type, r.to_id)
                 if key in seen_edges:
@@ -112,7 +122,11 @@ async def simulate(req: SimulationRequest, _: Dict = Depends(require_auth_user))
             f"P50={metric.p50:.2f} {metric.unit} (P10={metric.p10:.2f}, P90={metric.p90:.2f}). "
             f"Assumptions: base_monthly_cost={bmc}, growth_mu={mu}, growth_sigma={sigma}."
         )
-        results.append(SimulationResult(scenario=scenario.name, metrics=[metric], narrative=narrative))
+        results.append(
+            SimulationResult(
+                scenario=scenario.name, metrics=[metric], narrative=narrative
+            )
+        )
 
     return SimulationResponse(
         request_id=request_id,

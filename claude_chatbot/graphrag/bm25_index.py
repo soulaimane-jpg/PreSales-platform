@@ -36,11 +36,15 @@ class BM25Index:
     be fused directly.
     """
 
-    def __init__(self, documents: Sequence[Dict[str, Any]], *, k1: float = 1.5, b: float = 0.75):
+    def __init__(
+        self, documents: Sequence[Dict[str, Any]], *, k1: float = 1.5, b: float = 0.75
+    ):
         self._docs: List[Dict[str, Any]] = list(documents or [])
         self._k1 = k1
         self._b = b
-        self._tokens: List[List[str]] = [tokenize(d.get("text", "")) for d in self._docs]
+        self._tokens: List[List[str]] = [
+            tokenize(d.get("text", "")) for d in self._docs
+        ]
         self._doc_len: List[int] = [len(t) for t in self._tokens]
         self._tf: List[Counter] = [Counter(t) for t in self._tokens]
         self._n = len(self._docs)
@@ -52,7 +56,8 @@ class BM25Index:
                 df[term] += 1
         # BM25 idf with +1 smoothing so it never goes negative.
         self._idf: Dict[str, float] = {
-            term: math.log(1 + (self._n - freq + 0.5) / (freq + 0.5)) for term, freq in df.items()
+            term: math.log(1 + (self._n - freq + 0.5) / (freq + 0.5))
+            for term, freq in df.items()
         }
 
     def __len__(self) -> int:

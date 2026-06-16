@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
@@ -46,6 +45,7 @@ def _get_db_manager():
     except Exception:
         try:
             from database import DatabaseManager  # type: ignore
+
             return DatabaseManager()
         except Exception as exc:
             logger.debug("agents.persistence: no DB manager available (%s)", exc)
@@ -90,7 +90,9 @@ def apply_migrations() -> bool:
 
     files = sorted(_MIGRATIONS_DIR.glob("0*.sql"))
     if not files:
-        logger.warning("agents.persistence: no migration files found in %s", _MIGRATIONS_DIR)
+        logger.warning(
+            "agents.persistence: no migration files found in %s", _MIGRATIONS_DIR
+        )
         return False
 
     all_ok = True
@@ -105,7 +107,9 @@ def apply_migrations() -> bool:
                 cur.execute(sql)
                 logger.info("agents.persistence: migration %s applied", path.name)
             except Exception as exc:
-                logger.exception("agents.persistence: migration %s failed: %s", path.name, exc)
+                logger.exception(
+                    "agents.persistence: migration %s failed: %s", path.name, exc
+                )
                 all_ok = False
     return all_ok
 
@@ -202,7 +206,7 @@ def record_run_finish(run: AgentRun) -> None:
                     ),
                 )
                 # Per-tool-call audit (queryable across runs) — best effort.
-                for tu in (inv.tools_used or []):
+                for tu in inv.tools_used or []:
                     if not isinstance(tu, dict):
                         continue
                     cur.execute(
@@ -262,7 +266,9 @@ def record_feedback(
 # ---------------------------------------------------------------------------
 
 
-def fetch_run(run_id: str, *, tenant_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
+def fetch_run(
+    run_id: str, *, tenant_id: Optional[str] = None
+) -> Optional[Dict[str, Any]]:
     with _db_cursor() as cur:
         if cur is None:
             return None
@@ -281,10 +287,21 @@ def fetch_run(run_id: str, *, tenant_id: Optional[str] = None) -> Optional[Dict[
             if not row:
                 return None
             cols = [
-                "id", "tenant_id", "user_email", "conversation_id", "message",
-                "route_decision", "synthesized_text", "total_ms", "total_cost_usd",
-                "total_tokens", "status", "error_message", "metadata",
-                "created_at", "completed_at",
+                "id",
+                "tenant_id",
+                "user_email",
+                "conversation_id",
+                "message",
+                "route_decision",
+                "synthesized_text",
+                "total_ms",
+                "total_cost_usd",
+                "total_tokens",
+                "status",
+                "error_message",
+                "metadata",
+                "created_at",
+                "completed_at",
             ]
             data = dict(zip(cols, row))
             if tenant_id and data.get("tenant_id") not in (None, tenant_id):
@@ -300,8 +317,15 @@ def fetch_run(run_id: str, *, tenant_id: Optional[str] = None) -> Optional[Dict[
                 (run_id,),
             )
             inv_cols = [
-                "id", "specialist_id", "status", "response", "tools_used",
-                "tokens", "duration_ms", "error_message", "started_at",
+                "id",
+                "specialist_id",
+                "status",
+                "response",
+                "tools_used",
+                "tokens",
+                "duration_ms",
+                "error_message",
+                "started_at",
                 "completed_at",
             ]
             invocations: List[Dict[str, Any]] = [
@@ -343,8 +367,15 @@ def list_recent_runs(
             params.append(int(limit))
             cur.execute(sql, params)
             cols = [
-                "id", "tenant_id", "user_email", "message", "route_decision",
-                "status", "total_ms", "total_cost_usd", "created_at",
+                "id",
+                "tenant_id",
+                "user_email",
+                "message",
+                "route_decision",
+                "status",
+                "total_ms",
+                "total_cost_usd",
+                "created_at",
             ]
             return [dict(zip(cols, r)) for r in cur.fetchall()]
         except Exception as exc:

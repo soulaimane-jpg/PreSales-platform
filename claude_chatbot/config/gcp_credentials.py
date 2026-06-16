@@ -62,11 +62,18 @@ def _service_account_info_from_secret_manager(secret_name: str) -> Optional[dict
         return None
     try:
         client = secretmanager.SecretManagerServiceClient()
-        name = secret_name if "/versions/" in secret_name else f"{secret_name}/versions/latest"
+        name = (
+            secret_name
+            if "/versions/" in secret_name
+            else f"{secret_name}/versions/latest"
+        )
         resp = client.access_secret_version(name=name)
         return json.loads(resp.payload.data.decode("utf-8"))
     except Exception as exc:  # noqa: BLE001 — never leak secret material in logs
-        logger.error("Failed to fetch service account from Secret Manager: %s", type(exc).__name__)
+        logger.error(
+            "Failed to fetch service account from Secret Manager: %s",
+            type(exc).__name__,
+        )
         return None
 
 
@@ -99,7 +106,9 @@ def get_storage_client():
     if env_is_local():
         path = _local_key_path()
         if path:
-            logger.warning("GCS auth: LOCAL service-account key file (ENV=local): %s", path)
+            logger.warning(
+                "GCS auth: LOCAL service-account key file (ENV=local): %s", path
+            )
             return storage.Client.from_service_account_json(path)
         logger.warning("ENV is local but no local service-account key file was found.")
     else:

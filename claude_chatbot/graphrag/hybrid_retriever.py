@@ -22,7 +22,12 @@ from .fusion import DEFAULT_RRF_K, fuse_results
 
 
 def retrieval_hybrid_enabled() -> bool:
-    return (os.getenv("RETRIEVAL_HYBRID") or "").strip().lower() in {"1", "true", "yes", "on"}
+    return (os.getenv("RETRIEVAL_HYBRID") or "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
 
 
 class HybridRetriever:
@@ -44,7 +49,9 @@ class HybridRetriever:
     def retrieve(self, query: str, top_k: int = 6) -> List[Dict[str, Any]]:
         # Pull a WIDE candidate set (wider when a reranker will trim it down),
         # fuse the arms, then optionally rerank to the final top_k.
-        candidate_k = max(top_k * 8, 30) if self._reranker is not None else max(top_k * 3, top_k)
+        candidate_k = (
+            max(top_k * 8, 30) if self._reranker is not None else max(top_k * 3, top_k)
+        )
 
         dense_results: List[Dict[str, Any]] = []
         if self._dense is not None:
@@ -53,10 +60,14 @@ class HybridRetriever:
             except Exception:  # noqa: BLE001 - one arm failing must not kill retrieval
                 dense_results = []
 
-        sparse_results = self._bm25.search(query, top_k=candidate_k) if self._bm25 else []
+        sparse_results = (
+            self._bm25.search(query, top_k=candidate_k) if self._bm25 else []
+        )
 
         if dense_results and sparse_results:
-            candidates = fuse_results([dense_results, sparse_results], top_k=candidate_k, k=self._rrf_k)
+            candidates = fuse_results(
+                [dense_results, sparse_results], top_k=candidate_k, k=self._rrf_k
+            )
         else:
             candidates = dense_results or sparse_results
 

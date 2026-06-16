@@ -49,7 +49,6 @@ import {
   Settings,
   Plus,
   Minus,
-  DollarSign,
   ChevronDown,
 } from 'lucide-react';
 import { 
@@ -60,10 +59,7 @@ import {
   COMPLIANCE_BADGES,
 } from '@/lib/serviceMetadata';
 import { findLogo } from '@/lib/logoRegistry';
-import CostSummaryWindow, { ServiceCost, useCostSummary } from './CostSummaryWindow';
 import { edgeTypes } from './edgeTypes';
-import CostingPlugin from './CostingPlugin';
-import type { ServiceCostResult, CanvasNode } from '@/lib/costingEngine';
 
 // ============================================
 // SERVICE CONFIG CONTEXT
@@ -1541,7 +1537,7 @@ const ServiceConfigurationPopup = ({
     const isCloudSqlPostgres = serviceKey === 'cloud_sql_postgres';
     const isCloudSqlSqlServer = serviceKey === 'cloud_sql_sqlserver';
     
-    let fields: Record<string, string | number> = {};
+    const fields: Record<string, string | number> = {};
     
     if (isCloudArmor) {
       const isEnterprise = config.serviceTier === 'Cloud Armor Enterprise';
@@ -5486,11 +5482,12 @@ const DesignerServiceNode = ({ data, id, selected }: DesignerServiceNodeProps) =
           height: iconContainerSize,
         }}
       >
-        <img
+        <Image
           src={iconPath}
           alt={data.label}
           width={Math.round(iconSize)}
           height={Math.round(iconSize)}
+          unoptimized
           className="object-contain drop-shadow-sm"
           style={{ width: iconSize, height: iconSize }}
           draggable={false}
@@ -6618,12 +6615,6 @@ interface ReactFlowDesignerCanvasProps {
   onOpenServiceConfig?: (info: ServiceConfigInfo) => void;
   snapToGrid?: boolean;
   architectureId?: string | null;
-  /** Whether the costing plugin panel is open (controlled externally) */
-  costingPluginOpen?: boolean;
-  /** Callback to toggle costing plugin */
-  onCostingPluginToggle?: (open: boolean) => void;
-  /** Whether Diana designed this architecture */
-  dianaDesigned?: boolean;
 }
 
 function ReactFlowDesignerCanvasInner({
@@ -6645,9 +6636,6 @@ function ReactFlowDesignerCanvasInner({
   onOpenServiceConfig,
   snapToGrid = false,
   architectureId,
-  costingPluginOpen: externalCostingOpen,
-  onCostingPluginToggle,
-  dianaDesigned = false,
 }: ReactFlowDesignerCanvasProps) {
   // Internal fallback for selectedTool when parent doesn't manage it
   const [internalSelectedTool, setInternalSelectedTool] = useState<string | null>(null);
@@ -6676,121 +6664,12 @@ function ReactFlowDesignerCanvasInner({
   const [selectionStart, setSelectionStart] = useState<{ x: number; y: number } | null>(null);
   const selectionOverlayRef = useRef<HTMLDivElement>(null);
 
-  // Costing Plugin State
-  const [internalCostingOpen, setInternalCostingOpen] = useState(false);
-  const costingPluginOpen = externalCostingOpen !== undefined ? externalCostingOpen : internalCostingOpen;
-  const setCostingPluginOpen = (open: boolean) => {
-    setInternalCostingOpen(open);
-    onCostingPluginToggle?.(open);
-  };
-  const [totalArchitectureCost, setTotalArchitectureCost] = useState<number | null>(null);
-
-  // Cost Summary State Management
-  const {
-    services: costServices,
-    setServices: setCostServices,
-    isCalculatingAll,
-    updateServiceCost,
-    addService: addCostService,
-    removeService: removeCostService,
-    calculateAllCosts,
-  } = useCostSummary([]);
-
-  // Sync cost services from nodes
-  useEffect(() => {
-    const serviceNodes = nodes.filter(
-      (n) => n.data.serviceKey && n.data.provider && n.data.provider !== 'external'
-    );
-    
-    const newCostServices: ServiceCost[] = serviceNodes.map((node) => {
-      const configuration = (node.data as any).configuration ?? (node.data as any).config;
-
-      return {
-        nodeId: node.id,
-        serviceName: node.data.label || node.data.serviceKey || 'Unknown Service',
-        serviceKey: node.data.serviceKey || '',
-        provider: (node.data.provider as 'gcp' | 'aws' | 'azure') || 'gcp',
-        cost: node.data.cost ?? null,
-        status: node.data.costStatus || 'not_calculated',
-        ...(node.data.category ? { category: node.data.category } : {}),
-        ...(node.data.costLastCalculated ? { lastCalculated: node.data.costLastCalculated } : {}),
-        ...(configuration ? { configuration } : {}),
-        ...(node.data.costErrorMessage ? { errorMessage: node.data.costErrorMessage } : {}),
-      };
-    });
-    
-    setCostServices(newCostServices);
-  }, [nodes, setCostServices]);
-
   // Keep parent informed of current nodes/edges for saving (uses ref, no state loop)
   useEffect(() => {
     if (onSave && (nodes.length > 0 || edges.length > 0)) {
       onSave(nodes as DesignerNode[], edges as DesignerEdge[]);
     }
   }, [nodes, edges, onSave]);
-
-  // Handle Calculate All Costs — opens costing plugin
-  const handleCalculateAllCosts = useCallback(async () => {
-    setCostingPluginOpen(true);
-  }, []);
-
-  // Handle single service cost calculation
-  const handleCalculateServiceCost = useCallback(async (nodeId: string) => {
-    // Open costing plugin for full calculation
-    setCostingPluginOpen(true);
-  }, []);
-
-  // Handle cost results from the Costing Plugin → push back to canvas nodes
-  const handleCostUpdate = useCallback((results: ServiceCostResult[]) => {
-    let totalCost = 0;
-    setNodes((nds) =>
-      nds.map((n) => {
-        const result = results.find((r) => r.nodeId === n.id);
-        if (result) {
-          totalCost += result.monthlyCost;
-          return {
-            ...n,
-            data: {
-              ...n.data,
-              cost: result.monthlyCost,
-              costStatus: 'calculated' as const,
-              costLastCalculated: new Date().toISOString(),
-              configuration: { ...(n.data.configuration || {}), ...result.specs },
-            },
-          };
-        }
-        return n;
-      })
-    );
-    setTotalArchitectureCost(Math.round(totalCost * 100) / 100);
-
-    // Also update costServices for the CostSummaryWindow
-    setCostServices((prev) =>
-      prev.map((svc) => {
-        const result = results.find((r) => r.nodeId === svc.nodeId);
-        if (result) {
-          return {
-            ...svc,
-            cost: result.monthlyCost,
-            status: 'calculated' as const,
-            lastCalculated: new Date().toISOString(),
-          };
-        }
-        return svc;
-      })
-    );
-  }, [setNodes, setCostServices]);
-
-  // Handle spec changes from the Costing Plugin → sync config back to canvas node
-  const handleSpecChange = useCallback((nodeId: string, specs: Record<string, string | number | boolean>) => {
-    setNodes((nds) =>
-      nds.map((n) =>
-        n.id === nodeId
-          ? { ...n, data: { ...n.data, configuration: { ...(n.data.configuration || {}), ...specs } } }
-          : n
-      )
-    );
-  }, [setNodes]);
 
   // Load initial data only once on mount
   useEffect(() => {
@@ -7623,21 +7502,6 @@ function ReactFlowDesignerCanvasInner({
           style={{ backgroundColor: '#F3F4F6' }}
         />
         <Controls className="bg-white border border-gray-200 rounded-lg shadow-sm" />
-        {/* Calculate Costs Button */}
-        <Panel position="bottom-center" className="mb-4">
-          <button
-            onClick={() => setCostingPluginOpen(true)}
-            className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-full shadow-lg shadow-blue-500/25 hover:shadow-xl transition-all text-sm font-semibold active:scale-95"
-          >
-            <DollarSign className="w-4 h-4" />
-            Calculate Costs
-            {totalArchitectureCost !== null && totalArchitectureCost > 0 && (
-              <span className="ml-1 px-2 py-0.5 bg-white/20 rounded-full text-xs">
-                {new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(totalArchitectureCost)}/mo
-              </span>
-            )}
-          </button>
-        </Panel>
         <MiniMap 
           className="bg-white border border-gray-200 rounded-lg shadow-sm"
           nodeColor={(node) => {
@@ -8277,35 +8141,6 @@ function ReactFlowDesignerCanvasInner({
           </div>,
           document.body
         )}
-      {/* Total Architecture Cost Overlay */}
-      {totalArchitectureCost !== null && totalArchitectureCost > 0 && (
-        <div className="absolute top-4 right-4 z-40">
-          <button
-            onClick={() => setCostingPluginOpen(true)}
-            className="flex items-center gap-2.5 px-4 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl shadow-lg shadow-blue-500/20 hover:shadow-xl hover:shadow-blue-500/30 transition-all cursor-pointer group"
-          >
-            <DollarSign className="w-5 h-5" />
-            <div className="text-left">
-              <div className="text-xs text-blue-100">Total Monthly Cost</div>
-              <div className="text-lg font-bold leading-tight">
-                {new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 }).format(totalArchitectureCost)}
-              </div>
-            </div>
-            <ChevronDown className="w-4 h-4 opacity-60 group-hover:opacity-100 transition-opacity" />
-          </button>
-        </div>
-      )}
-
-      {/* Costing Plugin Panel */}
-      <CostingPlugin
-        isOpen={costingPluginOpen}
-        onClose={() => setCostingPluginOpen(false)}
-        nodes={nodes as unknown as CanvasNode[]}
-        dianaDesigned={dianaDesigned}
-        onCostUpdate={handleCostUpdate}
-        onSpecChange={handleSpecChange}
-      />
-
       {/* Canvas Collaboration - Comments & Presence */}
       <CanvasCollaboration architectureId={architectureId || null} />
     </div>

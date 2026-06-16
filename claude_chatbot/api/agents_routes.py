@@ -10,11 +10,10 @@ import asyncio
 import logging
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Path as FPath
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi import Path as FPath
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-
-from auth import require_auth_user
 
 from agents import Coordinator, StreamBus, registry
 from agents.integrations_catalog import get_cloud_ops_providers
@@ -25,6 +24,7 @@ from agents.persistence import (
     record_run_finish,
     record_run_start,
 )
+from auth import require_auth_user
 
 logger = logging.getLogger("agents.api")
 router = APIRouter(prefix="/api/agents", tags=["multi-agent"])
@@ -42,7 +42,9 @@ class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=10000)
     conversation_id: Optional[str] = None
     force_specialists: Optional[List[str]] = None
-    history: Optional[List[Dict[str, Any]]] = Field(default=None, description="Prior turns as {role, content}.")
+    history: Optional[List[Dict[str, Any]]] = Field(
+        default=None, description="Prior turns as {role, content}."
+    )
     metadata: Optional[Dict[str, Any]] = None
 
 
@@ -75,7 +77,9 @@ async def get_catalog(user: Dict = Depends(require_auth_user)) -> Dict[str, Any]
 
 
 @router.get("/integrations/catalog")
-async def get_integrations_catalog(user: Dict = Depends(require_auth_user)) -> Dict[str, Any]:
+async def get_integrations_catalog(
+    user: Dict = Depends(require_auth_user),
+) -> Dict[str, Any]:
     """Return the recommended provider catalog for the Cloud-Ops integrations tab.
 
     Each entry includes ``category``, ``specialists`` (which agents need it)
@@ -93,7 +97,9 @@ async def get_integrations_catalog(user: Dict = Depends(require_auth_user)) -> D
 
 
 @router.post("/chat")
-async def chat(req: ChatRequest, user: Dict = Depends(require_auth_user)) -> Dict[str, Any]:
+async def chat(
+    req: ChatRequest, user: Dict = Depends(require_auth_user)
+) -> Dict[str, Any]:
     tenant_id = user.get("tenant_id")
     email = user.get("email")
     run = await _coordinator.run(
@@ -142,7 +148,10 @@ async def chat_stream(req: ChatRequest, user: Dict = Depends(require_auth_user))
                 history=req.history or [],
                 force_specialists=req.force_specialists,
                 bus=bus,
-                metadata={"conversation_id": req.conversation_id, **(req.metadata or {})},
+                metadata={
+                    "conversation_id": req.conversation_id,
+                    **(req.metadata or {}),
+                },
             )
             try:
                 record_run_start(
@@ -219,7 +228,9 @@ async def list_runs(
 
 
 @router.post("/feedback")
-async def post_feedback(req: FeedbackRequest, user: Dict = Depends(require_auth_user)) -> Dict[str, Any]:
+async def post_feedback(
+    req: FeedbackRequest, user: Dict = Depends(require_auth_user)
+) -> Dict[str, Any]:
     ok = record_feedback(
         req.run_id,
         user_email=user.get("email"),
@@ -243,7 +254,9 @@ async def direct_invoke(
     user: Dict = Depends(require_auth_user),
 ) -> Dict[str, Any]:
     if registry.get(specialist_id) is None:
-        raise HTTPException(status_code=404, detail=f"unknown specialist `{specialist_id}`")
+        raise HTTPException(
+            status_code=404, detail=f"unknown specialist `{specialist_id}`"
+        )
     run = await _coordinator.run(
         req.message,
         tenant_id=user.get("tenant_id"),

@@ -7,7 +7,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { platformPool } from '@/lib/db';
 
 export async function GET(
-  request: NextRequest,
+  _request: NextRequest,
   { params }: { params: { archId: string } }
 ) {
   const archId = params.archId;

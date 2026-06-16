@@ -104,7 +104,7 @@ export async function POST(request: NextRequest) {
       await client.query('BEGIN');
 
       // Check if user exists or create new
-      let userResult = await client.query(
+      const userResult = await client.query(
         'SELECT id FROM users WHERE email = $1',
         [email]
       );

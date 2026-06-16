@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
+import Image from "next/image";
 import { motion } from "framer-motion";
 import { useRouter, useParams } from "next/navigation";
 import { useAuth } from "@/app/context/AuthContext";
@@ -445,7 +446,7 @@ export default function OrganizationProjectsPage() {
                 <div className="flex items-center gap-4">
                   <div className="w-16 h-16 bg-slate-100 rounded-xl flex items-center justify-center overflow-hidden">
                     {editingProject.icon_url ? (
-                      <img src={editingProject.icon_url} alt="Icon" className="w-full h-full object-cover" />
+                      <Image src={editingProject.icon_url} alt="Icon" width={64} height={64} unoptimized className="w-full h-full object-cover" />
                     ) : (
                       <span className="text-2xl">{getProviderIcon(editingProject.provider)}</span>
                     )}
@@ -644,7 +645,7 @@ export default function OrganizationProjectsPage() {
             <div className="flex items-center gap-4">
               <div className="w-16 h-16 bg-slate-100 rounded-xl flex items-center justify-center overflow-hidden border-2 border-dashed border-slate-300">
                 {newProject.icon_url ? (
-                  <img src={newProject.icon_url} alt="Icon" className="w-full h-full object-cover" />
+                  <Image src={newProject.icon_url} alt="Icon" width={64} height={64} unoptimized className="w-full h-full object-cover" />
                 ) : (
                   <ImageIcon className="w-6 h-6 text-slate-400" />
                 )}
@@ -838,7 +839,7 @@ export default function OrganizationProjectsPage() {
                     <div className="flex items-center gap-4">
                       <div className="w-12 h-12 bg-slate-100 rounded-xl flex items-center justify-center text-2xl overflow-hidden">
                         {project.icon_url ? (
-                          <img src={project.icon_url} alt={project.name} className="w-full h-full object-cover" />
+                          <Image src={project.icon_url} alt={project.name} width={48} height={48} unoptimized className="w-full h-full object-cover" />
                         ) : (
                           getProviderIcon(project.provider)
                         )}

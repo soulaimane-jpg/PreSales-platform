@@ -45,6 +45,7 @@ export default function NotificationBell({ userEmail }: { userEmail: string }) {
       const interval = setInterval(fetchNotifications, 30000);
       return () => clearInterval(interval);
     }
+    return undefined;
   }, [userEmail]);
 
   useEffect(() => {
@@ -57,6 +58,7 @@ export default function NotificationBell({ userEmail }: { userEmail: string }) {
       document.addEventListener("mousedown", handleClickOutside);
       return () => document.removeEventListener("mousedown", handleClickOutside);
     }
+    return undefined;
   }, [isOpen]);
 
   const markAllRead = async () => {
@@ -149,7 +151,7 @@ export default function NotificationBell({ userEmail }: { userEmail: string }) {
               </div>
             ) : (
               notifications.map((notif) => {
-                const typeConfig = TYPE_ICONS[notif.type] || TYPE_ICONS.info;
+                const typeConfig = TYPE_ICONS[notif.type] ?? TYPE_ICONS.info!;
                 const Icon = typeConfig.icon;
                 return (
                   <button

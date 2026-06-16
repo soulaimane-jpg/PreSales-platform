@@ -92,7 +92,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Check if user exists, create if not
-    let userResult = await pool.query('SELECT id, name FROM users WHERE email = $1', [email]);
+    const userResult = await pool.query('SELECT id, name FROM users WHERE email = $1', [email]);
     let userId: string;
 
     if (userResult.rows.length === 0) {

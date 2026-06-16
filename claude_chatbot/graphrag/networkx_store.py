@@ -58,7 +58,22 @@ class NetworkXGraphStore(GraphStore):
             valid_from=props.get("valid_from"),
             valid_to=props.get("valid_to"),
             source=props.get("source"),
-            properties={k: v for k, v in props.items() if k not in {"id", "type", "name", "aliases", "confidence", "observed_at", "valid_from", "valid_to", "source"}},
+            properties={
+                k: v
+                for k, v in props.items()
+                if k
+                not in {
+                    "id",
+                    "type",
+                    "name",
+                    "aliases",
+                    "confidence",
+                    "observed_at",
+                    "valid_from",
+                    "valid_to",
+                    "source",
+                }
+            },
         )
 
     def search_entities(self, query: str, limit: int = 10) -> List[GraphEntity]:
@@ -70,17 +85,24 @@ class NetworkXGraphStore(GraphStore):
             name = str(props.get("name", "")).lower()
             aliases = [str(a).lower() for a in (props.get("aliases") or [])]
             if q in name or any(q in a for a in aliases):
-                out.append(self.get_entity(str(node_id)) or GraphEntity(id=str(node_id), type="Entity", name=str(node_id)))
+                out.append(
+                    self.get_entity(str(node_id))
+                    or GraphEntity(id=str(node_id), type="Entity", name=str(node_id))
+                )
                 if len(out) >= limit:
                     break
         return out
 
-    def paths_between(self, from_id: str, to_id: str, max_hops: int = 3, limit: int = 5) -> List[GraphPath]:
+    def paths_between(
+        self, from_id: str, to_id: str, max_hops: int = 3, limit: int = 5
+    ) -> List[GraphPath]:
         if from_id not in self._g or to_id not in self._g:
             return []
         out: List[GraphPath] = []
         try:
-            for path in nx.all_simple_paths(self._g, source=from_id, target=to_id, cutoff=max_hops):
+            for path in nx.all_simple_paths(
+                self._g, source=from_id, target=to_id, cutoff=max_hops
+            ):
                 nodes = [self.get_entity(n) for n in path]
                 nodes = [n for n in nodes if n is not None]
                 rels: List[GraphRelationship] = []
@@ -97,7 +119,20 @@ class NetworkXGraphStore(GraphStore):
                                 valid_from=edge_props.get("valid_from"),
                                 valid_to=edge_props.get("valid_to"),
                                 source=edge_props.get("source"),
-                                properties={k: v for k, v in dict(edge_props).items() if k not in {"id", "type", "confidence", "observed_at", "valid_from", "valid_to", "source"}},
+                                properties={
+                                    k: v
+                                    for k, v in dict(edge_props).items()
+                                    if k
+                                    not in {
+                                        "id",
+                                        "type",
+                                        "confidence",
+                                        "observed_at",
+                                        "valid_from",
+                                        "valid_to",
+                                        "source",
+                                    }
+                                },
                             )
                         )
                         break

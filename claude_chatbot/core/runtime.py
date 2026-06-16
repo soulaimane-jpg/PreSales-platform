@@ -13,11 +13,15 @@ from __future__ import annotations
 import asyncio
 from typing import Dict
 
+from logging_config import get_logger
+
+logger = get_logger(__name__)
+
 try:  # pragma: no cover - depends on a live DB at import time
     from database import db
 except Exception as exc:  # noqa: BLE001 - any failure must not crash boot
     db = None
-    print(f"⚠️ Database unavailable: {exc}")
+    logger.warning(f"⚠️ Database unavailable: {exc}")
 
 # Diana Claude agent — the core conversational/architecture engine.  Created
 # once here (parameterless constructor) so ``main.py`` and the Diana routers
@@ -39,13 +43,14 @@ agent_ui_controls: Dict[str, asyncio.Queue] = {}
 
 # Diana Cognitive Architecture (optional ML extras: xgboost / dowhy)
 try:
-    from diana.cognitive_core import DianaCognitiveCore, diana_core
+    from diana.cognitive_core import diana_core
+
     DIANA_COGNITIVE_AVAILABLE = True
-    print("✅ Diana Cognitive Core loaded")
+    logger.info("✅ Diana Cognitive Core loaded")
 except ImportError as exc:
     DIANA_COGNITIVE_AVAILABLE = False
     diana_core = None
-    print(f"⚠️ Diana Cognitive Core unavailable: {exc}")
+    logger.warning(f"⚠️ Diana Cognitive Core unavailable: {exc}")
 
 __all__ = [
     "db",

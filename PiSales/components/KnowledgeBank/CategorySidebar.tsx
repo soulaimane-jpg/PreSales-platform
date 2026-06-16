@@ -5,7 +5,6 @@ import {
   ChevronRight, 
   ChevronDown, 
   Folder, 
-  FolderOpen,
   Plus,
   MoreHorizontal,
   Edit2,

@@ -200,7 +200,7 @@ export default function ArchitectureValidation({
     };
     validationResults.forEach(r => {
       if (groups[r.category]) {
-        groups[r.category].push(r);
+        groups[r.category]!.push(r);
       }
     });
     return groups;

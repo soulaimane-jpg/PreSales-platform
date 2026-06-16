@@ -25,10 +25,14 @@ class MockTicketsTool(Tool):
         },
     }
 
-    async def _run(self, tenant_id: Optional[str], inputs: Dict[str, Any]) -> ToolResult:
+    async def _run(
+        self, tenant_id: Optional[str], inputs: Dict[str, Any]
+    ) -> ToolResult:
         action = (inputs.get("action") or "search").lower()
         if action == "create":
-            ticket_id = f"OPS-{deterministic_int(1000, 9999, tenant_id, inputs, 'create')}"
+            ticket_id = (
+                f"OPS-{deterministic_int(1000, 9999, tenant_id, inputs, 'create')}"
+            )
             return ToolResult(
                 status="ok",
                 data={
@@ -47,7 +51,9 @@ class MockTicketsTool(Tool):
             {
                 "id": f"OPS-{deterministic_int(1000, 9999, tenant_id, inputs, f'item-{i}')}",
                 "title": f"{inputs.get('query', 'Investigation')} #{i}",
-                "status": deterministic_choice(statuses, tenant_id, inputs, f"status-{i}"),
+                "status": deterministic_choice(
+                    statuses, tenant_id, inputs, f"status-{i}"
+                ),
                 "updated_at": utc_ago(hours=i * 4),
             }
             for i in range(1, 4)

@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import React, { Suspense, useState, useEffect, useRef, useCallback, useMemo } from "react";
 import {
   ReactFlow,
@@ -27,6 +28,7 @@ import DianaCanvasWorkspace from "@/components/Diana/DianaCanvasWorkspace";
 import { calculateHierarchicalLayout, assignEdgeAnchors } from '@/lib/diana/layout-utils';
 import { AI_ICON_MAP } from '@/lib/diana/constants';
 import type { DesignerNode, DesignerEdge, ShapeStyleUpdate } from "@/components/Designer/ReactFlowDesignerCanvas";
+import ServiceConfigPanel from "@/components/Designer/ServiceConfigPanel";
 
 type ApiErrorResponse = { error?: string };
 
@@ -1064,6 +1066,15 @@ function DianaDesignerPageInner() {
   const dianaChatRef = useRef<DianaDesignerChatHandle | null>(null);
   const [shapes, setShapes] = useState<RFNode[]>([]);
   const [connections, setConnections] = useState<RFEdge[]>([]);
+  const [serviceConfigPanel, setServiceConfigPanel] = useState<{
+    isOpen: boolean;
+    serviceId: string;
+    serviceKey: string;
+    serviceName: string;
+    provider?: 'gcp' | 'aws' | 'azure' | 'external';
+    iconPath?: string;
+    config?: Record<string, any>;
+  }>({ isOpen: false, serviceId: '', serviceKey: '', serviceName: '' });
   const [previewNodes, setPreviewNodes] = useState<RFNode[] | null>(null);
   const [previewEdges, setPreviewEdges] = useState<RFEdge[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -2396,6 +2407,58 @@ function DianaDesignerPageInner() {
     reactFlowDataRef.current = { nodes, edges };
   }, []);
 
+  // Service config panel handlers (opens the slim ServiceConfigPanel instead of
+  // the legacy in-node ServiceConfigurationPopup).
+  const handleOpenServiceConfig = useCallback((info: {
+    serviceId: string;
+    serviceKey: string;
+    serviceName: string;
+    provider?: 'gcp' | 'aws' | 'azure' | 'external';
+    iconPath?: string;
+    config?: Record<string, any>;
+  }) => {
+    setServiceConfigPanel({
+      isOpen: true,
+      serviceId: info.serviceId,
+      serviceKey: info.serviceKey,
+      serviceName: info.serviceName,
+      provider: info.provider,
+      iconPath: info.iconPath,
+      config: info.config,
+    });
+  }, []);
+
+  const handleCloseServiceConfig = useCallback(() => {
+    setServiceConfigPanel(prev => ({ ...prev, isOpen: false }));
+  }, []);
+
+  const handleSaveServiceConfig = useCallback((
+    serviceId: string,
+    config: Record<string, any>,
+    cost?: { totalCost: string; shareableLink: string }
+  ) => {
+    const applyToNode = (node: RFNode): RFNode => {
+      if (node.id !== serviceId) return node;
+      return {
+        ...node,
+        data: {
+          ...((node as any).data || {}),
+          configuration: config,
+          cost: cost ? Number.parseFloat(cost.totalCost.replace(/[^0-9.-]/g, '')) : undefined,
+          costStatus: cost ? 'calculated' : 'not_calculated',
+          costLastCalculated: cost ? new Date().toISOString() : undefined,
+          shareableLink: cost?.shareableLink,
+        },
+      } as RFNode;
+    };
+    setShapes(prev => prev.map(applyToNode));
+    reactFlowDataRef.current = {
+      ...reactFlowDataRef.current,
+      nodes: reactFlowDataRef.current.nodes.map(applyToNode),
+    };
+    handleCloseServiceConfig();
+  }, [handleCloseServiceConfig]);
+
   const handleCanvasNodeSelect = useCallback((nodeId: string | null) => {
     if (nodeId) {
       setSelectedShapes([nodeId]);
@@ -2748,7 +2811,7 @@ function DianaDesignerPageInner() {
                   : "border border-slate-200 bg-white/90 text-slate-700 hover:bg-slate-50"
               }`}
             >
-              <img src="/Diana.png" alt="Diana" className="w-5 h-5 rounded-full object-cover" />
+              <Image src="/Diana.png" alt="Diana" width={20} height={20} className="w-5 h-5 rounded-full object-cover" />
               Diana
             </button>
           </div>
@@ -3344,9 +3407,12 @@ function DianaDesignerPageInner() {
                               title={`Drag ${service} to canva`}
                             >
                               <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded bg-orange-50 group-hover:bg-orange-100">
-                                <img
+                                <Image
                                   src={getIconPathForService(GCP_SERVICE_KEY_MAP[service] || service, selectedProvider)}
                                   alt={service}
+                                  width={24}
+                                  height={24}
+                                  unoptimized
                                   className="h-6 w-6 object-contain"
                                   onError={e => {
                                     const target = e.currentTarget;
@@ -3411,11 +3477,28 @@ function DianaDesignerPageInner() {
             selectedTool={selectedTool}
             onToolChange={handleToolChange}
             selectedShapeStyle={reactFlowShapeStyle}
-            dianaDesigned={true}
+            onOpenServiceConfig={handleOpenServiceConfig}
           />
         </div>
 
       </div>
+
+      {/* Service Configuration Panel (right-side drawer) */}
+      {serviceConfigPanel.isOpen && (
+        <div className="fixed top-0 right-0 h-full w-[400px] z-50 shadow-2xl">
+          <ServiceConfigPanel
+            isOpen={serviceConfigPanel.isOpen}
+            serviceId={serviceConfigPanel.serviceId}
+            serviceKey={serviceConfigPanel.serviceKey}
+            serviceName={serviceConfigPanel.serviceName}
+            provider={serviceConfigPanel.provider || 'gcp'}
+            iconPath={serviceConfigPanel.iconPath || ''}
+            initialConfig={serviceConfigPanel.config ?? {}}
+            onClose={handleCloseServiceConfig}
+            onSave={handleSaveServiceConfig}
+          />
+        </div>
+      )}
 
       {/* Save Modal */}
       {showSaveModal && (

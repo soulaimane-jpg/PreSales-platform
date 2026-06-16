@@ -41,7 +41,7 @@ interface ArchitecturePopupProps {
   clickPosition?: {x: number, y: number} | null;
 }
 
-const ArchitecturePopup = ({ isOpen, onClose, scenario, clickPosition }: ArchitecturePopupProps) => {
+const ArchitecturePopup = ({ isOpen, onClose, scenario }: ArchitecturePopupProps) => {
   const [selectedProvider, setSelectedProvider] = useState("AWS");
   const [scrollPosition, setScrollPosition] = useState(0);
   const router = useRouter();
@@ -740,7 +740,7 @@ const ArchitecturePopup = ({ isOpen, onClose, scenario, clickPosition }: Archite
                         transition={{ duration: 0.5 }}
                       >
                         <Image
-                          src={architectureExamples[provider].icon}
+                          src={architectureExamples[provider]!.icon}
                           alt={provider}
                           width={20}
                           height={20}

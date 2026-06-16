@@ -27,30 +27,17 @@ export default function LoginForm() {
     setLoading(true);
 
     try {
-      const response = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(formData),
-      });
-
-      const data = await response.json();
-
-      if (response.ok) {
-        toast.success(data.message);
-        // Update auth context
-        login(data.user);
-        // Redirect to home
-        setTimeout(() => {
-          router.push('/platform');
-        }, 1000);
-      } else {
-        toast.error(data.error || 'Login failed');
-      }
+      // AuthContext.login performs the request and updates auth state/localStorage,
+      // throwing on invalid credentials.
+      await login(formData.email, formData.password);
+      toast.success('Logged in successfully');
+      // Redirect to home
+      setTimeout(() => {
+        router.push('/platform');
+      }, 1000);
     } catch (error) {
       console.error('Login error:', error);
-      toast.error('An error occurred during login');
+      toast.error(error instanceof Error ? error.message : 'An error occurred during login');
     } finally {
       setLoading(false);
     }

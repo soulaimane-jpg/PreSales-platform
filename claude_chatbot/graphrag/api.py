@@ -3,19 +3,20 @@ from __future__ import annotations
 import os
 import uuid
 from datetime import datetime
-from typing import Dict, Optional
+from typing import Dict
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from cache import cache, generate_principal_cache_key, invalidate_tenant_cache
 from auth import require_auth_user
+from cache import cache, generate_principal_cache_key, invalidate_tenant_cache
+
 from .chunking import chunk_text
 from .embeddings_jina import get_jina_client_from_env
 from .extraction import extract_entities_and_relationships
 from .models import (
     ApproveProposalRequest,
-    IngestTextRequest,
     IngestProposal,
+    IngestTextRequest,
     RejectProposalRequest,
     RetrievalRequest,
     RetrievalResult,
@@ -97,14 +98,18 @@ async def query(req: RetrievalRequest, user: Dict = Depends(require_auth_user)):
 
         trace["graph_entities"] = len(entities)
         if len(entities) >= 2:
-            paths = graph.paths_between(entities[0].id, entities[1].id, max_hops=3, limit=3)
+            paths = graph.paths_between(
+                entities[0].id, entities[1].id, max_hops=3, limit=3
+            )
             trace["graph_paths"] = len(paths)
 
     fused_parts = []
     if vector_chunks:
         fused_parts.append("\n\n".join([c.text for c in vector_chunks[: req.top_k]]))
     if entities:
-        fused_parts.append("\n".join([f"[ENTITY] {e.type}: {e.name}" for e in entities[: req.top_k]]))
+        fused_parts.append(
+            "\n".join([f"[ENTITY] {e.type}: {e.name}" for e in entities[: req.top_k]])
+        )
 
     fused_context = "\n\n".join([p for p in fused_parts if p]).strip()
 
@@ -138,7 +143,9 @@ async def ingest_text(req: IngestTextRequest, user: Dict = Depends(require_auth_
     for i, text in enumerate(parts):
         cid = f"chunk_{proposal_id}_{i}"
         emb = embeddings[i] if i < len(embeddings) else None
-        chunks.append(TextChunk(id=cid, text=text, source=req.source, page=None, embedding=emb))
+        chunks.append(
+            TextChunk(id=cid, text=text, source=req.source, page=None, embedding=emb)
+        )
 
     # 2) Extract entities/relationships with Claude
     extraction = extract_entities_and_relationships(req.text, source=req.source)
@@ -159,7 +166,9 @@ async def ingest_text(req: IngestTextRequest, user: Dict = Depends(require_auth_
 
 
 @router.post("/proposals/{proposal_id}/approve")
-async def approve_proposal(proposal_id: str, _: ApproveProposalRequest, user: Dict = Depends(require_auth_user)):
+async def approve_proposal(
+    proposal_id: str, _: ApproveProposalRequest, user: Dict = Depends(require_auth_user)
+):
     p = _PROPOSALS.get(proposal_id)
     if not p:
         raise HTTPException(status_code=404, detail="Proposal not found")
@@ -196,7 +205,9 @@ async def approve_proposal(proposal_id: str, _: ApproveProposalRequest, user: Di
 
 
 @router.post("/proposals/{proposal_id}/reject")
-async def reject_proposal(proposal_id: str, _: RejectProposalRequest, __: Dict = Depends(require_auth_user)):
+async def reject_proposal(
+    proposal_id: str, _: RejectProposalRequest, __: Dict = Depends(require_auth_user)
+):
     p = _PROPOSALS.get(proposal_id)
     if not p:
         raise HTTPException(status_code=404, detail="Proposal not found")

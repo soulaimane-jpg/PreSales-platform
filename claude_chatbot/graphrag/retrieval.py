@@ -39,7 +39,9 @@ def get_vector_retriever_from_env() -> Optional[QdrantVectorRetriever]:
 
     collection = (os.getenv("QDRANT_COLLECTION") or "chunk_embedding").strip()
     try:
-        _RETRIEVER = QdrantVectorRetriever(client=client, collection=collection, embedding_dim=dim)
+        _RETRIEVER = QdrantVectorRetriever(
+            client=client, collection=collection, embedding_dim=dim
+        )
     except Exception:
         _RETRIEVER = None
     return _RETRIEVER

@@ -24,5 +24,7 @@ class GraphStore(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def paths_between(self, from_id: str, to_id: str, max_hops: int = 3, limit: int = 5) -> List[GraphPath]:
+    def paths_between(
+        self, from_id: str, to_id: str, max_hops: int = 3, limit: int = 5
+    ) -> List[GraphPath]:
         raise NotImplementedError

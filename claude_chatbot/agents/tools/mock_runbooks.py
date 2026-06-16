@@ -21,7 +21,9 @@ class MockRunbooksTool(Tool):
         "required": ["query"],
     }
 
-    async def _run(self, tenant_id: Optional[str], inputs: Dict[str, Any]) -> ToolResult:
+    async def _run(
+        self, tenant_id: Optional[str], inputs: Dict[str, Any]
+    ) -> ToolResult:
         q = (inputs.get("query") or "").strip()
         catalog = [
             {
@@ -57,4 +59,8 @@ class MockRunbooksTool(Tool):
             },
         ]
         match = deterministic_choice(catalog, tenant_id, inputs, q)
-        return ToolResult(status="ok", data={"query": q, "match": match, "alternatives": catalog}, mock=True)
+        return ToolResult(
+            status="ok",
+            data={"query": q, "match": match, "alternatives": catalog},
+            mock=True,
+        )

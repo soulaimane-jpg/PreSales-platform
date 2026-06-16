@@ -643,7 +643,7 @@ export default function EnhancedServiceNode({ data }: EnhancedServiceNodeProps) 
   
   // For cloud services, use their category; for external, map to closest category
   const category = metadata ? (SERVICE_CATEGORIES as Record<string, (typeof SERVICE_CATEGORIES)[keyof typeof SERVICE_CATEGORIES]>)[metadata.category] : null;
-  const costTier = metadata && 'costTier' in metadata ? COST_TIERS[(metadata as any).costTier] : null;
+  const costTier = metadata && 'costTier' in metadata ? COST_TIERS[(metadata as any).costTier as keyof typeof COST_TIERS] : null;
   
   // Get category colors with fallback - always returns a valid color object
   const categoryColors: CategoryColorType = (metadata && CATEGORY_COLORS[metadata.category]) ?? DEFAULT_CATEGORY_COLOR;
@@ -798,7 +798,7 @@ export default function EnhancedServiceNode({ data }: EnhancedServiceNodeProps) 
           metadata={cloudMetadata} 
           position={tooltipPosition}
           categoryColors={categoryColors}
-          customSpec={data.spec}
+          {...(data.spec ? { customSpec: data.spec } : {})}
         />,
         document.body
       )}
@@ -809,7 +809,7 @@ export default function EnhancedServiceNode({ data }: EnhancedServiceNodeProps) 
           metadata={externalMetadata} 
           position={tooltipPosition}
           categoryColors={categoryColors}
-          customSpec={data.spec}
+          {...(data.spec ? { customSpec: data.spec } : {})}
         />,
         document.body
       )}

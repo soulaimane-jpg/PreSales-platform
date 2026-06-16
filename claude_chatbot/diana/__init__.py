@@ -8,14 +8,14 @@ Components:
 3. Planning Engine - Autonomous architecture planning and refinement
 """
 
-from .reasoning_engine import DianaReasoningEngine
+from .cognitive_core import DianaCognitiveCore
 from .learning_engine import DianaLearningEngine
 from .planning_engine import DianaPlanner
-from .cognitive_core import DianaCognitiveCore
+from .reasoning_engine import DianaReasoningEngine
 
 __all__ = [
-    'DianaReasoningEngine',
-    'DianaLearningEngine', 
-    'DianaPlanner',
-    'DianaCognitiveCore'
+    "DianaReasoningEngine",
+    "DianaLearningEngine",
+    "DianaPlanner",
+    "DianaCognitiveCore",
 ]

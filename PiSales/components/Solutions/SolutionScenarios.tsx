@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 import { motion } from "framer-motion";
 
 const SolutionScenarios = ({ 
@@ -961,9 +962,11 @@ const SolutionScenarios = ({
             <div className="flex items-start justify-between mb-3">
               <div className="w-12 h-12 rounded-lg bg-[#f8f9fa] flex items-center justify-center text-xl">
                 {product.icon.startsWith('/') ? (
-                  <img 
-                    src={product.icon} 
+                  <Image
+                    src={product.icon}
                     alt={product.title}
+                    width={32}
+                    height={32}
                     className="w-8 h-8 object-contain"
                   />
                 ) : (

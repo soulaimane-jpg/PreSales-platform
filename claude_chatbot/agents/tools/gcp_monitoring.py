@@ -21,28 +21,43 @@ class GcpMonitoringTool(Tool):
         "type": "object",
         "properties": {
             "project_id": {"type": "string"},
-            "metric_type": {"type": "string", "description": "e.g. compute.googleapis.com/instance/cpu/utilization"},
+            "metric_type": {
+                "type": "string",
+                "description": "e.g. compute.googleapis.com/instance/cpu/utilization",
+            },
             "filter": {"type": "string"},
             "minutes": {"type": "integer", "default": 60},
         },
         "required": ["metric_type"],
     }
 
-    async def _run(self, tenant_id: Optional[str], inputs: Dict[str, Any]) -> ToolResult:
-        metric_type = inputs.get("metric_type") or "compute.googleapis.com/instance/cpu/utilization"
+    async def _run(
+        self, tenant_id: Optional[str], inputs: Dict[str, Any]
+    ) -> ToolResult:
+        metric_type = (
+            inputs.get("metric_type")
+            or "compute.googleapis.com/instance/cpu/utilization"
+        )
         minutes = int(inputs.get("minutes") or 60)
         creds = get_gcp_creds(tenant_id)
         project_id = inputs.get("project_id") or creds.project_id
 
         if not creds.configured or not project_id:
-            return ToolResult(status="ok", data=self._mock(metric_type, minutes, tenant_id, inputs, project_id), mock=True)
+            return ToolResult(
+                status="ok",
+                data=self._mock(metric_type, minutes, tenant_id, inputs, project_id),
+                mock=True,
+            )
 
         try:
-            from google.cloud import monitoring_v3
-            from google.oauth2 import service_account
             from datetime import datetime, timedelta, timezone
 
-            sa_creds = service_account.Credentials.from_service_account_file(creds.service_account_path)
+            from google.cloud import monitoring_v3
+            from google.oauth2 import service_account
+
+            sa_creds = service_account.Credentials.from_service_account_file(
+                creds.service_account_path
+            )
             client = monitoring_v3.MetricServiceClient(credentials=sa_creds)
             project_name = f"projects/{project_id}"
             end_time = datetime.now(timezone.utc)
@@ -63,10 +78,16 @@ class GcpMonitoringTool(Tool):
                 for ts in client.list_time_series(request=req):
                     points = [
                         {
-                            "ts": pt.interval.end_time.isoformat() if pt.interval.end_time else None,
-                            "value": pt.value.double_value
-                            if pt.value.double_value
-                            else float(pt.value.int64_value or 0),
+                            "ts": (
+                                pt.interval.end_time.isoformat()
+                                if pt.interval.end_time
+                                else None
+                            ),
+                            "value": (
+                                pt.value.double_value
+                                if pt.value.double_value
+                                else float(pt.value.int64_value or 0)
+                            ),
                         }
                         for pt in ts.points[:120]
                     ]
@@ -101,11 +122,21 @@ class GcpMonitoringTool(Tool):
 
     @staticmethod
     def _aggregate(series: List[Dict[str, Any]]) -> Dict[str, Any]:
-        values: List[float] = [pt["value"] for s in series for pt in s.get("points", []) if pt.get("value") is not None]
+        values: List[float] = [
+            pt["value"]
+            for s in series
+            for pt in s.get("points", [])
+            if pt.get("value") is not None
+        ]
         if not values:
             return {"count": 0}
         values_sorted = sorted(values)
-        p = lambda q: values_sorted[min(len(values_sorted) - 1, int(len(values_sorted) * q))]
+
+        def p(q: float) -> float:
+            return values_sorted[
+                min(len(values_sorted) - 1, int(len(values_sorted) * q))
+            ]
+
         return {
             "count": len(values),
             "min": values_sorted[0],
@@ -131,7 +162,9 @@ class GcpMonitoringTool(Tool):
             "series_count": 1,
             "series": [
                 {
-                    "resource_type": "gce_instance" if "compute" in metric_type else "k8s_container",
+                    "resource_type": (
+                        "gce_instance" if "compute" in metric_type else "k8s_container"
+                    ),
                     "labels": {"project_id": project_id or "prod-main"},
                     "metric_labels": {},
                     "points": [

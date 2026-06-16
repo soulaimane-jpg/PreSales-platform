@@ -201,7 +201,7 @@ export async function uploadFile(
       size: 0,
       mimeType: '',
       checksum: '',
-      error: validation.error,
+      error: validation.error ?? 'Validation failed',
     };
   }
 
@@ -471,7 +471,7 @@ async function downloadFromGCS(
     return {
       success: true,
       data,
-      mimeType: metadata.contentType,
+      mimeType: metadata.contentType ?? '',
     };
   } catch (error: any) {
     return {
@@ -845,7 +845,7 @@ export async function getTenantStorageUsage(
   const result = await listTenantFiles(tenantId, '', platform);
   
   if (!result.success || !result.files) {
-    return { success: false, error: result.error };
+    return { success: false, error: result.error ?? 'Failed to list files' };
   }
 
   if (STORAGE_CONFIG.useLocalStorage) {

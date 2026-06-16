@@ -444,7 +444,8 @@ export default function DianaGraphRAGPanel({ isOpen, onClose, platform }: DianaG
                       value={scenario.name}
                       onChange={e => {
                         const next = [...simScenarios];
-                        next[idx].name = e.target.value;
+                        const target = next[idx];
+                        if (target) target.name = e.target.value;
                         setSimScenarios(next);
                       }}
                       className="w-full px-2 py-1 bg-gray-700 border-none rounded text-white text-sm mb-1"
@@ -457,7 +458,7 @@ export default function DianaGraphRAGPanel({ isOpen, onClose, platform }: DianaG
                           value={scenario.assumptions.base_monthly_cost}
                           onChange={e => {
                             const next = [...simScenarios];
-                            next[idx].assumptions.base_monthly_cost = Number(e.target.value);
+                            next[idx]!.assumptions.base_monthly_cost = Number(e.target.value);
                             setSimScenarios(next);
                           }}
                           className="w-full px-2 py-1 bg-gray-700 border-none rounded text-white"
@@ -471,7 +472,7 @@ export default function DianaGraphRAGPanel({ isOpen, onClose, platform }: DianaG
                           value={scenario.assumptions.growth_mu}
                           onChange={e => {
                             const next = [...simScenarios];
-                            next[idx].assumptions.growth_mu = Number(e.target.value);
+                            next[idx]!.assumptions.growth_mu = Number(e.target.value);
                             setSimScenarios(next);
                           }}
                           className="w-full px-2 py-1 bg-gray-700 border-none rounded text-white"
@@ -485,7 +486,7 @@ export default function DianaGraphRAGPanel({ isOpen, onClose, platform }: DianaG
                           value={scenario.assumptions.growth_sigma}
                           onChange={e => {
                             const next = [...simScenarios];
-                            next[idx].assumptions.growth_sigma = Number(e.target.value);
+                            next[idx]!.assumptions.growth_sigma = Number(e.target.value);
                             setSimScenarios(next);
                           }}
                           className="w-full px-2 py-1 bg-gray-700 border-none rounded text-white"

@@ -1,6 +1,6 @@
 import asyncio
-import json
 import hashlib
+import json
 import os
 import re
 from datetime import datetime
@@ -53,7 +53,11 @@ def load_session_state(user_email: str, session_id: str) -> Dict[str, Any]:
     data = _safe_cache_get(key)
     if isinstance(data, dict):
         return data
-    return {"conversation": [], "current_context": {}, "updated_at": datetime.now().isoformat()}
+    return {
+        "conversation": [],
+        "current_context": {},
+        "updated_at": datetime.now().isoformat(),
+    }
 
 
 def save_session_state(user_email: str, session_id: str, state: Dict[str, Any]) -> None:
@@ -124,11 +128,23 @@ class DianaMemoryStore:
         self._dimensions = int(dimensions)
         ensure_collection(self._client, self._collection, self._dimensions)
 
-    def upsert(self, *, user_email: str, content: str, category: str, tags: List[str], embedding: List[float], source: str, session_id: Optional[str]) -> None:
+    def upsert(
+        self,
+        *,
+        user_email: str,
+        content: str,
+        category: str,
+        tags: List[str],
+        embedding: List[float],
+        source: str,
+        session_id: Optional[str],
+    ) -> None:
         from graphrag.qdrant_store import upsert_points
 
         now = datetime.now().isoformat()
-        mem_id = hashlib.sha256(f"{user_email}:{category}:{content}".encode("utf-8")).hexdigest()[:24]
+        mem_id = hashlib.sha256(
+            f"{user_email}:{category}:{content}".encode("utf-8")
+        ).hexdigest()[:24]
         upsert_points(
             self._client,
             self._collection,
@@ -150,19 +166,27 @@ class DianaMemoryStore:
             ],
         )
 
-    def search(self, *, user_email: str, embedding: List[float], top_k: int) -> List[Dict[str, Any]]:
+    def search(
+        self, *, user_email: str, embedding: List[float], top_k: int
+    ) -> List[Dict[str, Any]]:
         from graphrag.qdrant_store import search_points
 
         query_filter = None
         try:
             from qdrant_client.models import FieldCondition, Filter, MatchValue
 
-            query_filter = Filter(must=[FieldCondition(key="user_email", match=MatchValue(value=user_email))])
+            query_filter = Filter(
+                must=[
+                    FieldCondition(key="user_email", match=MatchValue(value=user_email))
+                ]
+            )
         except Exception:
             query_filter = None
 
         out: List[Dict[str, Any]] = []
-        for p in search_points(self._client, self._collection, embedding, top_k, query_filter=query_filter):
+        for p in search_points(
+            self._client, self._collection, embedding, top_k, query_filter=query_filter
+        ):
             payload = getattr(p, "payload", None) or {}
             out.append(
                 {
@@ -199,7 +223,9 @@ def get_memory_store() -> Optional[DianaMemoryStore]:
     try:
         dims = int(getattr(jina, "dimensions", 2048))
         collection = (os.getenv("QDRANT_MEMORY_COLLECTION") or "diana_memory").strip()
-        _memory_store = DianaMemoryStore(client=client, collection=collection, dimensions=dims)
+        _memory_store = DianaMemoryStore(
+            client=client, collection=collection, dimensions=dims
+        )
         return _memory_store
     except Exception:
         _memory_store = None
@@ -220,7 +246,9 @@ def format_memories(memories: List[Dict[str, Any]], max_chars: int = 1800) -> st
     return out[:max_chars]
 
 
-async def retrieve_memory_context(user_email: str, query: str, *, top_k: int = 6) -> str:
+async def retrieve_memory_context(
+    user_email: str, query: str, *, top_k: int = 6
+) -> str:
     store = get_memory_store()
     jina = get_jina_client_from_env()
     if store is None or jina is None:
@@ -260,9 +288,9 @@ async def auto_extract_and_store_memories(
 
     convo_text = "\n".join(
         [
-            f"{(m.get('role') or '').upper()}: {redact_sensitive(m.get('content') or '')}" 
+            f"{(m.get('role') or '').upper()}: {redact_sensitive(m.get('content') or '')}"
             for m in (conversation or [])
-            if str(m.get('content') or '').strip()
+            if str(m.get("content") or "").strip()
         ]
     )
     ctx_text = redact_sensitive(json.dumps(final_context or {}, ensure_ascii=False))

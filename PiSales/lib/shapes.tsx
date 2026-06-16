@@ -298,7 +298,7 @@ export const SHAPE_LIBRARY: ShapeDefinition[] = [
         type: 'rectangle',
         defaultWidth: 200,
         defaultHeight: 150,
-        render: ({ width, height, strokeWidth, fill, stroke }) => (
+        render: ({ width, height, strokeWidth, stroke }) => (
             <rect x={strokeWidth} y={strokeWidth} width={width - strokeWidth * 2} height={height - strokeWidth * 2} rx={4} fill="none" stroke={stroke} strokeWidth={strokeWidth} strokeDasharray="5,5" />
         ),
     },

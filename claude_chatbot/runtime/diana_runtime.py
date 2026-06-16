@@ -76,6 +76,7 @@ class DianaRuntime:
         if self._agent is None:
             # Lazy fallback so the runtime is usable even if constructed bare.
             from core.runtime import agent as shared_agent
+
             self._agent = shared_agent
         return self._agent
 
@@ -83,6 +84,7 @@ class DianaRuntime:
     def skill_registry(self) -> Any:
         if self._skill_registry is None:
             from skills.loader import registry as default_skill_registry
+
             self._skill_registry = default_skill_registry
         return self._skill_registry
 

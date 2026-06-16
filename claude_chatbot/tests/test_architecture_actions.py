@@ -33,15 +33,24 @@ def _conn(src: str, dst: str) -> str:
 # Parsing
 # ---------------------------------------------------------------------------
 
+
 def test_parse_valid_actions():
-    text = _svc("cloud_run") + _conn("cloud_run", "cloud_sql") + _svc("cloud_sql", "Database")
+    text = (
+        _svc("cloud_run")
+        + _conn("cloud_run", "cloud_sql")
+        + _svc("cloud_sql", "Database")
+    )
     actions, errors = parse_actions(text)
     assert len(actions) == 3
     assert errors == []
 
 
 def test_parse_reports_malformed_json_instead_of_dropping():
-    text = _svc("cloud_run") + "<action>{broken json,}</action>" + _svc("cloud_sql", "Database")
+    text = (
+        _svc("cloud_run")
+        + "<action>{broken json,}</action>"
+        + _svc("cloud_sql", "Database")
+    )
     actions, errors = parse_actions(text)
     assert len(actions) == 2
     assert len(errors) == 1
@@ -58,6 +67,7 @@ def test_parse_handles_empty_and_non_object():
 # ---------------------------------------------------------------------------
 # Service key knowledge
 # ---------------------------------------------------------------------------
+
 
 def test_base_service_key_strips_uniqueness_suffixes():
     assert base_service_key("cloud_sql_primary") == "cloud_sql"
@@ -78,6 +88,7 @@ def test_allowed_keys_include_external_and_source_systems():
 # Validation: golden scenarios
 # ---------------------------------------------------------------------------
 
+
 def test_valid_architecture_passes():
     text = (
         _svc("cloud_cdn", "Networking")
@@ -97,7 +108,11 @@ def test_valid_architecture_passes():
 
 def test_hallucinated_service_key_is_flagged():
     # "cloud_sql_for_oracle" does not exist on GCP — the live-review trap.
-    text = _svc("cloud_sql_for_oracle", "Database") + _svc("cloud_run") + _conn("cloud_run", "cloud_sql_for_oracle")
+    text = (
+        _svc("cloud_sql_for_oracle", "Database")
+        + _svc("cloud_run")
+        + _conn("cloud_run", "cloud_sql_for_oracle")
+    )
     actions, _ = parse_actions(text)
     report = validate_architecture(actions, provider="gcp")
     assert not report.ok
@@ -106,7 +121,12 @@ def test_hallucinated_service_key_is_flagged():
 
 def test_orphan_service_is_flagged():
     # The exact defect observed live: an unconnected Cloud SQL node.
-    text = _svc("cloud_run") + _svc("cloud_sql", "Database") + _conn("cloud_run", "memorystore") + _svc("memorystore", "Database")
+    text = (
+        _svc("cloud_run")
+        + _svc("cloud_sql", "Database")
+        + _conn("cloud_run", "memorystore")
+        + _svc("memorystore", "Database")
+    )
     actions, _ = parse_actions(text)
     report = validate_architecture(actions, provider="gcp")
     assert "cloud_sql" in report.orphan_services
@@ -134,7 +154,12 @@ def test_connection_to_missing_service_is_flagged():
 
 
 def test_duplicate_keys_are_flagged():
-    text = _svc("cloud_sql", "Database") + _svc("cloud_sql", "Database") + _svc("cloud_run") + _conn("cloud_run", "cloud_sql")
+    text = (
+        _svc("cloud_sql", "Database")
+        + _svc("cloud_sql", "Database")
+        + _svc("cloud_run")
+        + _conn("cloud_run", "cloud_sql")
+    )
     actions, _ = parse_actions(text)
     report = validate_architecture(actions, provider="gcp")
     assert "cloud_sql" in report.duplicate_keys
@@ -158,6 +183,7 @@ def test_multi_region_dr_suffixes_are_valid_keys():
 # Canvas validation (designer Validate tab path)
 # ---------------------------------------------------------------------------
 
+
 def _shape(shape_id: str, name: str, category: str = "Compute") -> dict:
     return {
         "id": shape_id,
@@ -176,7 +202,10 @@ def test_actions_from_canvas_maps_ids_to_keys():
     ]
     connections = [{"from": "s1", "to": "s2"}]
     actions = actions_from_canvas(shapes, connections)
-    assert {a["key"] for a in actions if a["type"] == "service"} == {"cloud_run", "cloud_sql"}
+    assert {a["key"] for a in actions if a["type"] == "service"} == {
+        "cloud_run",
+        "cloud_sql",
+    }
     conns = [a for a in actions if a["type"] == "connection"]
     assert conns == [{"type": "connection", "from": "cloud_run", "to": "cloud_sql"}]
 
@@ -199,8 +228,13 @@ def test_canvas_orphan_detected_with_trusted_keys():
     report = validate_architecture(actions, provider="gcp", trust_service_keys=True)
     assert report.orphan_services == ["memorystore"]
     # Palette-sourced keys are trusted: AWS-style names must not be "unknown".
-    aws_actions = actions_from_canvas([_shape("a1", "API-Gateway"), _shape("a2", "Lambda")], [{"from": "a1", "to": "a2"}])
-    aws_report = validate_architecture(aws_actions, provider="gcp", trust_service_keys=True)
+    aws_actions = actions_from_canvas(
+        [_shape("a1", "API-Gateway"), _shape("a2", "Lambda")],
+        [{"from": "a1", "to": "a2"}],
+    )
+    aws_report = validate_architecture(
+        aws_actions, provider="gcp", trust_service_keys=True
+    )
     assert aws_report.unknown_services == []
 
 
@@ -208,9 +242,14 @@ def test_canvas_orphan_detected_with_trusted_keys():
 # Markdown rendering
 # ---------------------------------------------------------------------------
 
+
 def test_validation_markdown_ok_and_failure_paths():
     good = validate_architecture(
-        parse_actions(_svc("cloud_run") + _svc("cloud_sql", "Database") + _conn("cloud_run", "cloud_sql"))[0]
+        parse_actions(
+            _svc("cloud_run")
+            + _svc("cloud_sql", "Database")
+            + _conn("cloud_run", "cloud_sql")
+        )[0]
     )
     md = validation_markdown(good)
     assert "Design Validation" in md and "passed" in md

@@ -209,11 +209,13 @@ export class SkribbyBot extends EventEmitter {
     }
 
     switch (event.event) {
-      case 'bot.joined':
+      case 'bot.joined': {
         this.currentSession.status = 'joined';
-        this.currentSession.audioStreamUrl = (event.data?.audio_stream_url as string) || undefined;
+        const joinedUrl = event.data?.audio_stream_url as string | undefined;
+        if (joinedUrl) this.currentSession.audioStreamUrl = joinedUrl;
         this.emit('joined', this.currentSession);
         break;
+      }
 
       case 'bot.left':
         this.currentSession.status = 'left';
@@ -226,10 +228,12 @@ export class SkribbyBot extends EventEmitter {
         this.emit('error', new Error((event.data?.message as string) || 'Unknown error'));
         break;
 
-      case 'audio.ready':
-        this.currentSession.audioStreamUrl = (event.data?.audio_stream_url as string) || undefined;
+      case 'audio.ready': {
+        const readyUrl = event.data?.audio_stream_url as string | undefined;
+        if (readyUrl) this.currentSession.audioStreamUrl = readyUrl;
         this.emit('audioReady', this.currentSession.audioStreamUrl);
         break;
+      }
 
       case 'participant.joined':
         this.emit('participantJoined', event.data);

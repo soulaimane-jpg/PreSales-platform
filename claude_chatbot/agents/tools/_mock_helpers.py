@@ -16,17 +16,29 @@ def _seed(tenant_id: Optional[str], inputs: Dict[str, Any]) -> int:
     return int(hashlib.sha256(raw.encode()).hexdigest()[:8], 16)
 
 
-def deterministic_choice(items: List[Any], tenant_id: Optional[str], inputs: Dict[str, Any], salt: str = "") -> Any:
+def deterministic_choice(
+    items: List[Any], tenant_id: Optional[str], inputs: Dict[str, Any], salt: str = ""
+) -> Any:
     if not items:
         return None
-    seed = _seed(tenant_id, inputs) ^ int(hashlib.sha256(salt.encode()).hexdigest()[:8], 16)
+    seed = _seed(tenant_id, inputs) ^ int(
+        hashlib.sha256(salt.encode()).hexdigest()[:8], 16
+    )
     return items[seed % len(items)]
 
 
-def deterministic_int(low: int, high: int, tenant_id: Optional[str], inputs: Dict[str, Any], salt: str = "") -> int:
+def deterministic_int(
+    low: int,
+    high: int,
+    tenant_id: Optional[str],
+    inputs: Dict[str, Any],
+    salt: str = "",
+) -> int:
     if high <= low:
         return low
-    seed = _seed(tenant_id, inputs) ^ int(hashlib.sha256(salt.encode()).hexdigest()[:8], 16)
+    seed = _seed(tenant_id, inputs) ^ int(
+        hashlib.sha256(salt.encode()).hexdigest()[:8], 16
+    )
     return low + (seed % (high - low))
 
 
