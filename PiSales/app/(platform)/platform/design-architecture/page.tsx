@@ -2,7 +2,7 @@
 import { motion } from "framer-motion";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, FolderOpen, Clock, Star, MoreVertical, Search, RefreshCw, ArrowLeft } from "lucide-react";
+import { Plus, FolderOpen, Clock, Star, MoreVertical, Search, RefreshCw, ArrowLeft, Boxes } from "lucide-react";
 import { useState, useEffect } from "react";
 
 // Types
@@ -133,13 +133,22 @@ export default function DesignArchitecturePage() {
           <p className="text-white/70 text-sm mb-6">
             Design cloud infrastructure for {project.clientName}
           </p>
-          <Link
-            href="/design-architecture/designer"
-            className="inline-flex items-center gap-2 px-5 py-3 bg-white text-[#1e2a4a] rounded-xl font-medium hover:bg-gray-100 transition-colors"
-          >
-            <Plus className="w-5 h-5" />
-            New Architecture
-          </Link>
+          <div className="flex flex-wrap gap-3">
+            <Link
+              href="/design-architecture/designer"
+              className="inline-flex items-center gap-2 px-5 py-3 bg-white text-[#1e2a4a] rounded-xl font-medium hover:bg-gray-100 transition-colors"
+            >
+              <Plus className="w-5 h-5" />
+              New Architecture
+            </Link>
+            <Link
+              href="/design-architecture/discovery"
+              className="inline-flex items-center gap-2 px-5 py-3 bg-white/10 text-white border border-white/20 rounded-xl font-medium hover:bg-white/20 transition-colors"
+            >
+              <Boxes className="w-5 h-5" />
+              Import from Discovery
+            </Link>
+          </div>
         </motion.div>
 
         {/* Templates Card */}

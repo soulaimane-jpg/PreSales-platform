@@ -5,12 +5,12 @@ now; the UI will consume :func:`get_cloud_ops_providers` via
 ``/api/agents/integrations/catalog``.
 
 Each entry maps to one row in the ``integrations`` table with the new
-``category`` + ``specialists`` columns (see ``migrations/005_agents.sql``).
+``category`` + ``specialists`` columns (see ``postgres-init/08-agents.sql``).
 """
 
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 CLOUD_OPS_PROVIDERS: List[Dict[str, Any]] = [
     # Source control
@@ -219,5 +219,86 @@ CLOUD_OPS_PROVIDERS: List[Dict[str, Any]] = [
 ]
 
 
-def get_cloud_ops_providers() -> List[Dict[str, Any]]:
-    return [dict(p) for p in CLOUD_OPS_PROVIDERS]
+# ---------------------------------------------------------------------------
+# Connector maturity (H2)
+# ---------------------------------------------------------------------------
+#
+# Each provider carries a static ``real`` flag — whether a *live* connector
+# ships in this release (vs. a mock placeholder).  For the connectors whose
+# ``real`` flag is True we can go one step further and report whether the live
+# credentials are actually present in this environment, giving the UI an
+# honest tri-state:
+#
+#   * ``mock``           — no live connector ships (``real`` is False).
+#   * ``not_configured`` — a live connector ships, but its credentials are
+#                          absent (the tool falls back to mock data at runtime).
+#   * ``live``           — a live connector ships and its credentials resolve.
+#
+# The credential predicates reuse the exact same resolvers the tools use at
+# call time, so the status the UI shows matches what a real run would do.
+
+
+def _gcp_configured(tenant_id: Optional[str]) -> bool:
+    try:
+        from agents.tools._gcp_creds import get_gcp_creds
+
+        return bool(get_gcp_creds(tenant_id).configured)
+    except Exception:  # noqa: BLE001 - never let a status probe break the catalog
+        return False
+
+
+def _github_configured(tenant_id: Optional[str]) -> bool:
+    try:
+        from agents.tools._github import get_github_token
+
+        return bool(get_github_token(tenant_id))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+# provider id -> predicate(tenant_id) -> credentials present?  Only the
+# ``real`` providers need an entry; everything else is a mock placeholder.
+_CRED_RESOLVERS: Dict[str, Callable[[Optional[str]], bool]] = {
+    "github": _github_configured,
+    "github_actions": _github_configured,
+    "gcp_billing": _gcp_configured,
+    "gcp_monitoring": _gcp_configured,
+    "gcp_logging": _gcp_configured,
+    "gcp_audit": _gcp_configured,
+    "gcp_iam": _gcp_configured,
+    "gcp_asset": _gcp_configured,
+    "gcp_scc": _gcp_configured,
+}
+
+
+def provider_status(
+    provider: str, real: bool, tenant_id: Optional[str] = None
+) -> Tuple[str, bool]:
+    """Return ``(status, configured)`` for one provider.
+
+    ``status`` is one of ``"mock"`` | ``"not_configured"`` | ``"live"``.
+    Never raises — a probe failure degrades to ``not_configured``.
+    """
+    if not real:
+        return "mock", False
+    resolver = _CRED_RESOLVERS.get(provider)
+    configured = bool(resolver(tenant_id)) if resolver else False
+    return ("live" if configured else "not_configured"), configured
+
+
+def get_cloud_ops_providers(tenant_id: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Return the provider catalog, each enriched with a maturity ``status``.
+
+    ``status``/``configured`` reflect whether a live connector ships *and*
+    whether its credentials resolve in this environment (see ``provider_status``).
+    """
+    out: List[Dict[str, Any]] = []
+    for p in CLOUD_OPS_PROVIDERS:
+        entry = dict(p)
+        status, configured = provider_status(
+            str(entry.get("provider")), bool(entry.get("real")), tenant_id
+        )
+        entry["status"] = status
+        entry["configured"] = configured
+        out.append(entry)
+    return out

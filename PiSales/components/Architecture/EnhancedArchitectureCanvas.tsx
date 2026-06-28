@@ -411,10 +411,12 @@ function EnhancedArchitectureCanvasInner({
 
   return (
     <div className="w-full h-full relative">
-      {/* Floating view switch: Architecture | Terraform (centered at top) */}
-      <div className="absolute left-1/2 -translate-x-1/2 top-2 z-40">
+      {/* Floating view switch: Architecture | Terraform.
+          Docked to the right edge, vertically centered, rotated 90° so it reads
+          as a vertical "spine" tab — keeps the canvas/code area unobstructed. */}
+      <div className="absolute right-2 top-1/2 z-40 -translate-y-1/2">
         <div
-          className="inline-flex items-center gap-0.5 rounded-xl border border-slate-200 bg-white/95 p-1 shadow-lg backdrop-blur"
+          className="inline-flex flex-col items-center gap-0.5 rounded-xl border border-slate-200 bg-white/95 p-1 shadow-lg backdrop-blur"
           role="tablist"
           aria-label="Canvas view"
         >
@@ -423,26 +425,30 @@ function EnhancedArchitectureCanvasInner({
             role="tab"
             aria-selected={viewMode === 'architecture'}
             onClick={() => setViewMode('architecture')}
-            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+            title="Architecture"
+            className={`flex flex-col items-center gap-2 rounded-lg px-2 py-3 text-sm font-medium transition ${
               viewMode === 'architecture'
                 ? 'bg-orange-500 text-white shadow-sm'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
-            <Workflow className="h-4 w-4" /> <span className="hidden sm:inline">Architecture</span>
+            <Workflow className="h-4 w-4 shrink-0" />
+            <span className="[writing-mode:vertical-rl] rotate-180">Architecture</span>
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={viewMode === 'terraform'}
             onClick={() => setViewMode('terraform')}
-            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+            title="Terraform"
+            className={`flex flex-col items-center gap-2 rounded-lg px-2 py-3 text-sm font-medium transition ${
               viewMode === 'terraform'
                 ? 'bg-orange-500 text-white shadow-sm'
                 : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
             }`}
           >
-            <FileCode2 className="h-4 w-4" /> <span className="hidden sm:inline">Terraform</span>
+            <FileCode2 className="h-4 w-4 shrink-0" />
+            <span className="[writing-mode:vertical-rl] rotate-180">Terraform</span>
           </button>
         </div>
       </div>

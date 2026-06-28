@@ -14,7 +14,7 @@ from fastapi import Body, Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 # Rate limiting
 from slowapi import Limiter, _rate_limit_exceeded_handler
@@ -48,8 +48,7 @@ from catalog import (
 from config.models import model_fast, model_frontier, model_work
 
 # Shared runtime singletons live in ``core/runtime.py`` so routers and this
-# module share one source of truth.  (The Diana Cognitive Core singletons are
-# consumed only by ``routers/diana_cognitive.py``.)
+# module share one source of truth.
 from core.runtime import agent, agent_ui_controls, db, diana_runtime
 from design_center_integration import (
     DesignCenterClient,
@@ -133,7 +132,7 @@ from routers.architecture_enhancement import (
 from routers.chat_sessions import router as chat_sessions_router  # noqa: E402
 from routers.cloud_inventory import router as cloud_inventory_router  # noqa: E402
 from routers.conversations import router as conversations_router  # noqa: E402
-from routers.diana_cognitive import router as diana_cognitive_router  # noqa: E402
+from routers.discovery import router as discovery_router  # noqa: E402
 from routers.documents import router as documents_router  # noqa: E402
 from routers.mental_model import router as mental_model_router  # noqa: E402
 from routers.organizations import router as organizations_router  # noqa: E402
@@ -144,26 +143,24 @@ app.include_router(organizations_router)
 app.include_router(projects_router)
 app.include_router(chat_sessions_router)
 app.include_router(mental_model_router)
-app.include_router(diana_cognitive_router)
 app.include_router(architecture_enhancement_router)
 app.include_router(conversations_router)
 app.include_router(uploads_router)
 app.include_router(cloud_inventory_router)
 app.include_router(documents_router)
+app.include_router(discovery_router)
 
 # Multi-Agent Cloud Operations router (see plan multi-agent-cloud-ops-3d1629.md).
 # Imported lazily so import errors don't bring down the legacy Diana surface.
+#
+# Schema note: the agent/tracing/architecture-state tables are now created once
+# at DB bootstrap by postgres-init (08-agents.sql, 09-agent-tracing.sql,
+# 10-architecture-state.sql) — a single migration mechanism. The previous
+# app-startup apply_migrations() path has been removed.
 try:
-    from agents.persistence import (
-        apply_migrations as _apply_agents_migrations,  # noqa: E402
-    )
     from api.agents_routes import router as agents_api_router  # noqa: E402
 
     app.include_router(agents_api_router)
-    try:
-        _apply_agents_migrations()
-    except Exception as _agents_mig_err:  # pragma: no cover - defensive
-        logger.warning("Multi-agent migrations skipped: %s", _agents_mig_err)
     logger.info("Multi-Agent Cloud Operations router mounted at /api/agents")
 except Exception as _agents_err:  # pragma: no cover - never break startup
     logger.warning("Multi-Agent router not loaded: %s", _agents_err)
@@ -221,12 +218,37 @@ conversations = {}
 # were extracted to ``services/diana/helpers.py`` during the architecture overhaul.
 
 
+class ChatImage(BaseModel):
+    """An image the user attached (drag-drop / paste / upload), passed to Claude
+    as a vision content block. ``data`` is raw base64 (no ``data:`` URL prefix);
+    ``media_type`` is one of the formats Claude's vision API accepts."""
+
+    media_type: str = Field(..., max_length=40)
+    # ~7.5 MB of base64 ≈ ~5.6 MB binary, comfortably above Claude's 5 MB/image
+    # limit after our client-side downscale to ~1568px.
+    data: str = Field(..., min_length=1, max_length=8_000_000)
+
+    @field_validator("media_type")
+    @classmethod
+    def _validate_media_type(cls, v: str) -> str:
+        allowed = {"image/png", "image/jpeg", "image/gif", "image/webp"}
+        v = (v or "").strip().lower()
+        if v == "image/jpg":
+            v = "image/jpeg"
+        if v not in allowed:
+            raise ValueError(f"Unsupported image media_type: {v}")
+        return v
+
+
 class ChatRequest(BaseModel):
     # Generous cap: messages can carry extracted attachment contents
     # (~60k chars per document, see /api/documents/extract-text).
     message: str = Field(
         ..., min_length=1, max_length=200000, description="Chat message"
     )
+    # Vision: images Diana SEES (architecture diagrams to reproduce, assets,
+    # screenshots). Capped to keep the request bounded.
+    images: Optional[List[ChatImage]] = Field(default=None, max_length=8)
     session_id: Optional[str] = Field(None, max_length=100)
     conversation_id: Optional[int] = None  # Existing conversation ID to continue
     force_web_search: Optional[bool] = False  # Force Perplexity usage
@@ -396,9 +418,10 @@ async def chat(request: Request, chat_request: ChatRequest):
         # Use the message as-is - no special processing needed since Diana frontend handles context
 
         # Process message with agent (pass session_id for architecture persistence).
-        # WS1.1: when DIANA_UNIFIED_RUNTIME is on, route this turn through the
-        # unified DianaRuntime (which delegates to the same loop — parity by
-        # construction). Flag off restores the legacy path exactly.
+        # B1: when DIANA_UNIFIED_RUNTIME is on, route this turn through the
+        # unified DianaRuntime, which runs its own native Messages-API tool loop
+        # (runtime/native_loop.py) reusing the agent's building blocks — parity
+        # by construction. Flag off restores the legacy process_message path.
         if unified_runtime_enabled():
             _rt = await diana_runtime.run(
                 chat_request.message,
@@ -874,6 +897,38 @@ Before completing, verify:
 ## COST VISIBILITY
 Include estimated monthly cost breakdown by layer. Mark assumptions explicitly.
 
+## OUTPUT ORDER (STRICT — TWO PHASES, NEVER MIX THEM)
+PHASE 1 — CANVAS: Emit ALL <action> tags first (clusters → services → connections → complete).
+Output NOTHING but <action> tags in this phase: NO greeting, NO "let me design…", NO narration,
+NO headings, NO descriptive sentence before or between the action tags. The "message" field inside
+each action is the ONLY text allowed here (it is shown transiently and stripped from the final answer).
+Describe NOTHING while building — every word of explanation belongs in Phase 2.
+
+## PHASE 2 — WRITTEN REPORT (AFTER the <action> tags — this is what the client actually reads)
+After you emit ALL <action> tags and the {{"type":"complete"}} action, write a COMPLETE, detailed
+written report. It MUST begin with a single heading whose title ends in "Architecture Report"
+(e.g. "# GCP Enterprise Landing Zone — Architecture Report"). EVERY descriptive sentence about the
+architecture MUST appear AFTER this heading — never before it. Go deep — the client wants a thorough
+explanation, not a short summary. NEVER output a bare section or layer heading with nothing under it.
+Include, in this order:
+
+1. **Architecture Overview** — 4-6 sentences on the overall design and the key decisions behind it.
+2. **Layer-by-Layer Breakdown** — for EVERY layer, add the heading and then explain EACH service in
+   that layer (never leave a layer heading empty):
+   - What the service does and WHY it was chosen for THIS specific use case
+   - Its key configuration / sizing (mirror the service spec)
+   - The role it plays in the end-to-end data flow
+3. **Data Flow & Connections** — walk the data/request path end-to-end, in order. For EACH connection,
+   explain what moves between the two services, the protocol/method, and why that hop exists
+   (e.g. "Ingestion → BigQuery: batched loads via the Storage Write API every 5 min for near-real-time analytics").
+4. **Cost & Pricing Breakdown** — a Markdown table with one row per major service (or per layer) showing
+   the pricing model, the main cost driver, and an estimated monthly cost, followed by a TOTAL row and a
+   short list of the assumptions behind the estimate. Mark every number as an estimate and give honest
+   ranges; NEVER invent SKUs or exact prices you are unsure of — state the assumption instead.
+5. **High Availability & Security Notes** — the HA/DR strategy and the security controls in place.
+
+Write the FULL report even for large designs (20+ services) — do not truncate, abbreviate, or skip layers.
+
 ## OUTPUT RULES
 - Do NOT skip requirement gathering unless user provided full details
 - Do NOT create orphan services without connections
@@ -904,72 +959,167 @@ Include estimated monthly cost breakdown by layer. Mark assumptions explicitly.
                         "diagram",
                     ]
                 )
-                effective_max_tokens = 8192 if is_arch_generation else 4096
-
-                # Use streaming from Anthropic client with prompt caching
-                with agent.client.messages.stream(
-                    model=agent.model,
-                    max_tokens=effective_max_tokens,
-                    system=system_with_cache,
-                    messages=chat_history
-                    + [{"role": "user", "content": chat_request.message}],
-                    extra_headers={"anthropic-beta": "prompt-caching-2024-07-31"},
-                ) as stream:
-                    for text in stream.text_stream:
-                        full_response += text
-                        yield _sse({"type": "stream.delta", "content": text})
-
-                    # Get final message for token usage
-                    final_message = stream.get_final_message()
-                    if final_message and final_message.usage:
-                        cache_read = (
-                            getattr(final_message.usage, "cache_read_input_tokens", 0)
-                            or 0
-                        )
-                        cache_create = (
-                            getattr(
-                                final_message.usage, "cache_creation_input_tokens", 0
-                            )
-                            or 0
-                        )
-                        input_tokens = final_message.usage.input_tokens
-                        output_tokens = final_message.usage.output_tokens
-                        non_cached = max(0, input_tokens - cache_read)
-                        cost = (
-                            non_cached * 0.003
-                            + cache_read * 0.0003
-                            + output_tokens * 0.015
-                        ) / 1000
-                        token_usage = {
-                            "input": input_tokens,
-                            "output": output_tokens,
-                            "cached": cache_read,
-                            "cache_created": cache_create,
-                            "cost": cost,
+                # Architecture generation emits the full design as <action> JSON
+                # (clusters + services + connections) AND the written report the
+                # client reads (per-service explanation, data-flow walkthrough,
+                # pricing breakdown). A large design (20-30+ services) plus that
+                # full report can exceed 16384 tokens, which truncated the prose
+                # (empty layer headings) and left a dangling <action> tag.
+                # claude-sonnet-4-6 supports up to 64K output tokens, so 32000
+                # gives the report room to finish. Matches the dedicated path.
+                # Vision: attached images (diagrams to reproduce, screenshots,
+                # assets) become Claude image content blocks so Diana SEES them.
+                has_images = bool(chat_request.images)
+                if has_images:
+                    user_content: Any = [
+                        {
+                            "type": "image",
+                            "source": {
+                                "type": "base64",
+                                "media_type": img.media_type,
+                                "data": img.data,
+                            },
                         }
-                        if cache_read > 0:
-                            logger.info(
-                                f"⚡ Prompt cache HIT: {cache_read} tokens cached (saved ~{(cache_read * 0.0000027):.4f}$)"
-                            )
-                        elif cache_create > 0:
-                            logger.info(
-                                f"📝 Prompt cache WRITE: {cache_create} tokens cached for next request"
-                            )
+                        for img in chat_request.images
+                    ]
+                    user_content.append({"type": "text", "text": chat_request.message})
+                    # Tell Diana how to use the picture: analyse precisely and, if
+                    # it's an architecture/diagram the user wants rebuilt, reproduce
+                    # it EXACTLY on the canvas via <action> tags.
+                    system_with_cache.append(
+                        {
+                            "type": "text",
+                            "text": (
+                                "## ATTACHED IMAGE(S) - VISION\n"
+                                "The user attached one or more images. Examine them carefully and at high fidelity.\n"
+                                "- If an image is an architecture / system / network / cloud diagram and the user asks you "
+                                "to reproduce, rebuild, recreate, copy, clone or adapt it: identify EVERY component, label "
+                                "and connection in the image and emit the full <action> tags to build it 1:1 on the canvas "
+                                "(map each box to the correct service key + provider; preserve every connection and grouping). "
+                                "Do NOT invent components that are absent, and do NOT drop any that are present.\n"
+                                "- If the user asks for a 'similar' design, reproduce the structure first, then note adaptations.\n"
+                                "- If it is a screenshot, asset, logo, table or photo, describe precisely what you see and use "
+                                "it as context for your answer.\n"
+                                "- Always briefly state what you saw in the image before acting on it."
+                            ),
+                            "cache_control": {"type": "ephemeral"},
+                        }
+                    )
+                else:
+                    user_content = chat_request.message
 
-            except Exception as e:
-                logger.info(f"Streaming error, falling back to regular: {e}")
-                # Fallback to regular processing
-                full_response, used_web_search, steps, token_usage = (
-                    await agent.process_message(
-                        message=chat_request.message,
+                # A diagram reproduction needs the same large budget as a fresh
+                # design so the full action set + written report can complete.
+                effective_max_tokens = (
+                    32000 if (is_arch_generation or has_images) else 4096
+                )
+
+                # B8: when DIANA_UNIFIED_RUNTIME is on, generate via the unified
+                # runtime (the provider/arch-aware designer prompt is passed as
+                # system_override; persist=False so this endpoint keeps its own
+                # canvas action→architecture persistence + SSE shape below).
+                # The unified runtime path takes a plain text message; image
+                # requests must use the direct vision path below.
+                if unified_runtime_enabled() and not has_images:
+                    from runtime.native_loop import run_native_turn_stream
+
+                    async for _ev in run_native_turn_stream(
+                        agent,
+                        chat_request.message,
                         chat_history=chat_history,
                         force_web_search=chat_request.force_web_search,
                         session_id=session_id,
                         cloud_provider=provider,
+                        system_override=enhanced_system,
+                        persist=False,
+                    ):
+                        if _ev.get("type") == "delta":
+                            chunk = _ev.get("text") or ""
+                            if chunk:
+                                full_response += chunk
+                                yield _sse({"type": "stream.delta", "content": chunk})
+                        elif _ev.get("type") == "final":
+                            if not full_response and _ev.get("text"):
+                                full_response = _ev["text"]
+                            used_web_search = bool(_ev.get("used_web_search"))
+                            steps = _ev.get("steps") or steps
+                            token_usage = _ev.get("token_usage") or token_usage
+                else:
+                    # Use streaming from Anthropic client with prompt caching
+                    with agent.client.messages.stream(
+                        model=agent.model,
+                        max_tokens=effective_max_tokens,
+                        system=system_with_cache,
+                        messages=chat_history
+                        + [{"role": "user", "content": user_content}],
+                        extra_headers={"anthropic-beta": "prompt-caching-2024-07-31"},
+                    ) as stream:
+                        for text in stream.text_stream:
+                            full_response += text
+                            yield _sse({"type": "stream.delta", "content": text})
+
+                        # Get final message for token usage
+                        final_message = stream.get_final_message()
+                        if final_message and final_message.usage:
+                            cache_read = (
+                                getattr(final_message.usage, "cache_read_input_tokens", 0)
+                                or 0
+                            )
+                            cache_create = (
+                                getattr(
+                                    final_message.usage, "cache_creation_input_tokens", 0
+                                )
+                                or 0
+                            )
+                            input_tokens = final_message.usage.input_tokens
+                            output_tokens = final_message.usage.output_tokens
+                            non_cached = max(0, input_tokens - cache_read)
+                            cost = (
+                                non_cached * 0.003
+                                + cache_read * 0.0003
+                                + output_tokens * 0.015
+                            ) / 1000
+                            token_usage = {
+                                "input": input_tokens,
+                                "output": output_tokens,
+                                "cached": cache_read,
+                                "cache_created": cache_create,
+                                "cost": cost,
+                            }
+                            if cache_read > 0:
+                                logger.info(
+                                    f"⚡ Prompt cache HIT: {cache_read} tokens cached (saved ~{(cache_read * 0.0000027):.4f}$)"
+                                )
+                            elif cache_create > 0:
+                                logger.info(
+                                    f"📝 Prompt cache WRITE: {cache_create} tokens cached for next request"
+                                )
+
+            except Exception as e:
+                logger.info(f"Streaming error, falling back to regular: {e}")
+                if has_images:
+                    # The text-only fallback can't see the image and would wrongly
+                    # claim Diana has no vision (and that misleading answer gets
+                    # cached). Surface a clear, actionable error instead.
+                    full_response = (
+                        "I wasn't able to read the attached image. It may be "
+                        "corrupted, in an unsupported format, or too large. Please "
+                        "re-attach a PNG or JPEG (ideally under ~5 MB) and try again."
                     )
-                )
-                # Send full response as single delta
-                yield _sse({"type": "stream.delta", "content": full_response})
+                    yield _sse({"type": "stream.delta", "content": full_response})
+                else:
+                    # Fallback to regular processing
+                    full_response, used_web_search, steps, token_usage = (
+                        await agent.process_message(
+                            message=chat_request.message,
+                            chat_history=chat_history,
+                            force_web_search=chat_request.force_web_search,
+                            session_id=session_id,
+                            cloud_provider=provider,
+                        )
+                    )
+                    # Send full response as single delta
+                    yield _sse({"type": "stream.delta", "content": full_response})
 
             # Save assistant response to database
             if conversation_id and db:
@@ -1220,7 +1370,7 @@ async def _build_ai_draft(
 - AWS services: Lambda, EC2, RDS, DynamoDB, S3, API-Gateway, CloudFront, SageMaker, etc.
 - Azure services: azure_app_services, azure_functions, azure_sql_database, azure_cosmos_db, azure_event_hubs, etc."""
     else:
-        provider_guidance = f"- Cloud provider for this architecture: {provider_hint}\n- Use ONLY {provider_hint} services from the allowed keys"
+        provider_guidance = f"- Cloud provider for this architecture: {provider_hint}\n- Use real {provider_hint} services only — any real service that fits the design (you are NOT limited to a fixed list); never mix in other providers"
 
     prompt = f"""You are Diana, a senior cloud solutions architect specializing in GCP, AWS, and Azure.
 
@@ -1293,7 +1443,7 @@ NEW-ARCHITECTURE RULES (only when there is NO existing architecture):
     removed_keys: set = set()
     for rk in data.get("remove") or []:
         canonical_rm = _canonicalize_service_key(
-            str(rk or ""), services=allowed_services, provider=provider
+            str(rk or ""), services=allowed_services, provider=provider, keep_unknown=True
         )
         if canonical_rm:
             removed_keys.add(canonical_rm)
@@ -1303,7 +1453,7 @@ NEW-ARCHITECTURE RULES (only when there is NO existing architecture):
         if not isinstance(svc, dict):
             continue
         canonical = _canonicalize_service_key(
-            str(svc.get("key") or ""), services=allowed_services, provider=provider
+            str(svc.get("key") or ""), services=allowed_services, provider=provider, keep_unknown=True
         )
         if not canonical or canonical in requested_services:
             continue
@@ -1355,6 +1505,7 @@ NEW-ARCHITECTURE RULES (only when there is NO existing architecture):
             str((s.get("cloudIcon") or {}).get("name") or s.get("text") or ""),
             services=allowed_services,
             provider=provider,
+            keep_unknown=True,
         )
         if not ekey or ekey in service_positions or not s.get("id"):
             continue
@@ -1464,10 +1615,10 @@ NEW-ARCHITECTURE RULES (only when there is NO existing architecture):
         if not isinstance(conn, dict):
             continue
         from_key = _canonicalize_service_key(
-            str(conn.get("from") or ""), services=allowed_services, provider=provider
+            str(conn.get("from") or ""), services=allowed_services, provider=provider, keep_unknown=True
         )
         to_key = _canonicalize_service_key(
-            str(conn.get("to") or ""), services=allowed_services, provider=provider
+            str(conn.get("to") or ""), services=allowed_services, provider=provider, keep_unknown=True
         )
         if not from_key or not to_key:
             continue
@@ -1677,6 +1828,7 @@ NEW-ARCHITECTURE RULES (only when there is NO existing architecture):
             str((s.get("cloudIcon") or {}).get("name") or s.get("text") or ""),
             services=allowed_services,
             provider=provider,
+            keep_unknown=True,
         )
         if skey and skey in removed_keys:
             s2 = dict(s)
@@ -1959,9 +2111,10 @@ async def diana_agent_ui_run(
 # Legacy conversation + architecture persistence endpoints were extracted to
 # ``routers/conversations.py`` during the architecture overhaul.
 
-# ATLAS simulation endpoints and Diana Cognitive Architecture endpoints were
-# extracted to ``routers/simulation.py`` and ``routers/diana_cognitive.py``
-# during the architecture overhaul.
+# ATLAS simulation endpoints were extracted to ``routers/simulation.py`` during
+# the architecture overhaul.  The Diana Cognitive Architecture endpoints
+# (``/diana/*``) were retired in the convergence (Epic D5): their capabilities
+# are now on-demand tools in the unified runtime (``diana/tools_runtime.py``).
 
 # ============================================================================
 # DIANA PURE AI CHAT ENDPOINT - ZERO HARDCODING
@@ -2236,6 +2389,52 @@ async def diana_chat_stream(request: DianaChatStreamRequest):
                     session_state.get("current_context"), dict
                 ):
                     current_context = session_state.get("current_context")
+
+            # B8: when DIANA_UNIFIED_RUNTIME is on, stream through the unified
+            # runtime's native loop (same SSE event shape as the legacy path).
+            if unified_runtime_enabled():
+                u_msg = request.message
+                if current_context:
+                    u_msg = f"{request.message}\n\n[Current gathered context: {_compact_json(current_context, 900)}]"
+                if request.current_architecture and request.current_architecture.get("nodes"):
+                    arch_nodes = request.current_architecture.get("nodes", [])
+                    arch_lines = []
+                    for n in arch_nodes[:25]:
+                        data = n.get("data", {}) if isinstance(n, dict) else {}
+                        label = data.get("label", n.get("id", "unknown"))
+                        key = data.get("serviceKey", n.get("id", "unknown"))
+                        cluster = data.get("cluster", "")
+                        arch_lines.append(f"  - {label} (key: {key}, cluster: {cluster})")
+                    u_msg = (
+                        f"{u_msg}\n\n[CURRENT ARCHITECTURE ON CANVAS "
+                        f"({len(arch_nodes)} services):\n" + "\n".join(arch_lines) + "]"
+                    )
+                unified_history: List[Dict[str, str]] = []
+                for m in conversation_history or []:
+                    if m.get("role") in ("user", "assistant"):
+                        unified_history.append(
+                            {"role": m["role"], "content": m.get("content", "")}
+                        )
+                final_text_acc = ""
+                async for ev in diana_runtime.run_stream(
+                    u_msg,
+                    RuntimeContext(
+                        history=unified_history,
+                        session_id=session_id,
+                        user_email=user_email_norm,
+                    ),
+                ):
+                    if ev.get("type") == "stream.complete":
+                        final_text_acc = str((ev.get("result") or {}).get("response") or "")
+                    yield f"data: {json.dumps(ev)}\n\n"
+                if user_email_norm and session_id:
+                    session_state = session_state or load_session_state(
+                        user_email_norm, session_id
+                    )
+                    append_session_message(session_state, "user", request.message)
+                    append_session_message(session_state, "assistant", final_text_acc)
+                    save_session_state(user_email_norm, session_id, session_state)
+                return
 
             cache_key = diana_chat_cache_key(
                 user_email_norm,
@@ -2696,10 +2895,29 @@ Existing clusters: {', '.join(c.get('name', str(c)) for c in clusters) if cluste
                 "payment_gateway, external_api, identity_provider, email_provider"
             )
 
-            provider_service_keys = {
-                "gcp": f"cloud_run, cloud_sql, bigquery, pubsub, dataflow, cloud_storage, cloud_cdn, cloud_load_balancing, memorystore, cloud_armor, vertex_ai, cloud_functions, gke, compute_engine, cloud_spanner, firestore, api_gateway, cloud_composer, dataproc, cloud_bigtable, vertex_ai_search, cloud_dns, {source_systems}, {external_systems}",
-                "aws": f"lambda, ec2, rds, dynamodb, s3, cloudfront, elb, elasticache, waf, sagemaker, api_gateway, eks, ecs, aurora, sns, sqs, kinesis, emr, redshift, eventbridge, route53, opensearch, {source_systems}, {external_systems}",
-                "azure": f"azure_functions, azure_vm, azure_sql, cosmos_db, blob_storage, azure_cdn, azure_lb, azure_cache, azure_waf, azure_ml, azure_api_management, aks, azure_container_apps, synapse, event_hub, service_bus, azure_databricks, azure_dns, azure_cognitive_search, {source_systems}, {external_systems}",
+            # Representative COMMON services per provider — explicitly NOT an
+            # exhaustive or restrictive allow-list. GCP/AWS/Azure each expose
+            # hundreds of services; the model may use any real one (the offline
+            # validator accepts convention-following keys, flagging only
+            # impossible variants). Anti-hallucination is enforced by the honesty
+            # rule above, not by a closed list.
+            provider_service_examples = {
+                "gcp": f"compute_engine, gke, cloud_run, cloud_functions, app_engine, cloud_sql, alloydb, cloud_spanner, firestore, cloud_bigtable, memorystore, cloud_storage, filestore, bigquery, dataflow, dataproc, pubsub, cloud_composer, cloud_load_balancing, cloud_cdn, cloud_dns, cloud_armor, vpc, cloud_nat, api_gateway, apigee, vertex_ai, document_ai, eventarc, workflows, secret_manager, cloud_kms, cloud_monitoring, cloud_logging, {source_systems}, {external_systems}",
+                "aws": f"ec2, ecs, eks, fargate, lambda, app_runner, batch, rds, aurora, dynamodb, documentdb, elasticache, memorydb, s3, efs, fsx, redshift, athena, glue, emr, kinesis, msk, sns, sqs, eventbridge, step_functions, cloudfront, route53, elb, api_gateway, vpc, waf, shield, cognito, secrets_manager, kms, sagemaker, bedrock, cloudwatch, {source_systems}, {external_systems}",
+                "azure": f"azure_vm, azure_vmss, aks, azure_container_apps, azure_functions, azure_app_service, azure_batch, azure_sql, azure_postgresql, cosmos_db, azure_cache, blob_storage, azure_files, synapse, azure_databricks, azure_data_factory, event_hub, service_bus, azure_event_grid, azure_cdn, azure_front_door, azure_application_gateway, azure_lb, azure_dns, azure_api_management, azure_virtual_network, azure_firewall, azure_waf, azure_key_vault, azure_active_directory, azure_ml, azure_openai, azure_monitor, {source_systems}, {external_systems}",
+            }
+
+            # Provider-appropriate compute primitives + mandatory security/ops
+            # services (so AWS/Azure designs aren't told to use GCP service names).
+            compute_examples = {
+                "gcp": "cloud_run, gke, or compute_engine",
+                "aws": "ecs/fargate, eks, lambda, or ec2",
+                "azure": "azure_container_apps, aks, azure_functions, or azure_vm",
+            }
+            mandatory_services = {
+                "gcp": "cloud_armor (WAF), secret_manager (credentials), cloud_kms (encryption keys), cloud_monitoring (metrics/alerts), cloud_logging (centralized logs)",
+                "aws": "waf (WAF), secrets_manager (credentials), kms (encryption keys), cloudwatch (metrics/alerts/logs)",
+                "azure": "azure_waf (WAF), azure_key_vault (credentials + keys), azure_monitor (metrics/alerts), azure_log_analytics (centralized logs)",
             }
 
             # Build mode-specific instructions
@@ -2748,13 +2966,13 @@ ENTERPRISE-GRADE ARCHITECTURE REQUIREMENTS:
 
 1. COMPLETE LAYERED ARCHITECTURE (following TOGAF):
    - **Presentation Layer**: CDN, Load Balancer, WAF/Security
-   - **Application Layer**: Compute (Cloud Run/GKE/Compute Engine) - NEVER OMIT THIS
+   - **Application Layer**: Compute ({compute_examples.get(cloud_provider, compute_examples['gcp'])}) - NEVER OMIT THIS
    - **Data Layer**: Primary DB, Replica DB (if HA), Cache, Backup Storage
    - **Security Layer**: WAF, Secrets Manager, KMS, IAM
    - **Operations Layer**: Monitoring, Logging, Alerting
    
-   For web apps: You MUST include compute to host the application code (cloud_run, gke, or compute_engine)
-   For static sites: Use cloud_storage with website configuration
+   For web apps: You MUST include compute to host the application code ({compute_examples.get(cloud_provider, compute_examples['gcp'])})
+   For static sites: Use object storage with website hosting (cloud_storage / s3 / blob_storage for GCP / AWS / Azure)
    If BOTH requested: Include BOTH compute AND storage
 
 2. HIGH AVAILABILITY (enterprise standard):
@@ -2777,8 +2995,7 @@ ENTERPRISE-GRADE ARCHITECTURE REQUIREMENTS:
    - Networking: Protocol, SSL/TLS version, health check intervals, timeout settings
 
 4. MANDATORY INFRASTRUCTURE SERVICES (always include, NOT connected to app services):
-   - **Security cluster**: cloud_armor (WAF), secret_manager (credentials), cloud_kms (encryption keys)
-   - **Monitoring cluster**: cloud_monitoring (metrics/alerts), cloud_logging (centralized logs)
+   - **Security + Operations**: {mandatory_services.get(cloud_provider, mandatory_services['gcp'])}
    These are global infrastructure services - do NOT draw connections to them from app services.
 
 5. PROFESSIONAL LABELING:
@@ -2786,8 +3003,9 @@ ENTERPRISE-GRADE ARCHITECTURE REQUIREMENTS:
    - For HA: "SQL Server Primary" and "SQL Server Replica" (not "Secondary")
    - Include service function in label
 
-CLOUD PROVIDER: Use ONLY {cloud_provider.upper()} services.
-ALLOWED SERVICE KEYS: {provider_service_keys.get(cloud_provider, provider_service_keys['gcp'])}, cloud_monitoring, cloud_logging, secret_manager, cloud_kms
+CLOUD PROVIDER: Use real {cloud_provider.upper()} services only — never mix providers in one design, and never invent services that don't exist (honesty rule above).
+SERVICE KEYS: use the snake_case form of the real service name (e.g. compute_engine, cloud_sql, step_functions, azure_event_grid). {cloud_provider.upper()} has HUNDREDS of services — the list below is COMMON EXAMPLES, NOT an exhaustive or restrictive set. Pick WHICHEVER real {cloud_provider.upper()} services best fit the requirements, including ones not listed here:
+{provider_service_examples.get(cloud_provider, provider_service_examples['gcp'])}
 
 OUTPUT CONTRACT (required for UI canvas) - MANDATORY:
 1) **START IMMEDIATELY WITH <action> TAGS** - NO prose, NO headers, NO markdown before actions.
@@ -2823,7 +3041,7 @@ SPEC FIELD REQUIREMENTS (1-2 sentences, be specific):
 After <action>{{"type":"complete","message":"Architecture complete"}}</action>, provide:
 
 ## Architecture Overview
-Brief 3-4 sentence summary of the design and why these choices were made.
+4-6 sentence summary of the overall design, the data/request flow at a high level, and why these choices were made.
 
 ## Component Details
 | Component | Purpose | Key Configuration |
@@ -2839,15 +3057,31 @@ Brief 3-4 sentence summary of the design and why these choices were made.
 
 **ZERO TOLERANCE VALIDATION**: NO service in this table that wasn't emitted as an action. VIOLATION = ARCHITECTURE FAILURE.
 
+## Service-by-Service Explanation
+For EVERY service you emitted (grouped by layer/cluster), write a short paragraph covering:
+- What the service does and WHY it was chosen for THIS specific use case
+- Its key configuration / sizing (mirror the spec)
+- The role it plays in the end-to-end flow
+Never leave a layer heading empty — explain each service under it.
+
+## Data Flow Walkthrough
+Walk the data/request path end-to-end, in order. For EACH connection you emitted, explain what moves
+between the two services, the protocol/method, and why that hop exists
+(e.g. "Ingestion → BigQuery: batched loads via the Storage Write API every 5 min for near-real-time analytics").
+
 ## High Availability Design
 Explain the HA/DR strategy clearly (e.g., "SQL Server uses Always On Availability Groups with synchronous commit for zero data loss failover")
 
 ## Security Considerations
 - List security measures implemented
 
-## Cost Optimization Notes
-- Rough monthly estimate range (e.g., "$2,000-3,500/month based on stated budget of $4,000")
-- Cost optimization opportunities
+## Cost & Pricing Breakdown
+Provide a Markdown table with one row per major service (or per layer):
+| Service / Layer | Pricing model | Main cost driver | Est. monthly cost |
+|---|---|---|---|
+End with a **TOTAL** row and a short bulleted list of the assumptions behind the estimate.
+Mark every number as an estimate and give honest ranges. NEVER invent SKUs or exact prices you are
+unsure of — state the assumption instead. Then list 2-3 cost optimization opportunities.
 
 ## Requirements Coverage
 List EVERY explicit requirement from the user's request as a table row and how the design addresses it:
@@ -2939,7 +3173,10 @@ Simulation summary:
             )
             with client.messages.stream(
                 model=DIANA_ARCHITECTURE_MODEL,
-                max_tokens=16384,
+                # 32000 leaves room for the full written report (per-service
+                # explanation + data-flow walkthrough + pricing breakdown) on top
+                # of the <action> JSON; claude-sonnet-4-6 supports up to 64K out.
+                max_tokens=32000,
                 system=architecture_system_prompt,
                 messages=[{"role": "user", "content": user_prompt}],
             ) as stream:

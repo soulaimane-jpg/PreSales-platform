@@ -102,6 +102,16 @@ export function registerHcl(monaco: Monaco): void {
 
 /** Map a generated filename to a Monaco language id. */
 export function languageForFile(name: string): string {
-  if (name.endsWith('.md')) return 'markdown';
-  return 'hcl';
+  const lower = name.toLowerCase();
+  if (lower.endsWith('.md')) return 'markdown';
+  if (lower.endsWith('.yml') || lower.endsWith('.yaml')) return 'yaml';
+  if (lower.endsWith('.go')) return 'go';
+  if (
+    lower.endsWith('.tf') ||
+    lower.endsWith('.tofu') ||
+    lower.endsWith('.hcl') ||
+    lower.includes('.tfvars')
+  )
+    return 'hcl';
+  return 'plaintext';
 }

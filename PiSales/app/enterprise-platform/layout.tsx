@@ -5,24 +5,8 @@ import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth, AuthProvider } from "@/app/context/AuthContext";
 import { useDesignerArchitectures } from "@/hooks/useDesignerArchitectures";
-import { Inter, Poppins, Space_Grotesk } from "next/font/google";
+import { inter, poppins, spaceGrotesk } from "@/app/fonts";
 import "../globals.css";
-
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-inter",
-});
-
-const poppins = Poppins({
-  weight: ["400", "500", "600", "700"],
-  subsets: ["latin"],
-  variable: "--font-poppins",
-});
-
-const spaceGrotesk = Space_Grotesk({
-  subsets: ["latin"],
-  variable: "--font-space-grotesk",
-});
 import { 
   LayoutDashboard, 
   Bot, 

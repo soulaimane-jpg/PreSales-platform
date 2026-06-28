@@ -7,7 +7,7 @@ description: >-
   problems, CDN/edge config, VPC/subnet/firewall/routing, and network IaC
   (Terraform/Pulumi) drift. Engage for "load balancer", "DNS", "TLS", "VPC".
 category: operations
-allowed-tools: [gcp.logging, github.repo, github.prs, dns, iac_state]
+allowed-tools: [gcp.logging, aws.logging, azure.logging, github.repo, github.prs, dns, iac_state]
 triggers: [dns, "load balancer", lb, tls, ssl, cdn, vpc, subnet, firewall, routing, egress, ingress, network]
 ---
 

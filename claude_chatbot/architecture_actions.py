@@ -75,6 +75,42 @@ PROVIDER_SERVICE_KEYS: Dict[str, set] = {
         "cloud_scheduler",
         "artifact_registry",
         "cloud_build",
+        # Broadened seed (non-exhaustive — convention-based acceptance covers the
+        # long tail of real GCP services that aren't enumerated here).
+        "app_engine",
+        "cloud_run_jobs",
+        "batch",
+        "alloydb",
+        "cloud_endpoints",
+        "apigee",
+        "eventarc",
+        "workflows",
+        "cloud_deploy",
+        "cloud_workstations",
+        "datastore",
+        "datastream",
+        "data_fusion",
+        "dataplex",
+        "data_catalog",
+        "looker",
+        "vertex_ai_pipelines",
+        "document_ai",
+        "vision_ai",
+        "speech_to_text",
+        "text_to_speech",
+        "translation",
+        "dialogflow",
+        "cloud_trace",
+        "error_reporting",
+        "certificate_manager",
+        "binary_authorization",
+        "vpc_service_controls",
+        "recaptcha_enterprise",
+        "cloud_ids",
+        "network_connectivity_center",
+        "traffic_director",
+        "pubsub_lite",
+        "container_registry",
     },
     "aws": {
         "lambda",
@@ -99,6 +135,60 @@ PROVIDER_SERVICE_KEYS: Dict[str, set] = {
         "eventbridge",
         "route53",
         "opensearch",
+        # Broadened seed (non-exhaustive).
+        "fargate",
+        "ecr",
+        "app_runner",
+        "lightsail",
+        "batch",
+        "step_functions",
+        "msk",
+        "mq",
+        "appflow",
+        "glue",
+        "athena",
+        "lake_formation",
+        "quicksight",
+        "documentdb",
+        "neptune",
+        "keyspaces",
+        "timestream",
+        "memorydb",
+        "efs",
+        "ebs",
+        "fsx",
+        "s3_glacier",
+        "backup",
+        "storage_gateway",
+        "app_mesh",
+        "global_accelerator",
+        "direct_connect",
+        "transit_gateway",
+        "vpc",
+        "privatelink",
+        "cognito",
+        "secrets_manager",
+        "kms",
+        "shield",
+        "guardduty",
+        "security_hub",
+        "inspector",
+        "macie",
+        "iam",
+        "cloudwatch",
+        "cloudtrail",
+        "x_ray",
+        "config",
+        "systems_manager",
+        "bedrock",
+        "comprehend",
+        "rekognition",
+        "textract",
+        "transcribe",
+        "polly",
+        "translate",
+        "lex",
+        "kendra",
     },
     "azure": {
         "azure_functions",
@@ -120,6 +210,42 @@ PROVIDER_SERVICE_KEYS: Dict[str, set] = {
         "azure_databricks",
         "azure_dns",
         "azure_cognitive_search",
+        # Broadened seed (non-exhaustive).
+        "azure_container_instances",
+        "azure_app_service",
+        "azure_batch",
+        "azure_service_fabric",
+        "azure_vmss",
+        "azure_files",
+        "azure_queue_storage",
+        "azure_table_storage",
+        "azure_managed_disks",
+        "azure_data_lake_storage",
+        "azure_postgresql",
+        "azure_mysql",
+        "azure_sql_managed_instance",
+        "azure_data_factory",
+        "azure_stream_analytics",
+        "azure_event_grid",
+        "azure_logic_apps",
+        "azure_front_door",
+        "azure_application_gateway",
+        "azure_traffic_manager",
+        "azure_expressroute",
+        "azure_virtual_network",
+        "azure_firewall",
+        "azure_key_vault",
+        "azure_active_directory",
+        "azure_sentinel",
+        "azure_defender",
+        "azure_ddos_protection",
+        "azure_cognitive_services",
+        "azure_openai",
+        "azure_bot_service",
+        "azure_monitor",
+        "azure_log_analytics",
+        "azure_application_insights",
+        "azure_container_registry",
     },
 }
 
@@ -142,6 +268,22 @@ IMPOSSIBLE_VARIANTS: Dict[str, set] = {
     "rds": {"spanner", "bigtable"},
     "azure_sql": {"oracle"},
 }
+
+# A well-formed service key: lowercase, starts with a letter, snake_case, bounded
+# length. GCP/AWS/Azure each expose hundreds of services, so membership in the
+# seed lists above is NOT required — any convention-following key is accepted as
+# a real (if uncatalogued) service. This is what lets the design tackle the full
+# breadth of all three clouds instead of a hardcoded subset.
+_WELL_FORMED_KEY = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
+
+
+def _is_plausible_service_key(key: str) -> bool:
+    """True if ``key`` looks like a real cloud service key (snake_case, bounded).
+
+    Rejects only obvious garbage (empty, symbols, leading digit, absurd length);
+    everything well-formed is treated as a genuine — if uncatalogued — service.
+    """
+    return bool(_WELL_FORMED_KEY.match((key or "").strip().lower()))
 
 
 def allowed_keys_for(provider: str) -> set:
@@ -169,6 +311,7 @@ class ValidationReport:
 
     parse_errors: List[str] = field(default_factory=list)
     unknown_services: List[str] = field(default_factory=list)
+    unverified_services: List[str] = field(default_factory=list)
     duplicate_keys: List[str] = field(default_factory=list)
     broken_connections: List[str] = field(default_factory=list)
     orphan_services: List[str] = field(default_factory=list)
@@ -254,14 +397,21 @@ def validate_architecture(
             if trust_service_keys:
                 continue
             base = base_service_key(key)
-            if base not in allowed:
+            suffix = key.lower()[len(base) :]
+            forbidden = IMPOSSIBLE_VARIANTS.get(base, set())
+            if forbidden and any(word in suffix for word in forbidden):
+                # Known-impossible variant (e.g. cloud_sql_for_oracle) — hard error.
                 report.unknown_services.append(key)
+            elif base in allowed:
+                pass  # catalogued service — known-good
+            elif _is_plausible_service_key(key):
+                # Real-but-uncatalogued service: GCP/AWS/Azure have hundreds of
+                # services, so a convention-following key is accepted. Surfaced as
+                # a non-blocking "verify this exists" note, never a hard failure.
+                report.unverified_services.append(key)
             else:
-                # Catch known-nonexistent variants hidden in the suffix.
-                suffix = key.lower()[len(base) :]
-                forbidden = IMPOSSIBLE_VARIANTS.get(base, set())
-                if any(word in suffix for word in forbidden):
-                    report.unknown_services.append(key)
+                # Malformed / garbage key — hard error.
+                report.unknown_services.append(key)
         elif a_type == "connection":
             connections.append(action)
 
@@ -347,11 +497,19 @@ def actions_from_canvas(
 
 def validation_markdown(report: ValidationReport) -> str:
     """Human-readable validation block appended to the response."""
+    unverified = sorted(set(report.unverified_services))
+    note = ""
+    if unverified:
+        shown = ", ".join(unverified[:8]) + (" …" if len(unverified) > 8 else "")
+        note = (
+            f"\n\n\u2139\ufe0f {len(unverified)} service(s) are not in the built-in "
+            f"catalog — confirm they exist for this provider: {shown}."
+        )
     if report.ok:
         return (
             "\n\n## Design Validation\n"
             f"\u2705 {report.service_count} services and {report.connection_count} "
-            "connections passed automated checks (service catalog, connectivity, no orphans)."
+            "connections passed automated checks (connectivity, no orphans)." + note
         )
     lines = [
         "\n\n## Design Validation",
@@ -359,4 +517,4 @@ def validation_markdown(report: ValidationReport) -> str:
         "",
     ]
     lines.extend(f"- {issue}" for issue in report.issues)
-    return "\n".join(lines)
+    return "\n".join(lines) + note

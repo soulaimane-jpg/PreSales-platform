@@ -25,6 +25,8 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import DianaGraphRAGPanel from './DianaGraphRAGPanel';
+import DianaConfidence from './Diana/DianaConfidence';
+import ArchitectureLint, { LintItem, LintFix } from './Diana/ArchitectureLint';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -144,6 +146,10 @@ export default function DianaDesignerChat({
   const [, setAgentTraceSteps] = useState<Array<{ id: string; title: string; status: string }>>([]);
   const [agentFindings, setAgentFindings] = useState<Array<{ id: string; category: string; severity: string; title: string; description: string }>>([]);
   const [agentScore, setAgentScore] = useState<any | null>(null);
+  // A5: inline architecture lint + one-click autofix.
+  const [lintItems, setLintItems] = useState<LintItem[] | null>(null);
+  const [lintLoading, setLintLoading] = useState(false);
+  const [appliedFixIds, setAppliedFixIds] = useState<Set<string>>(new Set());
   const [, setAgentImpact] = useState<{ present?: string[]; future?: string[] } | null>(null);
   const [agentDraftAfter, setAgentDraftAfter] = useState<{ shapes: any[]; connections: any[] } | null>(null);
   const [agentAwaitingApproval, setAgentAwaitingApproval] = useState(false);
@@ -794,6 +800,40 @@ export default function DianaDesignerChat({
     };
   };
 
+  // A5: run the backend architecture lint over the current canvas and surface
+  // structured, one-click-fixable findings alongside the validation score.
+  const fetchLint = async () => {
+    try {
+      setLintLoading(true);
+      const arch = buildArchitectureContext();
+      const res = await fetch(`${API_BASE_URL}/api/architecture/lint`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        credentials: 'include',
+        body: JSON.stringify({ nodes: arch.nodes, edges: arch.edges, provider: 'gcp' }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setLintItems(Array.isArray(data.items) ? (data.items as LintItem[]) : []);
+      }
+    } catch {
+      /* lint is best-effort — never block the validation flow */
+    } finally {
+      setLintLoading(false);
+    }
+  };
+
+  // One-click autofix: ask Diana (via the proven design path) to add the
+  // recommended service, and optimistically mark the finding as actioned.
+  const handleApplyLintFix = (fix: LintFix, item: LintItem) => {
+    setAppliedFixIds(prev => {
+      const next = new Set(prev);
+      next.add(item.id);
+      return next;
+    });
+    void sendMessage(`Add ${fix.label} to my architecture.`);
+  };
+
   // Strip <action> tags and unwrap a JSON {response} envelope to plain prose.
   const stripActionTags = (text: string): string => {
     if (!text) return '';
@@ -1305,10 +1345,11 @@ export default function DianaDesignerChat({
     }
   };
 
-  const sendMessage = async () => {
-    if (!inputValue.trim() || isLoading) return;
+  const sendMessage = async (overrideText?: string) => {
+    const text = (typeof overrideText === 'string' ? overrideText : inputValue).trim();
+    if (!text || isLoading) return;
 
-    const lowerInput = inputValue.toLowerCase();
+    const lowerInput = text.toLowerCase();
 
     // Quick validation detection in chat
     if (
@@ -1321,7 +1362,7 @@ export default function DianaDesignerChat({
     ) {
       // Suggest switching to Validate tab
       setChatMessages(prev => [...prev,
-      { role: 'user', content: inputValue, timestamp: new Date() },
+      { role: 'user', content: text, timestamp: new Date() },
       {
         role: 'assistant',
         content: "It sounds like you want to validate your architecture! Would you like to use the **Validate** tab for a comprehensive analysis with scoring?\n\nThe Validate tab will:\n• Analyze your architecture against best practices\n• Score it across security, reliability, cost, and performance\n• Identify issues and suggest improvements\n\nClick the **Validate** button above to get started!",
@@ -1334,7 +1375,7 @@ export default function DianaDesignerChat({
 
     const userMessage: Message = {
       role: 'user',
-      content: inputValue,
+      content: text,
       timestamp: new Date()
     };
 
@@ -1696,6 +1737,9 @@ Provide a detailed assessment with:
 
       // Run the validation analysis with enriched context
       await sendAnalysisMessage(validatePrompt + worldModelContext + patternContext);
+
+      // A5: surface structured lint findings (with one-click fixes) for the canvas.
+      void fetchLint();
 
       // After analysis, show recommendations in tabbed view
       if (recommendations.length > 0) {
@@ -2085,6 +2129,20 @@ Provide a detailed assessment with:
                                 );
                               })}
                             </div>
+
+                            {/* Confidence band + the signals that drove the score */}
+                            <DianaConfidence
+                              confidence={agentScore.confidence}
+                              drivers={agentScore.drivers}
+                            />
+
+                            {/* A5: inline lint findings with one-click autofix */}
+                            <ArchitectureLint
+                              items={lintItems}
+                              loading={lintLoading}
+                              onApplyFix={handleApplyLintFix}
+                              appliedIds={appliedFixIds}
+                            />
                           </div>
                         )}
 
@@ -2567,7 +2625,7 @@ Provide a detailed assessment with:
               rows={1}
             />
             <button
-              onClick={sendMessage}
+              onClick={() => sendMessage()}
               disabled={!inputValue.trim() || isLoading}
               className="w-9 h-9 bg-slate-800 hover:bg-slate-900 text-white rounded-full flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex-shrink-0"
             >

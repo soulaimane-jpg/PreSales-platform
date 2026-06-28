@@ -109,3 +109,24 @@ export interface AgentsCatalog {
   tools: SpecialistCatalogEntry["tools"];
   tenant_id?: string | null;
 }
+
+/** Connector-maturity status for one provider (H2). */
+export type ConnectorStatus = "live" | "not_configured" | "mock";
+
+export interface ConnectorProvider {
+  provider: string;
+  name: string;
+  category: string;
+  specialists: string[];
+  /** Whether a live connector ships in this release (vs. a mock placeholder). */
+  real: boolean;
+  /** Maturity status sourced from the backend catalog. */
+  status: ConnectorStatus;
+  /** Whether the live credentials actually resolve in this environment. */
+  configured: boolean;
+}
+
+export interface IntegrationsCatalog {
+  providers: ConnectorProvider[];
+  tenant_id?: string | null;
+}

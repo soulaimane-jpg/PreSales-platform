@@ -1,6 +1,7 @@
 API   /api/activities
 API   /api/agents
 API   /api/agents/chat/stream
+API   /api/agents/integrations/catalog
 API   /api/agents/runs/[id]
 API   /api/ai/extract-qa
 API   /api/ai/suggest-answers
@@ -192,6 +193,7 @@ PAGE  /login
 PAGE  /platform
 PAGE  /platform/calculator
 PAGE  /platform/cloud-ops
+PAGE  /platform/cloud-ops/connectors
 PAGE  /platform/compliance
 PAGE  /platform/dashboard
 PAGE  /platform/design-architecture

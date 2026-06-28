@@ -7,7 +7,7 @@ description: >-
   secret rotation hygiene, and CSPM posture findings. Engage for "IAM",
   "permissions", "over-privileged", "secret", "vulnerability", "compromise".
 category: operations
-allowed-tools: [gcp.iam, gcp.audit, gcp.scc, posture, secrets, tickets]
+allowed-tools: [gcp.iam, gcp.audit, gcp.scc, aws.iam, aws.audit, aws.scc, azure.iam, azure.audit, azure.scc, posture, secrets, tickets]
 triggers: [iam, permission, "least privilege", audit, scc, vulnerability, cve, posture, secret, "key rotation", compromise, exfiltration, security]
 ---
 

@@ -1,9 +1,13 @@
-"""Solutions Architect specialist — thin adapter over Diana's existing agent.
+"""Solutions Architect specialist — Design routed through the unified runtime.
 
-Diana's existing tool loop (in ``agent.py``) is intentionally **not**
-rewritten — it powers the Designer canvas, RFP analysis, voice and the
-Chrome extension byte-identically.  This adapter just wraps it so the
-multi-agent Coordinator can dispatch to it like any other specialist.
+WS1.3 / B4: this no longer bridges to ``CloudArchitectureAgent.process_message``
+(the legacy second brain). Design work is now served by the single
+:class:`runtime.diana_runtime.DianaRuntime` — its native Messages-API loop owns
+canvas actions, RFP analysis, architecture-state read/write and cloud-provider
+awareness. This class remains only as the **coordinator-compat shim** so the
+multi-agent Coordinator can still dispatch design turns; it carries no
+``from agent import CloudArchitectureAgent`` import. The ``solutions_architect``
+id is kept stable for routing/eval parity.
 """
 
 from __future__ import annotations
@@ -41,26 +45,23 @@ class SolutionsArchitectSpecialist(Specialist):
         settings: Optional[Any] = None,
     ):
         super().__init__(tools=tools, settings=settings)
-        self._diana_agent = None
-        self._diana_init_error: Optional[str] = None
+        self._runtime = None
+        self._runtime_init_error: Optional[str] = None
 
     # ------------------------------------------------------------------
 
-    def _get_diana(self):
-        if self._diana_agent is not None or self._diana_init_error is not None:
-            return self._diana_agent
+    def _get_runtime(self):
+        """Lazily resolve the shared unified DianaRuntime (no legacy bridge)."""
+        if self._runtime is not None or self._runtime_init_error is not None:
+            return self._runtime
         try:
-            from agent import CloudArchitectureAgent
+            from core.runtime import diana_runtime
+
+            self._runtime = diana_runtime
         except Exception as exc:  # pragma: no cover - import-time defensive
-            self._diana_init_error = f"failed to import CloudArchitectureAgent: {exc}"
-            logger.exception("Diana import failed")
-            return None
-        try:
-            self._diana_agent = CloudArchitectureAgent()
-        except Exception as exc:
-            self._diana_init_error = f"failed to instantiate Diana: {exc}"
-            logger.exception("Diana instantiation failed")
-        return self._diana_agent
+            self._runtime_init_error = f"failed to resolve DianaRuntime: {exc}"
+            logger.exception("DianaRuntime resolution failed")
+        return self._runtime
 
     # ------------------------------------------------------------------
 
@@ -71,15 +72,15 @@ class SolutionsArchitectSpecialist(Specialist):
             {"run_id": context.run_id, "specialist_id": self.id, "title": self.title},
         )
 
-        diana = self._get_diana()
-        if diana is None:
+        runtime = self._get_runtime()
+        if runtime is None:
             return SpecialistResponse(
                 specialist_id=self.id,
-                text=f"_({self.title} unavailable — {self._diana_init_error})_",
+                text=f"_({self.title} unavailable — {self._runtime_init_error})_",
                 status="error",
                 started_at=started,
                 completed_at=time.perf_counter(),
-                error=self._diana_init_error,
+                error=self._runtime_init_error,
             )
 
         history: List[Dict[str, Any]] = []
@@ -89,17 +90,22 @@ class SolutionsArchitectSpecialist(Specialist):
             if role in {"user", "assistant"} and isinstance(content, str):
                 history.append({"role": role, "content": content})
 
+        from runtime.diana_runtime import RuntimeContext
+
         try:
-            # process_message → (final_text, used_web_search, steps, token_usage)
-            result = await diana.process_message(
+            result = await runtime.run(
                 context.message,
-                chat_history=history,
-                force_web_search=False,
-                session_id=context.metadata.get("session_id"),
-                cloud_provider=context.metadata.get("cloud_provider"),
+                RuntimeContext(
+                    session_id=context.metadata.get("session_id"),
+                    history=history,
+                    force_web_search=False,
+                    cloud_provider=context.metadata.get("cloud_provider"),
+                    tenant_id=context.tenant_id,
+                    user_email=context.user_email,
+                ),
             )
         except Exception as exc:
-            logger.exception("Diana process_message failed")
+            logger.exception("DianaRuntime.run failed")
             return SpecialistResponse(
                 specialist_id=self.id,
                 text=f"_(Solutions Architect failed: {exc})_",
@@ -109,24 +115,11 @@ class SolutionsArchitectSpecialist(Specialist):
                 error=str(exc),
             )
 
-        final_text, used_web_search, steps, token_usage = (
-            result
-            if isinstance(result, tuple) and len(result) == 4
-            else (str(result), False, [], {})
-        )
+        final_text = result.text
+        used_web_search = bool(result.used_web_search)
+        token_usage = result.token_usage or {}
 
         tools_used: List[Dict[str, Any]] = []
-        for step in steps or []:
-            if isinstance(step, dict) and step.get("type") == "tool_use":
-                tools_used.append(
-                    {
-                        "tool": step.get("name") or "diana.tool",
-                        "input": step.get("input") or {},
-                        "status": "ok",
-                        "latency_ms": int(step.get("latency_ms") or 0),
-                        "mock": False,
-                    }
-                )
         if used_web_search:
             tools_used.append(
                 {
@@ -163,8 +156,8 @@ class SolutionsArchitectSpecialist(Specialist):
             status="complete" if final_text else "error",
             tools_used=tools_used,
             tokens={
-                "input": int((token_usage or {}).get("input_tokens", 0) or 0),
-                "output": int((token_usage or {}).get("output_tokens", 0) or 0),
+                "input": int((token_usage or {}).get("input", 0) or 0),
+                "output": int((token_usage or {}).get("output", 0) or 0),
             },
             started_at=started,
             completed_at=completed,

@@ -82,12 +82,14 @@ async def get_integrations_catalog(
 ) -> Dict[str, Any]:
     """Return the recommended provider catalog for the Cloud-Ops integrations tab.
 
-    Each entry includes ``category``, ``specialists`` (which agents need it)
-    and a ``real`` flag indicating whether a live connector ships in this
-    release (vs. mock placeholder).
+    Each entry includes ``category``, ``specialists`` (which agents need it),
+    a ``real`` flag (whether a live connector ships vs. mock placeholder) and a
+    connector-maturity ``status`` (``"live"`` | ``"not_configured"`` | ``"mock"``)
+    plus a ``configured`` boolean reflecting whether the live credentials resolve
+    in this environment (H2).
     """
 
-    providers = get_cloud_ops_providers()
+    providers = get_cloud_ops_providers(tenant_id=user.get("tenant_id"))
     return {"providers": providers, "tenant_id": user.get("tenant_id")}
 
 

@@ -1,6 +1,13 @@
 # Golden retrieval cases (recall@k) — one JSON object per line; '#' lines ignored.
-# Fields: id, query, relevant (chunk/source ids the retriever SHOULD surface), k, note.
-# Populate from real RAG corpus ids before Phase 2 (WS2.x). With no active
-# cases the retrieval suite reports "skipped" rather than failing.
-# Example (commented out until the corpus ids are known):
-# {"id": "gcs-classes", "query": "What are the GCS storage classes?", "relevant": ["gcs-storage-classes#0"], "k": 8}
+# Fields: id, query, relevant (chunk ids the retriever SHOULD surface), k, note.
+# These are grounded in evals/datasets/retrieval_corpus.jsonl and scored offline
+# by a deterministic BM25 retriever, so `python -m evals.run_eval` reports a real
+# recall@k in CI. Set EVAL_RETRIEVAL_LIVE=1 to score against the live corpus.
+{"id": "q-gcs", "query": "What are the Cloud Storage classes Nearline Coldline Archive?", "relevant": ["gcs-storage-classes"], "k": 5}
+{"id": "q-bq", "query": "BigQuery partitioned tables by ingestion time or date column", "relevant": ["bq-partitioning"], "k": 5}
+{"id": "q-vpc", "query": "VPC Network Peering internal IP addresses between two networks", "relevant": ["vpc-peering"], "k": 5}
+{"id": "q-iam", "query": "IAM predefined and custom roles bind members to permissions", "relevant": ["iam-roles"], "k": 5}
+{"id": "q-run", "query": "Cloud Run concurrency requests per container instance default 80", "relevant": ["cloud-run-concurrency"], "k": 5}
+{"id": "q-pubsub", "query": "Pub/Sub exactly-once delivery ordering keys pull subscriptions", "relevant": ["pubsub-delivery"], "k": 5}
+{"id": "q-kms", "query": "Cloud KMS automatic key rotation schedule symmetric keys", "relevant": ["kms-rotation"], "k": 5}
+{"id": "q-armor", "query": "Cloud Armor WAF rules DDoS security policies backend services", "relevant": ["armor-waf"], "k": 5}

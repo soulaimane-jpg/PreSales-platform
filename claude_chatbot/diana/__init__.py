@@ -1,21 +1,11 @@
+"""DIANA package — runtime-native cognitive tools.
+
+The standalone Cognitive Core (the multi-hop ``DianaReasoningEngine``, the
+``DianaPlanner`` and the ``DianaCognitiveCore`` orchestrator) was retired in the
+convergence (Epic D5). Its capabilities are now **on-demand tools** in
+``diana.tools_runtime`` (wired into the unified runtime), and the cost /
+availability predictors in ``diana.learning_engine`` are wrapped by those tools.
+
+This package no longer eagerly imports the engines — import submodules directly,
+e.g. ``from diana.tools_runtime import execute_predict``.
 """
-DIANA Cognitive Architecture
-Dynamic Intelligence for Architecture Neural Analysis
-
-Components:
-1. Reasoning Engine - Multi-hop reasoning over architecture knowledge graph
-2. Learning Engine - Learns from historical data and feedback
-3. Planning Engine - Autonomous architecture planning and refinement
-"""
-
-from .cognitive_core import DianaCognitiveCore
-from .learning_engine import DianaLearningEngine
-from .planning_engine import DianaPlanner
-from .reasoning_engine import DianaReasoningEngine
-
-__all__ = [
-    "DianaReasoningEngine",
-    "DianaLearningEngine",
-    "DianaPlanner",
-    "DianaCognitiveCore",
-]

@@ -22,18 +22,40 @@ baseline is recorded; record one with `--update-baseline` to arm the gate.
 | Suite | Measures | Runs when |
 |-------|----------|-----------|
 | `routing` | specialist-selection accuracy + micro precision/recall/F1 | always (offline heuristic router; deterministic, free) |
+| `skill_discovery` | SKILL.md registry discovery vs the golden routing set | always (deterministic trigger match) |
 | `retrieval` | recall@k, failure-rate | a live GraphRAG retriever + golden cases exist (else skipped) |
-| `judge` | LLM-as-judge answer quality vs a rubric | `ANTHROPIC_API_KEY` set (else skipped) — wired to end-to-end answers in Phase 1 |
+| `judge` | LLM-as-judge answer quality (`quality`, `pass_rate`, `failure_rate`) | **opt-in:** `EVAL_RUN_JUDGE=1` **and** `ANTHROPIC_API_KEY` set (else skipped) |
 
 By default the routing suite uses the **heuristic** router for a reproducible,
 zero-cost baseline. Set `EVAL_ROUTING_USE_LLM=1` (with a key) to score the
 production LLM router instead.
+
+### Judge suite (answer quality)
+
+The judge scores **recorded answers** (`datasets/judge.jsonl`) against a per-case
+rubric, so the only source of variability is the judge model itself — making the
+suite reproducible. Recorded answers act as a **quality floor**: if a prompt or
+model change degrades them, the `quality`/`pass_rate` metrics drop and `--check`
+fails (once a baseline is recorded with the judge armed).
+
+It is **opt-in** to keep the default CI run free and deterministic — it runs only
+when both are set:
+
+```bash
+EVAL_RUN_JUDGE=1 ANTHROPIC_API_KEY=... python -m evals.run_eval
+EVAL_RUN_JUDGE=1 ANTHROPIC_API_KEY=... python -m evals.run_eval --update-baseline  # arm the quality gate
+```
+
+- `EVAL_JUDGE_MODEL` — override the judge model (defaults to the FAST tier).
+- `EVAL_JUDGE_PASS_THRESHOLD` — per-case pass score (default `0.7`).
 
 ## Datasets
 
 - `datasets/routing.jsonl` — `{id, query, expected[], mode}` golden routing cases.
 - `datasets/retrieval.jsonl` — `{id, query, relevant[], k}`; populate with real
   corpus ids before Phase 2 (WS2.x).
+- `datasets/judge.jsonl` — `{id, question, answer, rubric}` recorded known-good
+  answers scored against a rubric (the answer-quality floor).
 
 ## Baselines
 

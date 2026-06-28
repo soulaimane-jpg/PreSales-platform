@@ -17,14 +17,11 @@ import json
 import logging
 import uuid
 from contextlib import contextmanager
-from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .coordinator import AgentRun
 
 logger = logging.getLogger("agents.persistence")
-
-_MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "migrations"
 
 
 # ---------------------------------------------------------------------------
@@ -73,45 +70,6 @@ def _db_cursor():
     except Exception as exc:
         logger.warning("agents.persistence: connection failed (%s)", exc)
         yield None
-
-
-# ---------------------------------------------------------------------------
-# Migration runner
-# ---------------------------------------------------------------------------
-
-
-def apply_migrations() -> bool:
-    """Apply every ``migrations/0*.sql`` in sorted order (all idempotent).
-
-    Returns ``True`` on success, ``False`` if no DB is available or an
-    error occurred.  Never raises — startup must not fail because the
-    multi-agent layer can't talk to Postgres.
-    """
-
-    files = sorted(_MIGRATIONS_DIR.glob("0*.sql"))
-    if not files:
-        logger.warning(
-            "agents.persistence: no migration files found in %s", _MIGRATIONS_DIR
-        )
-        return False
-
-    all_ok = True
-    for path in files:
-        sql = path.read_text(encoding="utf-8")
-        # Each migration runs in its own transaction so one failure does not
-        # poison the others.
-        with _db_cursor() as cur:
-            if cur is None:
-                return False
-            try:
-                cur.execute(sql)
-                logger.info("agents.persistence: migration %s applied", path.name)
-            except Exception as exc:
-                logger.exception(
-                    "agents.persistence: migration %s failed: %s", path.name, exc
-                )
-                all_ok = False
-    return all_ok
 
 
 # ---------------------------------------------------------------------------

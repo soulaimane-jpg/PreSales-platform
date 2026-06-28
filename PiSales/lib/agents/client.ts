@@ -110,3 +110,9 @@ export async function fetchAgentRun(runId: string) {
   if (!res.ok) throw new Error(`Failed to fetch run: ${res.status}`);
   return await res.json();
 }
+
+export async function fetchIntegrationsCatalog() {
+  const res = await fetch("/api/agents/integrations/catalog", { credentials: "include" });
+  if (!res.ok) throw new Error(`Failed to fetch integrations catalog: ${res.status}`);
+  return (await res.json()) as import("./types").IntegrationsCatalog;
+}

@@ -15,8 +15,8 @@ async def test_every_tool_safe_call_returns_envelope():
             "error",
         }, f"{name} returned {result.status}"
         assert result.tool == name
-        # No real GCP credentials in CI → real GCP tools must degrade to mock
-        if name.startswith(("gcp.", "github.")) and result.status == "ok":
+        # No real cloud credentials in CI → live cloud tools must degrade to mock
+        if name.startswith(("gcp.", "aws.", "azure.", "github.")) and result.status == "ok":
             # In CI we don't have creds, but should still return mock data.
             assert result.mock is True, f"{name} returned non-mock without creds"
 

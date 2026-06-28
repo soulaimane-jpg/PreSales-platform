@@ -5,6 +5,7 @@
 
 import { platformPool } from '@/lib/database/platform-db';
 import { ComplianceRule, RuleConfig } from '@/lib/database/schemas/compliance';
+import { modelFast } from '@/lib/ai/models';
 
 export interface ComplianceCheckInput {
   tenantId: string;
@@ -317,33 +318,38 @@ function checkRequiredRule(rule: ComplianceRule, content: string, baseResult: Ch
  */
 async function checkAIRule(rule: ComplianceRule, content: string, baseResult: CheckResult): Promise<CheckResult> {
   const config = rule.rule_config as RuleConfig;
-  
-  if (!process.env.OPENAI_API_KEY) {
-    return { ...baseResult, status: 'skipped', details: 'AI API key not configured' };
+
+  if (!process.env.ANTHROPIC_API_KEY) {
+    return { ...baseResult, status: 'skipped', details: 'AI API key not configured (set ANTHROPIC_API_KEY)' };
   }
 
+  // Only honour a tenant-configured model if it is a Claude model; otherwise fall
+  // back to the central fast tier (legacy configs may still hold an OpenAI id).
+  const model =
+    config.ai_model && config.ai_model.startsWith('claude') ? config.ai_model : modelFast();
+
   try {
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
+        'x-api-key': process.env.ANTHROPIC_API_KEY,
+        'anthropic-version': '2023-06-01',
       },
       body: JSON.stringify({
-        model: config.ai_model || 'gpt-4o-mini',
+        model,
+        max_tokens: 300,
+        temperature: 0.1,
+        system:
+          'You are a compliance checker. Analyze the content and decide if it passes the ' +
+          'compliance check. Respond with ONLY a JSON object (no markdown, no prose): ' +
+          '{ "pass": boolean, "reason": string, "confidence": number (0-1) }',
         messages: [
           {
-            role: 'system',
-            content: `You are a compliance checker. Analyze the content and determine if it passes the compliance check.
-                     Return a JSON object with: { "pass": boolean, "reason": string, "confidence": number (0-1) }`
-          },
-          {
             role: 'user',
-            content: `Compliance check: ${config.ai_prompt || rule.description}\n\nContent to check:\n${content.substring(0, 5000)}`
-          }
+            content: `Compliance check: ${config.ai_prompt || rule.description}\n\nContent to check:\n${content.substring(0, 5000)}`,
+          },
         ],
-        max_tokens: 200,
-        temperature: 0.1,
       }),
     });
 
@@ -352,10 +358,16 @@ async function checkAIRule(rule: ComplianceRule, content: string, baseResult: Ch
     }
 
     const data = await response.json();
-    const aiResponse = data.choices[0]?.message?.content;
+    const aiResponse: string | undefined = data.content?.[0]?.text;
 
     if (aiResponse) {
-      const parsed = JSON.parse(aiResponse);
+      // Tolerate a ```json fenced reply.
+      const jsonText = aiResponse
+        .trim()
+        .replace(/^```(?:json)?/i, '')
+        .replace(/```$/, '')
+        .trim();
+      const parsed = JSON.parse(jsonText);
       const threshold = config.threshold || 0.7;
 
       if (!parsed.pass && parsed.confidence >= threshold) {

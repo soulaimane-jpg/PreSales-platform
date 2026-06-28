@@ -31,6 +31,7 @@ import ScenarioPanel from "@/components/Designer/ScenarioPanel";
 import { DesignerToolbar, ArchitectureTemplate } from "@/components/Designer";
 import { getAnyServiceMetadata } from "@/lib/serviceMetadata";
 import { calculateHierarchicalLayout, assignEdgeAnchors } from '@/lib/diana/layout-utils';
+import { layoutArchitecture } from '@/lib/architecture/layout';
 import ServiceConfigPanel from "@/components/Designer/ServiceConfigPanel";
 import type { DesignerNode, DesignerEdge } from "@/components/Designer/ReactFlowDesignerCanvas";
 import type { Node, Edge } from '@xyflow/react';
@@ -3848,12 +3849,15 @@ function MiroStyleWhiteboardContent() {
     currentArchitectureName,
   ]);
 
-  // Load Diana architecture when coming from presales-bot with ?load=diana parameter
+  // Load Diana architecture when coming from presales-bot with ?import=diana.
+  // NOTE: ?load=diana is intercepted by DesignArchitectureRouteGate (which renders
+  // the DianaCanvasWorkspace), so the freeform whiteboard uses ?import=diana to stage
+  // the architecture here from localStorage for full editing.
   useEffect(() => {
     if (!mounted) return;
 
-    const loadParam = searchParams.get("load");
-    if (loadParam !== "diana") return;
+    const importParam = searchParams.get("import");
+    if (importParam !== "diana") return;
 
     const loadDianaArchitecture = () => {
       try {
@@ -3867,13 +3871,29 @@ function MiroStyleWhiteboardContent() {
         console.log("📥 Loading Diana architecture:", architectureData);
 
         // Convert Diana's ReactFlow nodes to canvas shapes
-        const dianaNodes = architectureData.nodes || [];
+        const rawDianaNodes = architectureData.nodes || [];
         const dianaEdges = architectureData.edges || [];
 
-        if (dianaNodes.length === 0) {
+        if (rawDianaNodes.length === 0) {
           console.warn("⚠️ Diana architecture has no nodes");
           return;
         }
+
+        // Reproduce the EXACT lane layout Diana's preview canvas uses
+        // (lib/architecture/layout.ts -> Connectivity / Network Topology /
+        // Resource Hierarchy / Automation & IaC columns + a Governance &
+        // Security band) so "Open in Canvas" is identical to what the user sees
+        // in the chat, instead of replaying the raw streamed positions.
+        const edgesForLayout = (dianaEdges as any[]).map((e: any) => ({
+          ...e,
+          source: e.source || e.from,
+          target: e.target || e.to,
+        }));
+        const {
+          nodes: dianaNodes,
+          edges: laidOutEdges,
+          bands,
+        } = layoutArchitecture(rawDianaNodes as any[], edgesForLayout as any[]);
 
         // Map Diana nodes to canvas shapes with proper cloud-icon structure
         const newShapes: Shape[] = dianaNodes.map((node: any, index: number) => {
@@ -3908,8 +3928,10 @@ function MiroStyleWhiteboardContent() {
           return {
             id: node.id || `diana-${index}`,
             type: "cloud-icon" as const,
-            x: node.position?.x || 100 + (index % 4) * 250,
-            y: node.position?.y || 100 + Math.floor(index / 4) * 200,
+            // Centre the 120x120 icon inside the layout's 160x140 lane cell so
+            // nodes sit centred in their band columns (matches the good canvas).
+            x: (node.position?.x ?? 0) + 20,
+            y: (node.position?.y ?? 0) + 10,
             width: 120,
             height: 120,
             color: "#ffffff",
@@ -3924,24 +3946,103 @@ function MiroStyleWhiteboardContent() {
           };
         });
 
-        // Map Diana edges to connections (support both source/target and legacy from/to)
-        const newConnections: Connection[] = dianaEdges
-          .map((edge: any, index: number) => ({
-            id: edge.id || `diana-conn-${index}`,
-            from: edge.source || edge.from,
-            to: edge.target || edge.to,
-            label: edge.label || edge.data?.label || "",
-            type: "curved" as const,
-            style: "dashed" as const,
-            color: "#3b82f6",
-            width: 2,
-            startMarker: "none" as const,
-            endMarker: "arrow" as const,
-          }))
-          .filter((c: any) => c.from && c.to);
+        // Edges come from layoutArchitecture (cross-cutting/governance edges are
+        // intentionally dropped there, matching the good canvas). Render them as
+        // elbow (orthogonal) connectors with the same smart routing the rest of
+        // the whiteboard uses — this reproduces Diana's preview links (which use
+        // ReactFlow getSmoothStepPath) instead of long sweeping curves.
+        const shapeById = new Map(newShapes.map((s) => [s.id, s]));
+        const newConnections: Connection[] = (laidOutEdges as any[])
+          .map((edge: any, index: number) => {
+            const from = edge.source || edge.from;
+            const to = edge.target || edge.to;
+            const fromShape = shapeById.get(from);
+            const toShape = shapeById.get(to);
 
-        // Update state
-        setShapes(newShapes);
+            // Smart elbow routing: derive entry/exit sides from relative position.
+            let fromPoint: "top" | "right" | "bottom" | "left" = "right";
+            let toPoint: "top" | "right" | "bottom" | "left" = "left";
+            if (fromShape && toShape) {
+              const dx = toShape.x - fromShape.x;
+              const dy = toShape.y - fromShape.y;
+              if (Math.abs(dx) > Math.abs(dy)) {
+                fromPoint = dx > 0 ? "right" : "left";
+                toPoint = dx > 0 ? "left" : "right";
+              } else {
+                fromPoint = dy > 0 ? "bottom" : "top";
+                toPoint = dy > 0 ? "top" : "bottom";
+              }
+              if (dx > 0) {
+                fromPoint = "right";
+                toPoint = dy > 30 ? "top" : dy < -30 ? "bottom" : "left";
+              } else if (dx < 0) {
+                fromPoint = "left";
+                toPoint = dy > 30 ? "top" : dy < -30 ? "bottom" : "right";
+              }
+            }
+
+            // Spread overlapping bends so parallel lines don't stack.
+            const elbowOffset = 0.5 + ((index % 5) - 2) * 0.08;
+
+            const label = edge.label || edge.data?.label || "";
+            return {
+              id: edge.id || `diana-conn-${index}`,
+              from,
+              to,
+              // The visible canvas is ReactFlowDesignerCanvas, whose registered
+              // edge types are custom/smoothstep/bezier/straight/step/orthogonal
+              // — there is NO "elbow". Diana's preview renders edges with
+              // getSmoothStepPath, which maps to the designer's "smoothstep"
+              // edge, so use that (via rfType) to get identical orthogonal links.
+              // (An unregistered type made ReactFlow drop every edge.)
+              source: from,
+              target: to,
+              rfType: "smoothstep",
+              // Anchor each edge to the lane-appropriate side handle so routing
+              // matches the preview instead of always exiting the default side.
+              sourceHandle: `${fromPoint}-source`,
+              targetHandle: `${toPoint}-target`,
+              fromPoint,
+              toPoint,
+              label,
+              type: "elbow" as const,
+              style: "solid" as const,
+              color: "#4285F4",
+              width: 2,
+              startMarker: "none" as const,
+              endMarker: "open-arrow" as const,
+              elbowOffset,
+              data: { label },
+            };
+          })
+          .filter((c: any) => c.from && c.to && shapeById.has(c.from) && shapeById.has(c.to));
+
+        // Render the lane band backgrounds as labelled rectangles (drawn behind
+        // the nodes), reproducing the Connectivity / Network Topology / Resource
+        // Hierarchy / Automation & IaC columns + Governance & Security band.
+        const bandShapes: Shape[] = (bands as any[]).map((b: any) => {
+          const isGov = b.band === "crosscut";
+          return {
+            id: `band_${b.id}`,
+            type: "rectangle" as const,
+            x: b.x,
+            y: b.y,
+            width: b.width,
+            height: b.height,
+            color: isGov ? "#FEF3C7" : "#F1F5F9",
+            borderColor: isGov ? "#F59E0B" : "#CBD5E1",
+            borderWidth: 1,
+            text: String(b.label || "").toUpperCase(),
+            fontSize: 11,
+            fontFamily: "Inter",
+            fontWeight: "bold" as const,
+            textAlign: "left" as const,
+            fillOpacity: isGov ? 0.4 : 0.5,
+          };
+        });
+
+        // Update state — bands first so they sit behind the service icons.
+        setShapes([...bandShapes, ...newShapes]);
         setConnections(newConnections);
 
         // Clear after loading so it doesn't reload on next visit

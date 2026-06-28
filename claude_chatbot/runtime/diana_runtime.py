@@ -12,10 +12,17 @@ Rollout discipline (spec hard constraint): everything is gated behind
 ``DIANA_UNIFIED_RUNTIME``. Migrate one endpoint at a time and prove parity on
 the eval set before retiring a legacy path.
 
-Phase 1 increment: ``run()`` is a **parity-preserving delegate** over the
-shared ``CloudArchitectureAgent`` — flag-on and flag-off exercise the identical
-loop. Later workstreams move skill discovery (WS1.2), the unified tool registry
-(WS1.4) and subagent fan-out into this class, and add streaming.
+B1 increment: ``run()`` now drives its **own** native Anthropic Messages-API
+tool loop (``runtime.native_loop.run_native_turn``) instead of delegating to
+``CloudArchitectureAgent.process_message``. The runtime is the execution
+substrate; it reuses the agent's proven building blocks (client, tools,
+``_execute_tool``, system prompt, knowledge base) by composition, so output is
+parity-by-construction. The legacy ``process_message`` brain is no longer on the
+call path for flag-on turns. (Full deletion of the ``CloudArchitectureAgent``
+bridge is B4; the unified tool registry is B5.)
+
+Rollout: keep ``DIANA_UNIFIED_RUNTIME`` off until the eval gate proves parity on
+a live stack; flag-off continues to use the legacy path untouched.
 """
 
 from __future__ import annotations
@@ -102,27 +109,90 @@ class DianaRuntime:
         *,
         stream: bool = False,
     ) -> RuntimeResult:
-        """Execute one Diana turn.
+        """Execute one Diana turn through the runtime-owned native tool loop.
 
-        Currently delegates to the battle-tested ``process_message`` loop so
-        flag-on output is identical to legacy (parity by construction).
+        The runtime owns the Anthropic Messages-API loop (``run_native_turn``)
+        and reuses the agent's proven building blocks by composition, so output
+        is parity-by-construction. ``CloudArchitectureAgent.process_message`` is
+        no longer on the call path.
         """
         ctx = context or RuntimeContext()
         if stream:
             raise NotImplementedError(
-                "DianaRuntime streaming lands in a later workstream; call with stream=False."
+                "Use DianaRuntime.run_stream() for streaming; run() is non-streaming."
             )
-        text, used_web_search, steps, token_usage = await self.agent.process_message(
-            message=message,
+        from runtime.native_loop import run_native_turn
+
+        trace: Dict[str, Any] = {}
+        text, used_web_search, steps, token_usage = await run_native_turn(
+            self.agent,
+            message,
             chat_history=ctx.history,
             force_web_search=ctx.force_web_search,
             session_id=ctx.session_id,
             cloud_provider=ctx.cloud_provider,
+            tenant_id=ctx.tenant_id,
+            out_trace=trace,
         )
         return RuntimeResult(
             text=text,
             used_web_search=bool(used_web_search),
             steps=steps or [],
             token_usage=token_usage or {},
-            skills=self.discover_skills(message),
+            skills=self._turn_skills(message, trace),
         )
+
+    def _turn_skills(self, message: str, trace: Dict[str, Any]) -> List[str]:
+        """Skills for the turn: those actually loaded (B2) ∪ discovery fallback."""
+        loaded = list(trace.get("loaded_skills") or [])
+        discovered = self.discover_skills(message)
+        return list(dict.fromkeys(loaded + discovered))
+
+    async def run_stream(
+        self,
+        message: str,
+        context: Optional[RuntimeContext] = None,
+    ):
+        """Stream one Diana turn (B8) as SSE-shaped event dicts.
+
+        Emits the same event vocabulary as the legacy ``/api/diana/chat/stream``:
+        ``stream.start`` → ``stream.delta`` (repeated) → ``stream.complete``,
+        with ``stream.error`` on failure. The HTTP layer serialises each event
+        as an SSE ``data:`` line.
+        """
+        ctx = context or RuntimeContext()
+        from runtime.native_loop import run_native_turn_stream
+
+        yield {
+            "type": "stream.start",
+            "session_id": ctx.session_id,
+            "model": getattr(self.agent, "model", None),
+        }
+        try:
+            async for ev in run_native_turn_stream(
+                self.agent,
+                message,
+                chat_history=ctx.history,
+                force_web_search=ctx.force_web_search,
+                session_id=ctx.session_id,
+                cloud_provider=ctx.cloud_provider,
+                tenant_id=ctx.tenant_id,
+            ):
+                if ev["type"] == "delta":
+                    if ev.get("text"):
+                        yield {"type": "stream.delta", "content": ev["text"]}
+                elif ev["type"] == "final":
+                    yield {
+                        "type": "stream.complete",
+                        "result": {
+                            "type": "answer",
+                            "response": ev.get("text", ""),
+                            "questions": [],
+                            "context": {},
+                        },
+                        "used_web_search": bool(ev.get("used_web_search")),
+                        "token_usage": ev.get("token_usage") or {},
+                        "skills": self._turn_skills(message, {}),
+                    }
+        except Exception as exc:  # noqa: BLE001 - stream errors surface to the client
+            yield {"type": "stream.error", "error": str(exc)}

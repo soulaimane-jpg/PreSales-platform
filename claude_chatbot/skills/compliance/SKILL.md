@@ -7,7 +7,7 @@ description: >-
   invariants, audit-readiness Q&A, and separation-of-duties IAM controls.
   Engage for "how do we evidence control X", "SOC 2", "ISO", "HIPAA", "audit".
 category: operations
-allowed-tools: [gcp.audit, gcp.iam, gcp.asset, internal_docs, tickets]
+allowed-tools: [gcp.audit, gcp.iam, gcp.asset, aws.audit, aws.iam, aws.asset, azure.audit, azure.iam, azure.asset, internal_docs, tickets]
 triggers: [soc2, "soc 2", iso, hipaa, pci, compliance, audit, policy, governance, evidence, control]
 ---
 

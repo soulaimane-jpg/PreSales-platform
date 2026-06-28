@@ -50,7 +50,7 @@ RUN --mount=type=cache,target=/root/.cache,sharing=locked \
 WORKDIR /build
 
 # Copy lockfiles first for maximum layer cache reuse
-COPY requirements.txt requirements-cognitive.txt ./
+COPY requirements.txt requirements-cognitive.txt requirements-multicloud.txt ./
 
 # Install slim deps into a dedicated prefix that we can copy across stages
 ENV VENV=/opt/venv
@@ -68,6 +68,18 @@ RUN --mount=type=cache,target=/root/.cache/uv,sharing=locked \
         uv pip install --python "$VENV/bin/python" -r requirements-cognitive.txt; \
     else \
         echo ">>> Slim build — skipping cognitive extras"; \
+    fi
+
+# Conditionally add the multi-cloud ops SDKs (Epic I-D: live aws.* / azure.*
+# tool paths). Default off -> the tools still work via their deterministic mock
+# fallback. Enable with --build-arg INSTALL_MULTICLOUD=1.
+ARG INSTALL_MULTICLOUD=
+RUN --mount=type=cache,target=/root/.cache/uv,sharing=locked \
+    if [ -n "$INSTALL_MULTICLOUD" ]; then \
+        echo ">>> Installing multi-cloud SDKs (boto3 + azure)"; \
+        uv pip install --python "$VENV/bin/python" -r requirements-multicloud.txt; \
+    else \
+        echo ">>> Slim build — skipping multi-cloud SDKs (aws.*/azure.* run as mocks)"; \
     fi
 
 # -----------------------------------------------------------------------------
@@ -122,7 +134,8 @@ COPY --chown=app:app catalog/    ./catalog/
 COPY --chown=app:app services/   ./services/
 COPY --chown=app:app agents/     ./agents/
 COPY --chown=app:app api/        ./api/
-COPY --chown=app:app migrations/ ./migrations/
+# DB schema is bootstrapped by postgres-init (docker-entrypoint-initdb.d); the
+# backend no longer ships/applies SQL migrations at app startup.
 
 # Runtime mutable directories
 RUN mkdir -p /app/architecture_states /app/static /app/RAG/data /app/RAG/backups /app/uploads \

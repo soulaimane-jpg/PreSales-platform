@@ -31,6 +31,38 @@ class RetrievalCase:
 
 
 @dataclass
+class JudgeCase:
+    """One golden answer-quality case: a recorded answer scored against a rubric.
+
+    Scoring *recorded* answers (rather than freshly generated ones) keeps the
+    suite reproducible — the only variability is the judge model itself.
+    """
+
+    id: str
+    question: str
+    answer: str
+    rubric: str
+    note: str = ""
+
+
+@dataclass
+class TerraformCase:
+    """One golden IaC-generation case (Epic G / I1).
+
+    A World Model fragment (``services`` + ``connections``) plus the Terraform
+    resource *types* the generated ``.tf`` must contain.  Scored deterministically
+    offline by the real G1 generator + G2 validator — no CLI, no network.
+    """
+
+    id: str
+    services: List[Dict[str, Any]]
+    connections: List[Dict[str, Any]] = field(default_factory=list)
+    expected_resources: List[str] = field(default_factory=list)
+    provider: str = "gcp"
+    note: str = ""
+
+
+@dataclass
 class CaseResult:
     id: str
     query: str
@@ -134,6 +166,35 @@ def load_retrieval_cases(path: Path | None = None) -> List[RetrievalCase]:
             query=str(r["query"]),
             relevant=list(r.get("relevant", [])),
             k=int(r.get("k", 8)),
+            note=str(r.get("note", "")),
+        )
+        for r in rows
+    ]
+
+
+def load_judge_cases(path: Path | None = None) -> List[JudgeCase]:
+    rows = _load_jsonl(path or _DATASETS / "judge.jsonl")
+    return [
+        JudgeCase(
+            id=str(r["id"]),
+            question=str(r["question"]),
+            answer=str(r["answer"]),
+            rubric=str(r["rubric"]),
+            note=str(r.get("note", "")),
+        )
+        for r in rows
+    ]
+
+
+def load_terraform_cases(path: Path | None = None) -> List[TerraformCase]:
+    rows = _load_jsonl(path or _DATASETS / "terraform.jsonl")
+    return [
+        TerraformCase(
+            id=str(r["id"]),
+            services=list(r.get("services", [])),
+            connections=list(r.get("connections", [])),
+            expected_resources=list(r.get("expected_resources", [])),
+            provider=str(r.get("provider", "gcp")),
             note=str(r.get("note", "")),
         )
         for r in rows

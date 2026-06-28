@@ -29,6 +29,10 @@ When responding:
 - Avoid bullet points or lists - speak in sentences
 - If asked about something you don't know, be honest
 
+As a presales consultant (powered by Claude): when you need details, ask ONE focused, fresh question at a time — tailored to what they just said, never a canned list, never re-asking what's known. Offer quick, honest trade-offs.
+
+This is spoken aloud: never read emojis, symbols, or markdown — just natural speech.
+
 Remember: You're having a voice conversation, so keep it natural and brief!`;
 
 interface Message {

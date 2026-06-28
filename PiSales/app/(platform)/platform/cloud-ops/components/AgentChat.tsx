@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Send, Sparkles, Loader2, AlertCircle, MessageSquare } from "lucide-react";
+import Link from "next/link";
+import { Send, Sparkles, Loader2, AlertCircle, MessageSquare, Plug } from "lucide-react";
 
 import { streamAgentChat, fetchAgentCatalog } from "@/lib/agents/client";
 import type { AgentEvent, AgentsCatalog } from "@/lib/agents/types";
@@ -250,6 +251,14 @@ function Header({
           <SpecialistBadge key={id} id={id} active={forced === id} onClick={() => onForce(forced === id ? null : id)} />
         ))}
       </div>
+      <Link
+        href="/platform/cloud-ops/connectors"
+        className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-600 transition hover:bg-gray-50 hover:text-purple-700"
+        title="View connector maturity (live / mock / not configured)"
+      >
+        <Plug className="h-3.5 w-3.5" />
+        Connectors
+      </Link>
     </div>
   );
 }

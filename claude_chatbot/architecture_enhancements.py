@@ -232,6 +232,227 @@ class ArchitectureValidator:
             },
         }
 
+    # Representative service to add when a capability is missing, per provider.
+    # Keyed by a stable fix id; the UI turns ``fix`` into an "add service" action
+    # on the canvas. GCP is the default/fallback (the live Terraform path is
+    # GCP-only today), with AWS/Azure equivalents for multi-cloud diagrams.
+    AUTOFIX_SERVICES = {
+        "add_logging": {
+            "gcp": ("cloud_logging", "Cloud Logging"),
+            "aws": ("cloudwatch", "CloudWatch"),
+            "azure": ("azure_monitor", "Azure Monitor"),
+        },
+        "add_monitoring": {
+            "gcp": ("cloud_monitoring", "Cloud Monitoring"),
+            "aws": ("cloudwatch", "CloudWatch"),
+            "azure": ("application_insights", "Application Insights"),
+        },
+        "add_secrets": {
+            "gcp": ("secret_manager", "Secret Manager"),
+            "aws": ("secrets_manager", "Secrets Manager"),
+            "azure": ("azure_key_vault", "Key Vault"),
+        },
+        "add_kms": {
+            "gcp": ("cloud_kms", "Cloud KMS"),
+            "aws": ("kms", "AWS KMS"),
+            "azure": ("azure_key_vault", "Key Vault"),
+        },
+        "add_waf": {
+            "gcp": ("cloud_armor", "Cloud Armor"),
+            "aws": ("aws_waf", "AWS WAF"),
+            "azure": ("azure_waf", "Azure WAF"),
+        },
+    }
+
+    @staticmethod
+    def lint(
+        nodes: List[Dict], edges: List[Dict], provider: str = "gcp"
+    ) -> Dict[str, Any]:
+        """Produce structured, individually-actionable lint items for a canvas.
+
+        Unlike :meth:`validate` (which returns free-text strings), each item is a
+        typed record the UI can render inline and, where a safe remediation
+        exists, apply with one click via ``fix``::
+
+            {"id", "severity", "category", "title", "detail", "fix"}
+
+        ``fix`` is either ``None`` (manual judgement needed — e.g. an orphan node)
+        or ``{"action": "add_service", "service_key", "label"}``.  The capability
+        checks mirror the score ``drivers`` in ``_score_architecture`` so the lint
+        and the score always tell the same story.
+        """
+        prov = (provider or "gcp").strip().lower()
+        if prov not in ("gcp", "aws", "azure"):
+            prov = "gcp"
+
+        # Collect every candidate token that identifies a service on a node, so
+        # the substring checks below match canvas shapes regardless of whether
+        # the key lives in id / data.key / data.serviceKey / cloudIcon.name.
+        keys: set = set()
+        for n in nodes:
+            data = n.get("data") or {}
+            cloud_icon = data.get("cloudIcon") if isinstance(data, dict) else None
+            candidates = [
+                n.get("id"),
+                data.get("key"),
+                data.get("serviceKey"),
+                data.get("label"),
+                (cloud_icon or {}).get("name") if isinstance(cloud_icon, dict) else None,
+            ]
+            for cand in candidates:
+                if cand:
+                    keys.add(str(cand).lower())
+
+        def has(*names: str) -> bool:
+            return any(any(nm in k for nm in names) for k in keys)
+
+        items: List[Dict[str, Any]] = []
+
+        def fix_for(fix_id: str) -> Optional[Dict[str, str]]:
+            variants = ArchitectureValidator.AUTOFIX_SERVICES.get(fix_id)
+            if not variants:
+                return None
+            service_key, label = variants.get(prov) or variants["gcp"]
+            return {
+                "action": "add_service",
+                "service_key": service_key,
+                "label": label,
+            }
+
+        def add(
+            item_id: str,
+            severity: str,
+            category: str,
+            title: str,
+            detail: str,
+            fix_id: Optional[str] = None,
+        ) -> None:
+            items.append(
+                {
+                    "id": item_id,
+                    "severity": severity,
+                    "category": category,
+                    "title": title,
+                    "detail": detail,
+                    "fix": fix_for(fix_id) if fix_id else None,
+                }
+            )
+
+        # --- Autofixable capability gaps (mirror the score drivers) ----------
+        if not has(
+            "secret_manager",
+            "secrets_manager",
+            "aws_secrets_manager",
+            "key_vault",
+            "azure_key_vault",
+        ):
+            add(
+                "lint-secrets",
+                "high",
+                "security",
+                "No secrets manager",
+                "Credentials should live in a managed secrets store with rotation "
+                "and audit trails, not in code or env vars.",
+                "add_secrets",
+            )
+        if not has("cloud_kms", "kms", "aws_kms", "key_vault", "azure_key_vault"):
+            add(
+                "lint-kms",
+                "medium",
+                "security",
+                "No managed encryption keys",
+                "Add a key management service to control encryption and key "
+                "rotation for sensitive data.",
+                "add_kms",
+            )
+        if not has(
+            "cloud_logging",
+            "cloudwatch",
+            "amazon_cloudwatch",
+            "azure_monitor",
+            "log_analytics",
+            "stackdriver",
+        ):
+            add(
+                "lint-logging",
+                "high",
+                "reliability",
+                "No centralized logging",
+                "Centralized logs are essential for debugging, auditability, and "
+                "incident response.",
+                "add_logging",
+            )
+        if not has(
+            "cloud_monitoring",
+            "cloudwatch",
+            "amazon_cloudwatch",
+            "azure_monitor",
+            "application_insights",
+        ):
+            add(
+                "lint-monitoring",
+                "high",
+                "reliability",
+                "No monitoring or alerting",
+                "Metrics and alerts catch failures early and let you enforce SLOs.",
+                "add_monitoring",
+            )
+
+        # Internet-facing entrypoint without edge protection.
+        has_entry = has(
+            "cloud_load_balancing",
+            "load_balancer",
+            "elb",
+            "elastic_load_balancing",
+            "azure_lb",
+            "application_gateway",
+            "api_gateway",
+            "apigee",
+        )
+        has_waf = has(
+            "cloud_armor",
+            "waf",
+            "aws_waf",
+            "azure_waf",
+            "front_door",
+            "azure_front_door",
+            "shield",
+        )
+        if has_entry and not has_waf:
+            add(
+                "lint-waf",
+                "medium",
+                "security",
+                "Public entrypoint without WAF",
+                "An internet-facing load balancer / API gateway should sit behind "
+                "a web application firewall to reduce exposure.",
+                "add_waf",
+            )
+
+        # --- Structural issues (need human judgement -> no autofix) ----------
+        base = ArchitectureValidator.validate(nodes, edges, provider)
+        for idx, issue in enumerate(base.get("issues", [])):
+            add(
+                f"lint-structure-{idx}",
+                "high",
+                "structure",
+                "Structural issue",
+                str(issue),
+                None,
+            )
+
+        # Highest severity first so the UI surfaces the most important fixes.
+        severity_rank = {"high": 0, "medium": 1, "low": 2, "info": 3}
+        items.sort(key=lambda it: severity_rank.get(it["severity"], 9))
+
+        return {
+            "items": items,
+            "score": base.get("score"),
+            "valid": base.get("valid"),
+            "stats": base.get("stats", {}),
+            "provider": prov,
+        }
+
 
 # =============================================================================
 # LT2: TEMPLATE-BASED ARCHITECTURE GENERATION
@@ -982,6 +1203,23 @@ class ArchitectureExporter:
         "step_functions": "aws_sfn_state_machine",
         "eventbridge": "aws_cloudwatch_event_bus",
         "kinesis": "aws_kinesis_stream",
+        "ecr": "aws_ecr_repository",
+        "documentdb": "aws_docdb_cluster",
+        "neptune": "aws_neptune_cluster",
+        "redshift": "aws_redshift_cluster",
+        "athena": "aws_athena_workgroup",
+        "glue": "aws_glue_job",
+        "emr": "aws_emr_cluster",
+        "msk": "aws_msk_cluster",
+        "efs": "aws_efs_file_system",
+        "ebs": "aws_ebs_volume",
+        "fsx": "aws_fsx_lustre_file_system",
+        "shield": "aws_shield_protection",
+        "sagemaker": "aws_sagemaker_endpoint",
+        "cloudtrail": "aws_cloudtrail",
+        "memorydb": "aws_memorydb_cluster",
+        "transit_gateway": "aws_ec2_transit_gateway",
+        "global_accelerator": "aws_globalaccelerator_accelerator",
         # GCP
         "cloud_run": "google_cloud_run_v2_service",
         "compute_engine": "google_compute_instance",
@@ -998,6 +1236,32 @@ class ArchitectureExporter:
         "firestore": "google_firestore_database",
         "secret_manager": "google_secret_manager_secret",
         "cloud_monitoring": "google_monitoring_dashboard",
+        "app_engine": "google_app_engine_application",
+        "cloud_run_jobs": "google_cloud_run_v2_job",
+        "alloydb": "google_alloydb_cluster",
+        "cloud_spanner": "google_spanner_instance",
+        "cloud_bigtable": "google_bigtable_instance",
+        "cloud_composer": "google_composer_environment",
+        "dataproc": "google_dataproc_cluster",
+        "dataflow": "google_dataflow_job",
+        "cloud_dns": "google_dns_managed_zone",
+        "cloud_tasks": "google_cloud_tasks_queue",
+        "cloud_scheduler": "google_cloud_scheduler_job",
+        "filestore": "google_filestore_instance",
+        "persistent_disk": "google_compute_disk",
+        "artifact_registry": "google_artifact_registry_repository",
+        "cloud_build": "google_cloudbuild_trigger",
+        "cloud_kms": "google_kms_key_ring",
+        "cloud_logging": "google_logging_project_sink",
+        "cloud_nat": "google_compute_router_nat",
+        "cloud_vpn": "google_compute_vpn_gateway",
+        "apigee": "google_apigee_organization",
+        "eventarc": "google_eventarc_trigger",
+        "workflows": "google_workflows_workflow",
+        "cloud_deploy": "google_clouddeploy_delivery_pipeline",
+        "vertex_ai": "google_vertex_ai_endpoint",
+        "pubsub_lite": "google_pubsub_lite_topic",
+        "certificate_manager": "google_certificate_manager_certificate",
         # Azure
         "azure_vm": "azurerm_linux_virtual_machine",
         "azure_app_service": "azurerm_linux_web_app",
@@ -1011,6 +1275,31 @@ class ArchitectureExporter:
         "azure_front_door": "azurerm_cdn_frontdoor_profile",
         "azure_key_vault": "azurerm_key_vault",
         "azure_monitor": "azurerm_log_analytics_workspace",
+        "azure_vmss": "azurerm_linux_virtual_machine_scale_set",
+        "azure_container_apps": "azurerm_container_app",
+        "azure_container_instances": "azurerm_container_group",
+        "azure_postgresql": "azurerm_postgresql_flexible_server",
+        "azure_mysql": "azurerm_mysql_flexible_server",
+        "azure_sql_managed_instance": "azurerm_mssql_managed_instance",
+        "synapse": "azurerm_synapse_workspace",
+        "azure_databricks": "azurerm_databricks_workspace",
+        "azure_data_factory": "azurerm_data_factory",
+        "event_hub": "azurerm_eventhub",
+        "service_bus": "azurerm_servicebus_namespace",
+        "azure_event_grid": "azurerm_eventgrid_topic",
+        "azure_cdn": "azurerm_cdn_profile",
+        "azure_application_gateway": "azurerm_application_gateway",
+        "azure_lb": "azurerm_lb",
+        "azure_dns": "azurerm_dns_zone",
+        "azure_api_management": "azurerm_api_management",
+        "azure_virtual_network": "azurerm_virtual_network",
+        "azure_firewall": "azurerm_firewall",
+        "azure_waf": "azurerm_web_application_firewall_policy",
+        "azure_files": "azurerm_storage_share",
+        "azure_ml": "azurerm_machine_learning_workspace",
+        "azure_openai": "azurerm_cognitive_account",
+        "azure_log_analytics": "azurerm_log_analytics_workspace",
+        "azure_container_registry": "azurerm_container_registry",
     }
 
     # CloudFormation resource mapping
@@ -1036,6 +1325,34 @@ class ArchitectureExporter:
         "secrets_manager": "AWS::SecretsManager::Secret",
         "cloudwatch": "AWS::CloudWatch::Dashboard",
         "route53": "AWS::Route53::HostedZone",
+        "elb": "AWS::ElasticLoadBalancingV2::LoadBalancer",
+        "nlb": "AWS::ElasticLoadBalancingV2::LoadBalancer",
+        "redis": "AWS::ElastiCache::ReplicationGroup",
+        "kinesis": "AWS::Kinesis::Stream",
+        "step_functions": "AWS::StepFunctions::StateMachine",
+        "eventbridge": "AWS::Events::Rule",
+        "app_runner": "AWS::AppRunner::Service",
+        "ecr": "AWS::ECR::Repository",
+        "documentdb": "AWS::DocDB::DBCluster",
+        "neptune": "AWS::Neptune::DBCluster",
+        "redshift": "AWS::Redshift::Cluster",
+        "athena": "AWS::Athena::WorkGroup",
+        "glue": "AWS::Glue::Job",
+        "emr": "AWS::EMR::Cluster",
+        "msk": "AWS::MSK::Cluster",
+        "efs": "AWS::EFS::FileSystem",
+        "ebs": "AWS::EC2::Volume",
+        "fsx": "AWS::FSx::FileSystem",
+        "shield": "AWS::Shield::Protection",
+        "sagemaker": "AWS::SageMaker::Endpoint",
+        "cloudtrail": "AWS::CloudTrail::Trail",
+        "memorydb": "AWS::MemoryDB::Cluster",
+        "transit_gateway": "AWS::EC2::TransitGateway",
+        "global_accelerator": "AWS::GlobalAccelerator::Accelerator",
+        "vpc": "AWS::EC2::VPC",
+        "batch": "AWS::Batch::JobDefinition",
+        "backup": "AWS::Backup::BackupVault",
+        "iam": "AWS::IAM::Role",
     }
 
     @staticmethod

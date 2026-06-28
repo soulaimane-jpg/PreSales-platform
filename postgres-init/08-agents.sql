@@ -1,18 +1,12 @@
 -- ============================================================================
--- 005_agents.sql — Multi-Agent Cloud Operations schema additions
+-- 08-agents.sql — Multi-Agent Cloud Operations schema (consolidated)
 --
--- Adds the audit-trail tables for the multi-agent system and extends the
--- existing ``integrations`` table with the ``category`` + ``specialists``
--- columns the new Cloud Ops integrations tab depends on.
---
--- This migration is *idempotent* and safe to run on every startup: all
--- new objects use ``IF NOT EXISTS`` guards; new columns are only added
--- when missing.
+-- Runs once at DB bootstrap via docker-entrypoint-initdb.d against POSTGRES_DB
+-- (platform_db). Previously claude_chatbot/migrations/005_agents.sql.
+-- Must run AFTER 04-integrations.sql (it ALTERs the integrations table).
+-- Idempotent.
 -- ============================================================================
 
--- ----------------------------------------------------------------------------
--- agent_runs: one row per Coordinator turn.
--- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS agent_runs (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id       TEXT NOT NULL,
@@ -36,9 +30,6 @@ CREATE INDEX IF NOT EXISTS ix_agent_runs_tenant_user
 CREATE INDEX IF NOT EXISTS ix_agent_runs_status
     ON agent_runs (status, created_at DESC);
 
--- ----------------------------------------------------------------------------
--- specialist_invocations: one row per specialist invoked in a run.
--- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS specialist_invocations (
     id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     run_id        UUID NOT NULL REFERENCES agent_runs (id) ON DELETE CASCADE,
@@ -59,9 +50,6 @@ CREATE INDEX IF NOT EXISTS ix_specialist_invocations_run
 CREATE INDEX IF NOT EXISTS ix_specialist_invocations_specialist
     ON specialist_invocations (specialist_id, started_at DESC);
 
--- ----------------------------------------------------------------------------
--- agent_feedback: one row per /api/agents/feedback call.
--- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS agent_feedback (
     id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     run_id       UUID NOT NULL REFERENCES agent_runs (id) ON DELETE CASCADE,
@@ -73,10 +61,6 @@ CREATE TABLE IF NOT EXISTS agent_feedback (
 
 CREATE INDEX IF NOT EXISTS ix_agent_feedback_run ON agent_feedback (run_id);
 
--- ----------------------------------------------------------------------------
--- integrations: extend with category + specialists for the new tab.
--- We *only* alter if the integrations table already exists.
--- ----------------------------------------------------------------------------
 DO $$
 BEGIN
     IF EXISTS (

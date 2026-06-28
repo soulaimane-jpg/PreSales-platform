@@ -16,6 +16,27 @@ import type {
   TfArchNode,
 } from '@/lib/terraform/types';
 
+/** Infracost cost result attached to an AI generation (or not_configured). */
+export interface AiCost {
+  mode: string;
+  ok?: boolean;
+  currency?: string;
+  monthly_cost?: number | null;
+  reason?: string;
+  error?: string;
+}
+
+/** Checkov/Trivy security result attached to an AI generation. */
+export interface AiSecurity {
+  mode: string;
+  ok?: boolean;
+  passed?: number;
+  failed?: number;
+  findings?: Array<{ id?: string; name?: string; tool?: string; severity?: string; resource?: string }>;
+  reason?: string;
+  error?: string;
+}
+
 const OPTS_STORAGE_KEY = 'diana.terraform.options.v1';
 
 const DEFAULT_OPTIONS: GenerateOptions = {
@@ -119,6 +140,27 @@ export interface UseTerraformResult {
   flushSave: () => void;
   /** overwrite the IDE buffer from the architecture (source of truth) */
   regenerate: () => void;
+  /** true while Diana (AI) is generating Terraform */
+  aiBusy: boolean;
+  /** source of the current buffer when AI-generated, else null */
+  aiSource: 'diana' | 'deterministic' | null;
+  /** warnings from the last AI generation */
+  aiWarnings: string[];
+  /** error from the last AI generation, if any */
+  aiError: string | null;
+  /** Infracost cost result from the last AI generation (or null) */
+  aiCost: AiCost | null;
+  /** Checkov/Trivy security result from the last AI generation (or null) */
+  aiSecurity: AiSecurity | null;
+  /** generate broad, multi-cloud, best-practice Terraform via Diana (on-demand);
+   *  pass { stage: true } to stage the result for a confirm-diff instead of applying */
+  aiGenerate: (opts?: { stage?: boolean }) => Promise<void>;
+  /** files Diana generated but not yet applied (pending a confirm-diff) */
+  aiPendingFiles: TerraformFile[] | null;
+  /** apply the staged Diana output, replacing the current buffer */
+  applyAiPending: () => void;
+  /** discard the staged Diana output, keeping current edits */
+  discardAiPending: () => void;
 }
 
 export function useTerraform(
@@ -132,6 +174,15 @@ export function useTerraform(
   const [outOfDate, setOutOfDate] = useState(false);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [activeFileName, setActiveFileName] = useState('main.tf');
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiSource, setAiSource] = useState<'diana' | 'deterministic' | null>(null);
+  const [aiWarnings, setAiWarnings] = useState<string[]>([]);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiCost, setAiCost] = useState<AiCost | null>(null);
+  const [aiSecurity, setAiSecurity] = useState<AiSecurity | null>(null);
+  const [aiPending, setAiPending] = useState<
+    { files: TerraformFile[]; source: 'diana' | 'deterministic'; warnings: string[] } | null
+  >(null);
 
   const sig = useMemo(() => signature(nodes, edges, options), [nodes, edges, options]);
 
@@ -194,6 +245,15 @@ export function useTerraform(
     }
   }, [files, activeFileName]);
 
+  // Any design/options change invalidates an AI-generated buffer; the instant
+  // local preview takes over until the user runs Diana again.
+  useEffect(() => {
+    setAiSource(null);
+    setAiWarnings([]);
+    setAiError(null);
+    setAiPending(null);
+  }, [sig]);
+
   const setOptions = useCallback((next: Partial<GenerateOptions>) => {
     setOptionsState((prev) => {
       const merged = { ...prev, ...next };
@@ -233,6 +293,86 @@ export function useTerraform(
     lastAppliedSig.current = sig;
   }, [fresh, sig]);
 
+  // On-demand: ask Diana (backend LLM) for broad, multi-cloud, best-practice
+  // Terraform covering ANY service. Falls back to the instant local generator
+  // on error so the IDE never ends up empty.
+  const applyAiResult = useCallback(
+    (aiFiles: TerraformFile[], source: 'diana' | 'deterministic', aiWarn: string[]) => {
+      if (saveDebounceRef.current) clearTimeout(saveDebounceRef.current);
+      clearEdits(sig);
+      setFiles(aiFiles);
+      setDirty(false);
+      setOutOfDate(false);
+      setSaveState('idle');
+      lastAppliedSig.current = sig;
+      setAiSource(source);
+      setAiWarnings(aiWarn);
+    },
+    [sig],
+  );
+
+  const aiGenerate = useCallback(
+    async (genOpts?: { stage?: boolean }) => {
+      if (!nodes || nodes.length === 0) return;
+      setAiBusy(true);
+      setAiError(null);
+      try {
+        const res = await fetch('/api/architecture/terraform', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nodes, edges, options }),
+        });
+        if (!res.ok) {
+          const msg = await res.text().catch(() => '');
+          throw new Error(`Diana generation failed (${res.status})${msg ? `: ${msg.slice(0, 160)}` : ''}`);
+        }
+        const data = await res.json();
+        const rawFiles: unknown[] = Array.isArray(data?.files) ? (data.files as unknown[]) : [];
+        const aiFiles: TerraformFile[] = rawFiles
+          .filter((f): f is { name: string; content: string; language?: string } => {
+            const x = f as { name?: unknown; content?: unknown };
+            return typeof x?.name === 'string' && typeof x?.content === 'string';
+          })
+          .map((f) => ({
+            name: f.name,
+            content: f.content,
+            language:
+              f.language === 'yaml' || f.language === 'go' || f.language === 'markdown'
+                ? (f.language as TerraformFile['language'])
+                : f.name.endsWith('.md')
+                  ? 'markdown'
+                  : f.name.endsWith('.yml') || f.name.endsWith('.yaml')
+                    ? 'yaml'
+                    : 'hcl',
+          }));
+        if (aiFiles.length === 0) throw new Error('Diana returned no files');
+        const source: 'diana' | 'deterministic' =
+          data?.source === 'deterministic' ? 'deterministic' : 'diana';
+        const aiWarn: string[] = Array.isArray(data?.warnings) ? data.warnings.map(String) : [];
+        setAiCost((data?.cost as AiCost) ?? null);
+        setAiSecurity((data?.security as AiSecurity) ?? null);
+        if (genOpts?.stage) {
+          setAiPending({ files: aiFiles, source, warnings: aiWarn });
+        } else {
+          applyAiResult(aiFiles, source, aiWarn);
+        }
+      } catch (e) {
+        setAiError(e instanceof Error ? e.message : 'Diana generation failed');
+      } finally {
+        setAiBusy(false);
+      }
+    },
+    [nodes, edges, options, applyAiResult],
+  );
+
+  const applyAiPending = useCallback(() => {
+    if (!aiPending) return;
+    applyAiResult(aiPending.files, aiPending.source, aiPending.warnings);
+    setAiPending(null);
+  }, [aiPending, applyAiResult]);
+
+  const discardAiPending = useCallback(() => setAiPending(null), []);
+
   return {
     files,
     freshFiles: fresh.files,
@@ -248,5 +388,15 @@ export function useTerraform(
     updateFileContent,
     flushSave,
     regenerate,
+    aiBusy,
+    aiSource,
+    aiWarnings,
+    aiError,
+    aiCost,
+    aiSecurity,
+    aiGenerate,
+    aiPendingFiles: aiPending?.files ?? null,
+    applyAiPending,
+    discardAiPending,
   };
 }

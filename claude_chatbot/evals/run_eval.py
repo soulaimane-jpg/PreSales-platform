@@ -18,7 +18,13 @@ from typing import List, Optional
 
 from . import runners
 from .judge import judge_available
-from .schema import ScoreCard, load_retrieval_cases, load_routing_cases
+from .schema import (
+    ScoreCard,
+    load_judge_cases,
+    load_retrieval_cases,
+    load_routing_cases,
+    load_terraform_cases,
+)
 
 _BASELINE_DIR = Path(__file__).resolve().parent / "baselines"
 _BASELINE = _BASELINE_DIR / "baseline.json"
@@ -35,7 +41,9 @@ def build_scorecard() -> ScoreCard:
     routing = asyncio.run(runners.run_routing_suite(routing_cases))
     skill_discovery = runners.run_skill_discovery_suite(routing_cases)
     retrieval = runners.run_retrieval_suite(load_retrieval_cases())
-    return ScoreCard(suites=[routing, skill_discovery, retrieval])
+    terraform = runners.run_terraform_suite(load_terraform_cases())
+    judge = runners.run_judge_suite(load_judge_cases())
+    return ScoreCard(suites=[routing, skill_discovery, retrieval, terraform, judge])
 
 
 def _is_informational(metric_key: str) -> bool:

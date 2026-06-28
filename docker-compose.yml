@@ -81,6 +81,9 @@ services:
         # image; the /diana/{query,plan,improve} endpoints still work but their
         # ML-backed predictions fall back to heuristics.
         BUILD_EXTRAS: ${BUILD_EXTRAS:-}
+        # Set INSTALL_MULTICLOUD=1 (env) to bake in boto3 + azure SDKs for the
+        # live aws.*/azure.* ops tool paths. Default empty -> mocks only.
+        INSTALL_MULTICLOUD: ${INSTALL_MULTICLOUD:-}
       cache_from:
         - pisales-backend:latest
     image: pisales-backend:latest

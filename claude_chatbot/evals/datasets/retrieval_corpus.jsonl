@@ -1,0 +1,16 @@
+# Offline retrieval fixture corpus (C6) — one JSON object per line; '#' ignored.
+# Fields: id, text, namespace. Indexed by a deterministic in-memory BM25 retriever
+# so `python -m evals.run_eval` reports a real recall@k in CI without a live stack.
+# Point the suite at the live corpus instead with EVAL_RETRIEVAL_LIVE=1.
+{"id": "gcs-storage-classes", "text": "Cloud Storage offers Standard, Nearline, Coldline, and Archive storage classes that trade retrieval cost against storage price for different access frequencies.", "namespace": "knowledge_bank"}
+{"id": "bq-partitioning", "text": "BigQuery supports partitioned tables by ingestion time, by a date or timestamp column, or by an integer range to prune scanned data and lower query cost.", "namespace": "knowledge_bank"}
+{"id": "vpc-peering", "text": "VPC Network Peering connects two VPC networks so resources communicate using internal IP addresses without traversing the public internet.", "namespace": "knowledge_bank"}
+{"id": "iam-roles", "text": "IAM roles come in three kinds: basic roles owner editor viewer, predefined roles, and custom roles that bind members to a set of permissions.", "namespace": "knowledge_bank"}
+{"id": "cloud-run-concurrency", "text": "Cloud Run concurrency sets how many requests a single container instance handles simultaneously, with a default of 80 before autoscaling adds instances.", "namespace": "knowledge_bank"}
+{"id": "pubsub-delivery", "text": "Pub/Sub provides at-least-once delivery; ordering keys preserve order and exactly-once delivery is available on pull subscriptions.", "namespace": "knowledge_bank"}
+{"id": "spanner-ttl", "text": "Cloud Spanner TTL automatically deletes expired rows after a timestamp using row deletion policies to control table growth.", "namespace": "knowledge_bank"}
+{"id": "gke-autopilot", "text": "GKE Autopilot manages nodes for you and bills per pod resource request, whereas Standard mode requires you to size and manage node pools.", "namespace": "knowledge_bank"}
+{"id": "cloudsql-ha", "text": "Cloud SQL high availability uses a regional configuration with a standby instance in another zone for automatic failover during an outage.", "namespace": "knowledge_bank"}
+{"id": "kms-rotation", "text": "Cloud KMS supports automatic key rotation on a schedule for symmetric encryption keys, creating a new key version while retaining old versions.", "namespace": "knowledge_bank"}
+{"id": "cdn-cache-modes", "text": "Cloud CDN caches content at Google edge locations; cache modes include CACHE_ALL_STATIC and USE_ORIGIN_HEADERS to control what is cacheable.", "namespace": "knowledge_bank"}
+{"id": "armor-waf", "text": "Cloud Armor provides WAF rules and DDoS protection through security policies attached to backend services behind the external load balancer.", "namespace": "knowledge_bank"}

@@ -18,6 +18,11 @@ import { Node, Edge } from "@xyflow/react";
 import type { GCPNode, GCPEdge } from "@/components/ArchitectureCanvas";
 import FormattedMessage from "@/components/Chat/FormattedMessage";
 import { calculateHierarchicalLayout, assignEdgeAnchors } from '@/lib/diana/layout-utils';
+import { detectOpsIntent } from "@/lib/agents/opsIntent";
+import { streamOpsRun, type OpsRunState } from "@/lib/agents/opsRun";
+import { createDesignRun, recordDesignAction, finalizeDesignRun, type DesignRunState } from "@/lib/agents/designRun";
+import OpsTraceCard from "@/components/Diana/OpsTraceCard";
+import DesignTraceCard from "@/components/Diana/DesignTraceCard";
 
 const FloatingDots = dynamic(
   () => import("@/components/Landing/FloatingElements").then(mod => ({ default: mod.FloatingDots })),
@@ -198,6 +203,11 @@ function DianaPageLegacy() {
   
   
   const [messages, setMessages] = useState<Message[]>([]);
+  // Inline cloud-ops runs, keyed by the assistant message id.
+  const [opsRuns, setOpsRuns] = useState<Record<string, OpsRunState>>({});
+  // Inline architecture-design build traces, keyed by the assistant message id.
+  const [designRuns, setDesignRuns] = useState<Record<string, DesignRunState>>({});
+  const opsAbortRef = useRef<AbortController | null>(null);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
@@ -653,6 +663,42 @@ function DianaPageLegacy() {
     }
   };
 
+  // Drive a multi-agent cloud-ops run for one assistant message: render the
+  // live trace card and mirror the synthesized answer into the chat bubble.
+  const runOpsForMessage = async (
+    message: string,
+    assistantId: string,
+    history: { role: 'user' | 'assistant'; content: string }[],
+  ) => {
+    const applyContent = (content: string, streaming: boolean) => {
+      setMessages(prev =>
+        prev.map(m => (m.id === assistantId ? { ...m, content, isStreaming: streaming } : m)),
+      );
+    };
+    try {
+      const streamArgs: Parameters<typeof streamOpsRun>[0] = {
+        message,
+        history,
+        runId: assistantId,
+        onState: (s) => {
+          setOpsRuns(prev => ({ ...prev, [assistantId]: s }));
+          if (s.text) applyContent(s.text, s.status === 'running');
+        },
+      };
+      if (opsAbortRef.current) streamArgs.signal = opsAbortRef.current.signal;
+      const finalState = await streamOpsRun(streamArgs);
+      const finalText = finalState.text
+        || (finalState.status === 'error'
+          ? `**Cloud operations unavailable.** ${finalState.error || ''}`.trim()
+          : 'Done.');
+      applyContent(finalText, false);
+    } finally {
+      setIsLoading(false);
+      setIsStreaming(false);
+      abortControllerRef.current = null;
+    }
+  };
+
   const handleSend = async (messageText?: string) => {
     const text = messageText || input.trim();
     if (!text || isLoading) return;
@@ -699,6 +745,20 @@ function DianaPageLegacy() {
     shouldStopRef.current = false;
     lastProcessedActionIndexRef.current = 0;
     sawArchitectureActionsRef.current = false;
+
+    // Cloud operations: a live ops question (cost spike, IAM exposure, cert
+    // expiry, incident, drift, …) is handled by the multi-agent backend with an
+    // inline trace card, not the normal design chat stream.
+    if (detectOpsIntent(text)) {
+      const opsHistory = messages
+        .filter(m => m.content && (m.role === 'user' || m.role === 'assistant'))
+        .slice(-10)
+        .map(m => ({ role: m.role as 'user' | 'assistant', content: m.content }));
+      opsAbortRef.current = new AbortController();
+      loadRequestCount();
+      await runOpsForMessage(text, assistantMessageId, opsHistory);
+      return;
+    }
 
     // Credits are consumed server-side for public_diana. Sync counter from backend.
     loadRequestCount();
@@ -803,6 +863,7 @@ function DianaPageLegacy() {
                     if (!actionMatch) continue;
                     if (j === 0) setShowCanvas(true);
                     processStreamChunk(actionMatch);
+                    setDesignRuns(prev => ({ ...prev, [assistantMessageId]: recordDesignAction(prev[assistantMessageId] || createDesignRun(), actionMatch) }));
                     sawArchitectureActionsRef.current = true;
                     lastProcessedActionIndexRef.current = j + 1;
                   }
@@ -837,13 +898,19 @@ function DianaPageLegacy() {
                       if (!actionMatch) continue;
                       if (j === 0) setShowCanvas(true);
                       processStreamChunk(actionMatch);
+                      setDesignRuns(prev => ({ ...prev, [assistantMessageId]: recordDesignAction(prev[assistantMessageId] || createDesignRun(), actionMatch) }));
                       sawArchitectureActionsRef.current = true;
                       lastProcessedActionIndexRef.current = j + 1;
                     }
                   }
+                  // Finalize the live design build trace for this message.
+                  setDesignRuns(prev => (prev[assistantMessageId] ? { ...prev, [assistantMessageId]: finalizeDesignRun(prev[assistantMessageId]!) } : prev));
 
+                  // Strip both complete AND any dangling/unterminated <action> tag
+                  // (a truncated response can leave an open tag that would leak).
                   const finalDisplayText = fullContent
                     .replace(/<action>[\s\S]*?<\/action>/g, '')
+                    .replace(/<action>[\s\S]*$/g, '')
                     .replace(/\n{3,}/g, '\n\n')
                     .trim();
                   
@@ -1276,9 +1343,11 @@ function DianaPageLegacy() {
                                 prose-pre:bg-black/30 prose-pre:border prose-pre:border-white/10
                                 prose-blockquote:border-l-2 prose-blockquote:border-orange-400 prose-blockquote:pl-4 prose-blockquote:italic prose-blockquote:text-orange-300
                               ">
+                                {opsRuns[msg.id] && <OpsTraceCard run={opsRuns[msg.id]!} />}
+                                {designRuns[msg.id] && <DesignTraceCard run={designRuns[msg.id]!} />}
                                 {msg.content ? (
                                   <FormattedMessage content={msg.content} isStreaming={Boolean(msg.isStreaming)} />
-                                ) : msg.isStreaming ? (
+                                ) : msg.isStreaming && !opsRuns[msg.id] && !designRuns[msg.id] ? (
                                   <div className="flex items-center gap-2 text-slate-400">
                                     <Loader2 className="w-4 h-4 animate-spin text-orange-400" />
                                     <span>Diana is thinking...</span>

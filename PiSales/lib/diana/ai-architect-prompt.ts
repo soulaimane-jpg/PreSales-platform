@@ -151,7 +151,7 @@ Flow types: invocation, response, data, event, prompt, inference
   "key": "main-loop",
   "label": "Agentic Loop",
   "components": {
-    "llm": {"label": "LLM", "model": "Gemini"},
+    "llm": {"label": "LLM", "model": "Claude"},
     "reasoning": {"label": "Reasoning & Decision Making"},
     "tools": {"label": "Tools", "tools": ["search", "calculate"]}
   },
@@ -234,7 +234,7 @@ When designing AI architectures:
    - "Should agents iterate and refine outputs?"
    - "What external systems do agents need to access?"
    - "Do you need human approval in the loop?"
-   - "Which model? Gemini or GPT?"
+   - "Any LLM/runtime preference or constraint (managed vs self-hosted, data residency)?"
    - "Do you need conversation memory/sessions?"
 
 4. **DESIGN WITH RICH VISUALS**:

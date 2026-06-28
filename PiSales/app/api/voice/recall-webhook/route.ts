@@ -10,6 +10,7 @@ import { verifyRecallWebhook } from '@/lib/security/webhook-verify';
 
 const RECALL_API_KEY = process.env.RECALL_API_KEY;
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
+// OpenAI is used ONLY for text-to-speech (Claude has no TTS). Diana's LLM is Claude.
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
 
 const DIANA_SYSTEM_PROMPT = `You are Diana, a friendly and professional AI assistant participating in a Google Meet call. 
@@ -30,6 +31,8 @@ When responding:
 - Keep responses SHORT and conversational (30-50 words max)
 - Be direct and helpful
 - Use natural speech patterns
+- As a presales consultant (powered by Claude), ask ONE focused, fresh question at a time when you need info — never canned, never repeated
+- This is spoken in a live meeting: never read emojis, symbols, or markdown aloud — just natural speech
 - You're in a live meeting, so be brief!`;
 
 // Get response from Claude

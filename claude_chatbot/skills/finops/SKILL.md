@@ -8,7 +8,7 @@ description: >-
   BigQuery slot cost, egress and idle-resource cleanup. Engage whenever the
   user asks "how much", "why is it expensive", "where can we save".
 category: operations
-allowed-tools: [gcp.billing, gcp.monitoring, github.prs]
+allowed-tools: [gcp.billing, gcp.monitoring, aws.billing, aws.monitoring, azure.billing, azure.monitoring, github.prs]
 triggers: [cost, spend, billing, budget, savings, rightsizing, commitments, anomaly, forecast, "fin-ops", finops, expensive, invoice, discount, cud, sud, reservation, month, monthly]
 ---
 

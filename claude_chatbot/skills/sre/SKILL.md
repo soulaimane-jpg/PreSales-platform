@@ -7,7 +7,7 @@ description: >-
   issues, crashes/OOM/restarts, deployment correlation, and runbook lookup.
   Engage when the user reports something "down", "slow", "spiking" or "erroring".
 category: operations
-allowed-tools: [gcp.logging, gcp.monitoring, tracing, deployments, runbooks]
+allowed-tools: [gcp.logging, gcp.monitoring, aws.logging, aws.monitoring, azure.logging, azure.monitoring, tracing, deployments, runbooks]
 triggers: [incident, latency, error, outage, slo, sli, "5xx", deployment, rollback, runbook, reliability, uptime, cpu, memory, pod, spike, spiking, crash, restart, oom, downtime, alert, pager, p95, p99, monitoring, metric, log]
 ---
 

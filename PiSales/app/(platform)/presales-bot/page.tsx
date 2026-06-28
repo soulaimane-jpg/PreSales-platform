@@ -32,6 +32,11 @@ import { htmlToMarkdown, htmlHasRichStructure } from "@/lib/htmlToMarkdown";
 import { useDianaContext, type Message as DianaMessage, type ArchitectureSnapshot } from "@/app/context/DianaContext";
 import ArchitecturePreviewCard from "@/components/Chat/ArchitecturePreviewCard";
 import { useRouter } from "next/navigation";
+import { detectOpsIntent } from "@/lib/agents/opsIntent";
+import { streamOpsRun, type OpsRunState } from "@/lib/agents/opsRun";
+import { createDesignRun, recordDesignAction, finalizeDesignRun, type DesignRunState } from "@/lib/agents/designRun";
+import OpsTraceCard from "@/components/Diana/OpsTraceCard";
+import DesignTraceCard from "@/components/Diana/DesignTraceCard";
 
 // Dynamically import Enhanced Architecture Canvas with Learning Panel
 const EnhancedArchitectureCanvas = dynamic(
@@ -122,6 +127,11 @@ interface Attachment {
   preview?: string;
   status?: 'processing' | 'ready' | 'error';
   error?: string;
+  // Image attachments (vision): downscaled data URL for preview + the raw
+  // base64 payload and media type sent to Claude's vision API.
+  dataUrl?: string;
+  base64?: string;
+  mediaType?: string;
 }
 
 // Conversation type for sidebar list
@@ -212,6 +222,16 @@ function PreSalesBotContent() {
   
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  // Resizable split: width (%) of the left chat panel vs. the right canvas.
+  const [chatWidthPct, setChatWidthPct] = useState(42);
+  const [isDraggingDivider, setIsDraggingDivider] = useState(false);
+  const splitContainerRef = useRef<HTMLDivElement>(null);
+  // Inline cloud-ops runs, keyed by the assistant message timestamp so they
+  // survive re-renders and never collide across turns.
+  const [opsRuns, setOpsRuns] = useState<Record<string, OpsRunState>>({});
+  // Inline architecture-design build traces, keyed by the assistant message timestamp.
+  const [designRuns, setDesignRuns] = useState<Record<string, DesignRunState>>({});
+  const opsAbortRef = useRef<AbortController | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(dianaState.sessionId);
   const [forceWebSearch, setForceWebSearch] = useState(false);
   const [userEmail, setUserEmail] = useState<string>(() => {
@@ -385,6 +405,44 @@ function PreSalesBotContent() {
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
+
+  // Restore the saved split width once on mount.
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('diana_chat_width_pct');
+      if (saved) {
+        const v = parseFloat(saved);
+        if (!Number.isNaN(v) && v >= 25 && v <= 75) setChatWidthPct(v);
+      }
+    } catch {}
+  }, []);
+
+  // Drag the divider between the chat panel and the canvas to resize them.
+  const startDividerDrag = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    const container = splitContainerRef.current;
+    if (!container) return;
+    setIsDraggingDivider(true);
+    let latest = chatWidthPct;
+    const onMove = (ev: MouseEvent) => {
+      const rect = container.getBoundingClientRect();
+      const pct = ((ev.clientX - rect.left) / rect.width) * 100;
+      latest = Math.min(75, Math.max(25, pct));
+      setChatWidthPct(latest);
+    };
+    const onUp = () => {
+      setIsDraggingDivider(false);
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      document.body.style.userSelect = '';
+      document.body.style.cursor = '';
+      try { localStorage.setItem('diana_chat_width_pct', String(latest)); } catch {}
+    };
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+    document.body.style.userSelect = 'none';
+    document.body.style.cursor = 'col-resize';
+  }, [chatWidthPct]);
 
   // Load architecture from backend (defined early so it can be used by loadSessionFromId)
   const loadArchitectureForSession = useCallback(async (sessionIdToLoad: string) => {
@@ -969,34 +1027,104 @@ function PreSalesBotContent() {
     }
   }, []);
 
+  // ---- Image attachments: vision. Downscale client-side (Claude's optimal
+  // max edge is ~1568px) and keep base64 so Diana actually SEES the picture —
+  // an asset to reuse or a diagram to reproduce — instead of OCR'd text. ----
+  const processAttachmentImage = useCallback(async (file: File) => {
+    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    if (file.size > 25 * 1024 * 1024) {
+      setAttachments(prev => [...prev, { id, type: 'image', name: file.name || 'image', size: file.size, status: 'error', error: 'Image exceeds 25 MB limit' }]);
+      return;
+    }
+    setAttachments(prev => [...prev, { id, type: 'image', name: file.name || 'image', size: file.size, status: 'processing' }]);
+    try {
+      const MAX_DIM = 1568;
+      const objectUrl = URL.createObjectURL(file);
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const img = new window.Image();
+        img.onload = () => {
+          try {
+            let { width, height } = img;
+            if (!width || !height) throw new Error('Empty image');
+            const scale = Math.min(1, MAX_DIM / Math.max(width, height));
+            width = Math.max(1, Math.round(width * scale));
+            height = Math.max(1, Math.round(height * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) throw new Error('Canvas unavailable');
+            ctx.drawImage(img, 0, 0, width, height);
+            // Diagrams need crisp lines/text -> PNG; photos -> JPEG to stay small.
+            const isPhoto = file.type === 'image/jpeg' || file.type === 'image/jpg';
+            resolve(isPhoto ? canvas.toDataURL('image/jpeg', 0.92) : canvas.toDataURL('image/png'));
+          } catch (e) { reject(e); }
+        };
+        img.onerror = () => reject(new Error('Could not decode this image'));
+        img.src = objectUrl;
+      }).finally(() => URL.revokeObjectURL(objectUrl));
+
+      const mediaType = dataUrl.slice(5, dataUrl.indexOf(';'));
+      const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+      setAttachments(prev => prev.map(a => a.id === id
+        ? { ...a, status: 'ready', dataUrl, base64, mediaType }
+        : a));
+    } catch (err: any) {
+      setAttachments(prev => prev.map(a => a.id === id
+        ? { ...a, status: 'error', error: err?.message || 'Could not read this image' }
+        : a));
+    }
+  }, []);
+
   const handleFiles = useCallback((files: FileList | File[] | null) => {
     if (!files) return;
-    Array.from(files).forEach(file => processAttachmentFile(file));
-  }, [processAttachmentFile]);
+    Array.from(files).forEach(file => {
+      if (file.type.startsWith('image/')) processAttachmentImage(file);
+      else processAttachmentFile(file);
+    });
+  }, [processAttachmentFile, processAttachmentImage]);
 
-  // Drag & drop support across the whole chat area
-  const handleDragEnter = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    if (e.dataTransfer?.types?.includes('Files')) {
+  // Drag & drop ANYWHERE in the browser window while the Diana tab is open:
+  // drop an image (or document) onto any part of the page to attach it. We bind
+  // document-level listeners (not just the chat panel) and use a counter so the
+  // overlay doesn't flicker as the cursor crosses child elements.
+  useEffect(() => {
+    const hasFiles = (e: DragEvent) =>
+      Array.from(e.dataTransfer?.types || []).includes('Files');
+    const onDragEnter = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
       dragCounterRef.current += 1;
       setIsDraggingFile(true);
-    }
-  }, []);
-  const handleDragLeave = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    dragCounterRef.current = Math.max(0, dragCounterRef.current - 1);
-    if (dragCounterRef.current === 0) setIsDraggingFile(false);
-  }, []);
-  const handleDragOver = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-  }, []);
-  const handleDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    dragCounterRef.current = 0;
-    setIsDraggingFile(false);
-    if (e.dataTransfer?.files?.length) {
-      handleFiles(e.dataTransfer.files);
-    }
+    };
+    const onDragOver = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    };
+    const onDragLeave = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragCounterRef.current = Math.max(0, dragCounterRef.current - 1);
+      if (dragCounterRef.current === 0) setIsDraggingFile(false);
+    };
+    const onDrop = (e: DragEvent) => {
+      if (!hasFiles(e) && !e.dataTransfer?.files?.length) return;
+      e.preventDefault();
+      dragCounterRef.current = 0;
+      setIsDraggingFile(false);
+      if (e.dataTransfer?.files?.length) handleFiles(e.dataTransfer.files);
+    };
+    window.addEventListener('dragenter', onDragEnter);
+    window.addEventListener('dragover', onDragOver);
+    window.addEventListener('dragleave', onDragLeave);
+    window.addEventListener('drop', onDrop);
+    return () => {
+      window.removeEventListener('dragenter', onDragEnter);
+      window.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('dragleave', onDragLeave);
+      window.removeEventListener('drop', onDrop);
+    };
   }, [handleFiles]);
 
   // Preserve formatting when pasting rich content (tables, lists, headings):
@@ -1006,14 +1134,13 @@ function PreSalesBotContent() {
     const clipboard = e.clipboardData;
     if (!clipboard) return;
 
-    // Pasted files (e.g. screenshot of a doc or a dragged PDF) become attachments
+    // Pasted files become attachments: images go to Claude vision, documents
+    // (PDF/DOCX/...) go to server-side text extraction. A pasted screenshot of
+    // an architecture diagram is exactly the asset Diana should SEE.
     if (clipboard.files && clipboard.files.length > 0) {
-      const docFiles = Array.from(clipboard.files).filter(f => !f.type.startsWith('image/'));
-      if (docFiles.length > 0) {
-        e.preventDefault();
-        handleFiles(docFiles);
-        return;
-      }
+      e.preventDefault();
+      handleFiles(clipboard.files);
+      return;
     }
 
     const html = clipboard.getData('text/html');
@@ -1132,24 +1259,80 @@ function PreSalesBotContent() {
     }
   };
 
+  // Drive a multi-agent cloud-ops run for one assistant message: render the
+  // live trace card and mirror the synthesized answer into the chat bubble.
+  const runOpsForMessage = async (
+    message: string,
+    assistantTs: string,
+    assistantIdx: number,
+    history: { role: 'user' | 'assistant'; content: string }[],
+  ) => {
+    const applyContent = (text: string, streaming: boolean) => {
+      setMessages(prev => {
+        const updated = [...prev];
+        const target = updated[assistantIdx];
+        if (target && target.role === 'assistant') {
+          updated[assistantIdx] = { ...target, content: text, isStreaming: streaming };
+          messagesRef.current = updated;
+        }
+        return updated;
+      });
+    };
+    try {
+      const streamArgs: Parameters<typeof streamOpsRun>[0] = {
+        message,
+        history,
+        runId: assistantTs,
+        onState: (s) => {
+          setOpsRuns(prev => ({ ...prev, [assistantTs]: s }));
+          if (s.text) applyContent(s.text, s.status === 'running');
+        },
+      };
+      if (opsAbortRef.current) streamArgs.signal = opsAbortRef.current.signal;
+      const finalState = await streamOpsRun(streamArgs);
+      const finalText = finalState.text
+        || (finalState.status === 'error'
+          ? `**Cloud operations unavailable.** ${finalState.error || ''}`.trim()
+          : 'Done.');
+      applyContent(finalText, false);
+    } finally {
+      setIsLoading(false);
+      setIsStreaming(false);
+    }
+  };
+
   const sendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!input.trim() || isLoading) return;
-    if (attachments.some(a => a.status === 'processing')) return; // wait for extraction
+    if (attachments.some(a => a.status === 'processing')) return; // wait for processing
 
+    // Ready document attachments carry extracted text; ready image attachments
+    // carry base64 we send to Claude's vision API. Allow image-only sends so the
+    // user can just drop a diagram and have Diana SEE it.
     const readyAttachments = attachments.filter(a => a.status === 'ready' && a.content);
+    const readyImages = attachments.filter(
+      a => a.status === 'ready' && a.type === 'image' && a.base64 && a.mediaType
+    );
+    if ((!input.trim() && readyImages.length === 0) || isLoading) return;
+
+    const imagesPayload = readyImages.map(a => ({ media_type: a.mediaType as string, data: a.base64 as string }));
+    const imageDataUrls = readyImages.map(a => a.dataUrl as string).filter(Boolean);
+
     const attachmentNote = readyAttachments.length > 0
       ? `\n\n\u{1F4CE} ${readyAttachments.map(a => a.name).join(', ')}`
       : '';
 
-    // Add user message immediately (attachment contents go to the API,
-    // only the file names are shown in the bubble)
+    // Add user message immediately. Document contents go to the API as text and
+    // only file names show in the bubble; images show as inline thumbnails.
     const userMessage: Message = {
       role: 'user',
       content: input + attachmentNote,
-      timestamp: new Date().toISOString()
+      timestamp: new Date().toISOString(),
+      ...(imageDataUrls.length > 0 ? { images: imageDataUrls } : {}),
     };
-    const currentInput = buildOutgoingMessage(input);
+    const outgoing = buildOutgoingMessage(input);
+    const currentInput = outgoing.trim()
+      ? outgoing
+      : 'Please analyze the attached image in detail. If it is an architecture or system diagram, identify every component and connection and explain it; if I ask you to, reproduce or adapt it exactly on the canvas.';
     setInput('');
     setAttachments([]);
     setIsLoading(true);
@@ -1172,8 +1355,46 @@ function PreSalesBotContent() {
       return updated;
     });
 
+    // Guard: don't let the ops-intent detector hijack a DESIGN conversation.
+    // A reply to Diana's requirements questions often mentions IAM, prod, ISO
+    // 27001, networking, etc. — which the live-ops detector mistakes for an
+    // operational question and routes to the multi-agent backend. If Diana's
+    // previous turn was gathering requirements / about to design, or an
+    // architecture is already on the canvas, treat the message as design input
+    // and keep it on the native design stream.
+    const priorAssistantMsg = [...messagesRef.current]
+      .slice(0, -1)
+      .reverse()
+      .find(m => m.role === 'assistant' && (m.content || '').trim());
+    const priorAssistantText = (priorAssistantMsg?.content || '').toLowerCase();
+    const dianaWasGathering =
+      /(requirements?|i'?ll design|i will design|to design|before i design|a few (quick )?questions|landing zone|what types of workloads|how many environments|share these details|design (a|your|the|this|comprehensive))/.test(priorAssistantText)
+      && priorAssistantText.includes('?');
+    const inDesignContext = dianaWasGathering || nodes.length > 0;
+
+    // Cloud operations: a live ops question (cost spike, IAM exposure, cert
+    // expiry, incident, drift, …) is handled by the multi-agent backend with an
+    // inline trace card, not the normal design chat stream.
+    if (detectOpsIntent(input) && !inDesignContext) {
+      const assistantTs = placeholderMessage.timestamp || new Date().toISOString();
+      const assistantIdx = assistantMessageIndexRef.current;
+      const opsHistory = messagesRef.current
+        .slice(0, -2)
+        .filter(m => m.content && (m.role === 'user' || m.role === 'assistant'))
+        .slice(-10)
+        .map(m => ({ role: m.role as 'user' | 'assistant', content: m.content }));
+      opsAbortRef.current = new AbortController();
+      setIsStreaming(true);
+      shouldStopRef.current = false;
+      await runOpsForMessage(currentInput, assistantTs, assistantIdx, opsHistory);
+      return;
+    }
+
     // Track whether this response actually produced architecture actions
     sawArchitectureActionsInResponseRef.current = false;
+    // Stable key for this turn's live design build trace — kept in lockstep with
+    // the placeholder message timestamp the trace card is rendered against.
+    const designKey = placeholderMessage.timestamp || new Date().toISOString();
 
     // Create abort controller for this request
     abortControllerRef.current = new AbortController();
@@ -1194,7 +1415,9 @@ function PreSalesBotContent() {
           force_web_search: forceWebSearch,
           user_email: userEmail,
           project_id: currentProject?.id || getSelectedProjectId() || null,
-          platform: platform
+          platform: platform,
+          // Vision: base64 images Diana SEES (diagrams to reproduce, assets, etc.)
+          ...(imagesPayload.length > 0 ? { images: imagesPayload } : {}),
         }),
         signal: abortControllerRef.current.signal
       });
@@ -1315,6 +1538,7 @@ function PreSalesBotContent() {
                         setShowCanvas(true);
                       }
                       processStreamChunk(actionMatch.action);
+                      setDesignRuns(prev => ({ ...prev, [designKey]: recordDesignAction(prev[designKey] || createDesignRun(), actionMatch.action) }));
                       sawArchitectureActionsInResponseRef.current = true;
                       lastProcessedActionIndexRef.current = j + 1;
                     }
@@ -1349,6 +1573,7 @@ function PreSalesBotContent() {
                   
                   const finalDisplayText = fullContent
                     .replace(/<action>[\s\S]*?<\/action>/g, '')
+                    .replace(/<action>[\s\S]*$/g, '')
                     .replace(/\n{3,}/g, '\n\n')
                     .trim();
                   
@@ -1359,7 +1584,9 @@ function PreSalesBotContent() {
                       const finalMessage: Message = {
                         role: 'assistant',
                         content: finalDisplayText,
-                        timestamp: data.timestamp || new Date().toISOString(),
+                        // Preserve the placeholder timestamp so the design trace card
+                        // (keyed by it) stays attached after the stream completes.
+                        timestamp: updated[idx]?.timestamp || data.timestamp || new Date().toISOString(),
                         used_web_search: data.used_web_search || false,
                         steps: data.steps || [],
                         isStreaming: false
@@ -1371,6 +1598,8 @@ function PreSalesBotContent() {
                     }
                     return updated;
                   });
+                  // Finalize the live design build trace for this message.
+                  setDesignRuns(prev => (prev[designKey] ? { ...prev, [designKey]: finalizeDesignRun(prev[designKey]!) } : prev));
 
                   // Create exactly ONE architecture card for THIS prompt (if any actions were emitted)
                   // Delay slightly so ReactFlow state finishes applying all actions.
@@ -1439,20 +1668,15 @@ function PreSalesBotContent() {
   // The header already shows the user is logged in
 
   return (
-    <div
-      className="bg-white -m-6 h-[calc(100vh-64px)] overflow-hidden flex relative"
-      onDragEnter={handleDragEnter}
-      onDragOver={handleDragOver}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
-    >
-      {/* Drag & drop overlay */}
+    <div className="bg-white -m-6 h-[calc(100vh-64px)] overflow-hidden flex relative">
+      {/* Drag & drop overlay — fixed to the whole viewport since drops are
+          accepted anywhere in the window while the Diana tab is open. */}
       {isDraggingFile && (
-        <div className="absolute inset-0 z-50 bg-purple-600/10 backdrop-blur-[2px] border-4 border-dashed border-purple-400 rounded-lg flex items-center justify-center pointer-events-none">
+        <div className="fixed inset-0 z-[100] bg-purple-600/10 backdrop-blur-[2px] border-4 border-dashed border-purple-400 flex items-center justify-center pointer-events-none">
           <div className="bg-white rounded-2xl shadow-xl px-8 py-6 flex flex-col items-center gap-2">
-            <FileText className="w-10 h-10 text-purple-600" />
-            <p className="text-slate-800 font-semibold">Drop files to attach</p>
-            <p className="text-xs text-slate-500">PDF, DOCX, XLSX, TXT, MD, CSV, JSON — up to 20 MB</p>
+            <ImageIcon className="w-10 h-10 text-purple-600" />
+            <p className="text-slate-800 font-semibold">Drop an image or file for Diana</p>
+            <p className="text-xs text-slate-500">Diana sees images (diagrams, screenshots) and reads PDF, DOCX, XLSX, TXT, MD, CSV, JSON</p>
           </div>
         </div>
       )}
@@ -1511,7 +1735,10 @@ function PreSalesBotContent() {
                     >
                       {att.status === 'processing'
                         ? <Loader2 className="w-4 h-4 text-purple-500 animate-spin" />
-                        : <FileText className={`w-4 h-4 ${att.status === 'error' ? 'text-red-500' : 'text-slate-500'}`} />}
+                        : att.type === 'image' && att.dataUrl
+                          // eslint-disable-next-line @next/next/no-img-element
+                          ? <img src={att.dataUrl} alt={att.name} className="w-8 h-8 rounded object-cover" />
+                          : <FileText className={`w-4 h-4 ${att.status === 'error' ? 'text-red-500' : 'text-slate-500'}`} />}
                       <span className={`truncate max-w-[150px] ${att.status === 'error' ? 'text-red-700' : 'text-slate-700'}`}>{att.name}</span>
                       {att.status === 'ready' && <span className="text-[10px] text-green-600 font-medium">ready</span>}
                       {att.status === 'error' && <span className="text-[10px] text-red-600 font-medium">failed</span>}
@@ -1533,7 +1760,7 @@ function PreSalesBotContent() {
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && !e.shiftKey) {
                       e.preventDefault();
-                      if (input.trim() && !isLoading) {
+                      if ((input.trim() || attachments.some(a => a.status === 'ready')) && !isLoading) {
                         sendMessage(e);
                       }
                     }
@@ -1567,11 +1794,11 @@ function PreSalesBotContent() {
                     <Paperclip className="w-4 h-4" />
                   </button>
 
-                  {/* Image Upload */}
+                  {/* Image Upload (vision) */}
                   <input
                     ref={imageInputRef}
                     type="file"
-                    accept=".pdf,.docx,.xlsx,.xlsm,.txt,.md,.csv,.json,.yaml,.yml,.log"
+                    accept="image/*"
                     multiple
                     className="hidden"
                     onChange={(e) => {
@@ -1583,7 +1810,7 @@ function PreSalesBotContent() {
                     type="button"
                     onClick={() => imageInputRef.current?.click()}
                     className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
-                    title="Upload Image"
+                    title="Upload an image for Diana to see (diagram, screenshot)"
                   >
                     <ImageIcon className="w-4 h-4" />
                   </button>
@@ -1605,7 +1832,7 @@ function PreSalesBotContent() {
                   {/* Send Button */}
                   <button
                     type="submit"
-                    disabled={isLoading || !input.trim()}
+                    disabled={isLoading || (!input.trim() && !attachments.some(a => a.status === 'ready'))}
                     className="p-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50 transition-colors"
                   >
                     <Send className="w-4 h-4" />
@@ -1758,9 +1985,12 @@ function PreSalesBotContent() {
           </div>
         ) : (
           /* Split View: Chat + Architecture Canvas */
-          <div className="flex-1 flex h-[calc(100vh-64px)] overflow-hidden">
+          <div ref={splitContainerRef} className="flex-1 flex h-[calc(100vh-64px)] overflow-hidden">
             {/* Left Side: Chat */}
-            <div className={`${showCanvas || nodes.length > 0 ? 'w-[40%] min-w-[40%] max-w-[40%] border-r border-slate-200' : 'w-full'} flex flex-col bg-white transition-all duration-500 ease-in-out overflow-hidden`}>
+            <div
+              className={`${showCanvas || nodes.length > 0 ? 'border-r border-slate-200' : 'w-full'} flex flex-col bg-white ${isDraggingDivider ? '' : 'transition-all duration-500 ease-in-out'} overflow-hidden`}
+              style={showCanvas || nodes.length > 0 ? { width: `${chatWidthPct}%`, minWidth: `${chatWidthPct}%` } : undefined}
+            >
               <div className={`flex-1 overflow-y-auto overflow-x-hidden px-4 py-4 ${!showCanvas && nodes.length === 0 ? 'mx-auto max-w-3xl w-full' : ''}`} data-chat-messages>
                 <div className="space-y-4">
 
@@ -1778,8 +2008,14 @@ function PreSalesBotContent() {
                               <div className={`${message.role === 'user' ? 'text-slate-900' : 'text-slate-800'}`}>
                                 {message.role === 'assistant' ? (
                                   <>
+                                    {opsRuns[message.timestamp || ''] && (
+                                      <OpsTraceCard run={opsRuns[message.timestamp || '']!} />
+                                    )}
+                                    {designRuns[message.timestamp || ''] && (
+                                      <DesignTraceCard run={designRuns[message.timestamp || '']!} />
+                                    )}
                                     {/* Show thinking indicator when content is empty and streaming */}
-                                    {!message.content && message.isStreaming ? (
+                                    {!message.content && message.isStreaming && !opsRuns[message.timestamp || ''] && !designRuns[message.timestamp || ''] ? (
                                       <div className="flex items-center gap-3 py-4">
                                         <div className="flex items-center gap-2 text-slate-600">
                                           <div className="flex gap-1">
@@ -1864,7 +2100,24 @@ function PreSalesBotContent() {
                                     )}
                                   </>
                                 ) : (
-                                  <p className="text-[17px] leading-relaxed whitespace-pre-wrap">{message.content}</p>
+                                  <>
+                                    {message.images && message.images.length > 0 && (
+                                      <div className="mb-2 flex flex-wrap gap-2 justify-end">
+                                        {message.images.map((src, i) => (
+                                          // eslint-disable-next-line @next/next/no-img-element
+                                          <img
+                                            key={i}
+                                            src={src}
+                                            alt="Attached image"
+                                            className="max-w-[220px] max-h-[220px] rounded-lg border border-slate-200 object-contain bg-white"
+                                          />
+                                        ))}
+                                      </div>
+                                    )}
+                                    {message.content.trim() && (
+                                      <p className="text-[17px] leading-relaxed whitespace-pre-wrap">{message.content}</p>
+                                    )}
+                                  </>
                                 )}
                               </div>
                               {/* Show architecture preview cards for this message */}
@@ -1902,14 +2155,17 @@ function PreSalesBotContent() {
                                             router.push('/design-architecture/designer?load=diana');
                                           }}
                                           onMoveToCanvas={() => {
-                                            // Hand the EXACT snapshot to the designer (same positions,
-                                            // same connections) via the ?load=diana localStorage path.
+                                            // Hand the EXACT snapshot to the freeform whiteboard (same
+                                            // positions, same connections) via the ?import=diana path.
+                                            // NOTE: ?load=diana is intercepted by the route gate and
+                                            // renders the DianaCanvasWorkspace; ?import=diana renders the
+                                            // editable Miro-style whiteboard the user expects.
                                             try {
                                               localStorage.setItem('dianaArchitecture', JSON.stringify({
                                                 nodes: snapshot.nodes,
                                                 edges: snapshot.edges,
                                               }));
-                                              router.push('/design-architecture/designer?load=diana');
+                                              router.push('/design-architecture/designer?import=diana');
                                               return;
                                             } catch (e) {
                                               console.warn('Failed to stage architecture for designer, falling back to DB load:', e);
@@ -1969,11 +2225,11 @@ function PreSalesBotContent() {
                                         router.push('/design-architecture/designer?load=diana');
                                       }}
                                       onMoveToCanvas={() => {
-                                        // Hand the EXACT live canvas to the designer (same positions,
-                                        // same connections) via the ?load=diana localStorage path.
+                                        // Hand the EXACT live canvas to the freeform whiteboard (same
+                                        // positions, same connections) via the ?import=diana path.
                                         try {
                                           localStorage.setItem('dianaArchitecture', JSON.stringify({ nodes, edges }));
-                                          router.push('/design-architecture/designer?load=diana');
+                                          router.push('/design-architecture/designer?import=diana');
                                           return;
                                         } catch (e) {
                                           console.warn('Failed to stage architecture for designer, falling back to DB load:', e);
@@ -2063,7 +2319,10 @@ function PreSalesBotContent() {
                         >
                           {att.status === 'processing'
                             ? <Loader2 className="w-4 h-4 text-purple-500 animate-spin" />
-                            : <FileText className={`w-4 h-4 ${att.status === 'error' ? 'text-red-500' : 'text-slate-500'}`} />}
+                            : att.type === 'image' && att.dataUrl
+                              // eslint-disable-next-line @next/next/no-img-element
+                              ? <img src={att.dataUrl} alt={att.name} className="w-8 h-8 rounded object-cover" />
+                              : <FileText className={`w-4 h-4 ${att.status === 'error' ? 'text-red-500' : 'text-slate-500'}`} />}
                           <span className={`truncate max-w-[150px] ${att.status === 'error' ? 'text-red-700' : 'text-slate-700'}`}>{att.name}</span>
                           {att.status === 'ready' && <span className="text-[10px] text-green-600 font-medium">ready</span>}
                           {att.status === 'error' && <span className="text-[10px] text-red-600 font-medium">failed</span>}
@@ -2116,6 +2375,28 @@ function PreSalesBotContent() {
                       <Paperclip className="w-5 h-5" />
                     </button>
 
+                    {/* Image Upload (vision) */}
+                    <input
+                      ref={imageInputRef}
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      className="hidden"
+                      onChange={(e) => {
+                        handleFiles(e.target.files);
+                        e.target.value = '';
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => imageInputRef.current?.click()}
+                      disabled={isLoading}
+                      className="p-2.5 rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all disabled:opacity-50"
+                      title="Upload an image for Diana to see (diagram, screenshot)"
+                    >
+                      <ImageIcon className="w-5 h-5" />
+                    </button>
+
                     {/* Input Form */}
                     <form onSubmit={sendMessage} className="relative flex-1">
                       <textarea
@@ -2125,7 +2406,7 @@ function PreSalesBotContent() {
                           // Enter without Shift sends the message
                           if (e.key === 'Enter' && !e.shiftKey) {
                             e.preventDefault();
-                            if (input.trim() && !isLoading) {
+                            if ((input.trim() || attachments.some(a => a.status === 'ready')) && !isLoading) {
                               sendMessage(e);
                             }
                           }
@@ -2148,7 +2429,7 @@ function PreSalesBotContent() {
                       />
                       <button
                         type="submit"
-                        disabled={isLoading || !input.trim() || isVoiceListening}
+                        disabled={isLoading || (!input.trim() && !attachments.some(a => a.status === 'ready')) || isVoiceListening}
                         className="absolute right-3 top-2 p-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50"
                       >
                         <Send className="w-4 h-4" />
@@ -2228,9 +2509,25 @@ function PreSalesBotContent() {
             </div>
 
 
-            {/* Right Side: Enhanced Architecture Canvas with Learning Panel (60%) */}
+            {/* Draggable divider: drag left/right to resize chat vs. canvas */}
             {(showCanvas || nodes.length > 0) && (
-              <div className="w-[60%] bg-[#FAFAFA] relative flex flex-col transition-all duration-500 ease-in-out">
+              <div
+                onMouseDown={startDividerDrag}
+                role="separator"
+                aria-orientation="vertical"
+                title="Drag to resize"
+                className={`group relative w-1.5 flex-shrink-0 cursor-col-resize ${isDraggingDivider ? 'bg-purple-500' : 'bg-slate-200 hover:bg-purple-400'} transition-colors`}
+              >
+                {/* Wider invisible hit area for easier grabbing */}
+                <div className="absolute inset-y-0 -left-1.5 -right-1.5" />
+                {/* Grip handle */}
+                <div className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 flex h-10 w-1 flex-col items-center justify-center gap-0.5 rounded-full ${isDraggingDivider ? 'bg-white' : 'bg-slate-400 group-hover:bg-white'}`} />
+              </div>
+            )}
+
+            {/* Right Side: Enhanced Architecture Canvas with Learning Panel */}
+            {(showCanvas || nodes.length > 0) && (
+              <div className={`flex-1 min-w-0 bg-[#FAFAFA] relative flex flex-col ${isDraggingDivider ? '' : 'transition-all duration-500 ease-in-out'}`}>
                 {nodes.length > 0 ? (
                   <EnhancedArchitectureCanvas
                     nodes={nodes}

@@ -2,8 +2,8 @@
 
 Single source of truth for the cross-cutting singletons that both ``main.py``
 and the extracted domain routers need: the database handle, the Diana Claude
-``agent``, the in-flight ``agent_ui_controls`` queues and the Diana Cognitive
-Core.  The database import is wrapped so a missing/unreachable database
+``agent`` and the in-flight ``agent_ui_controls`` queues.  The database import
+is wrapped so a missing/unreachable database
 degrades gracefully to ``db = None`` (matching the original behaviour in
 ``main.py``) instead of crashing app startup.
 """
@@ -41,22 +41,13 @@ diana_runtime = DianaRuntime(agent=agent)
 # between the agent-ui run endpoint and its control endpoint.
 agent_ui_controls: Dict[str, asyncio.Queue] = {}
 
-# Diana Cognitive Architecture (optional ML extras: xgboost / dowhy)
-try:
-    from diana.cognitive_core import diana_core
-
-    DIANA_COGNITIVE_AVAILABLE = True
-    logger.info("✅ Diana Cognitive Core loaded")
-except ImportError as exc:
-    DIANA_COGNITIVE_AVAILABLE = False
-    diana_core = None
-    logger.warning(f"⚠️ Diana Cognitive Core unavailable: {exc}")
+# The standalone Diana Cognitive Core was retired in the convergence (Epic D5):
+# its capabilities are now on-demand tools in the unified runtime
+# (``diana/tools_runtime.py``), so no ``diana_core`` singleton is created here.
 
 __all__ = [
     "db",
     "agent",
     "diana_runtime",
     "agent_ui_controls",
-    "diana_core",
-    "DIANA_COGNITIVE_AVAILABLE",
 ]

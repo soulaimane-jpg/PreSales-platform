@@ -39,13 +39,15 @@ export type TfCategory =
   | 'other';
 
 export interface TerraformFile {
-  /** filename, e.g. "main.tf" */
+  /** filename (may include a path, e.g. ".github/workflows/terraform.yml") */
   name: string;
   content: string;
-  language: 'hcl' | 'markdown';
+  language: 'hcl' | 'markdown' | 'yaml' | 'go';
 }
 
 export interface GenerateOptions {
+  /** target cloud: 'auto' (detect per node), 'gcp', 'aws' or 'azure' */
+  provider?: string;
   projectId?: string;
   region?: string;
   zone?: string;
@@ -56,6 +58,14 @@ export interface GenerateOptions {
   domain?: string;
   /** GCS bucket for remote state; when set a backend block is emitted */
   stateBucket?: string;
+  /** Azure subscription id */
+  subscriptionId?: string;
+  /** Azure location, e.g. "eastus" (falls back to region when empty) */
+  location?: string;
+  /** Azure resource group name */
+  resourceGroup?: string;
+  /** IaC engine for CI + Terragrunt: 'terraform' (default) or 'opentofu' */
+  engine?: 'terraform' | 'opentofu';
 }
 
 export type RequiredGenerateOptions = Required<GenerateOptions>;
@@ -70,6 +80,10 @@ export interface ResolvedService {
   category: TfCategory;
   /** human-readable label */
   label: string;
+  /** target cloud for this node */
+  provider: 'gcp' | 'aws' | 'azure';
+  /** resolved Terraform resource type for non-GCP nodes (GCP uses templates) */
+  resourceType?: string;
 }
 
 /** Shared references computed once and made available to every template. */

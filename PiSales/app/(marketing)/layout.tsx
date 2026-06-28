@@ -1,13 +1,11 @@
 "use client";
-import { Inter } from "next/font/google";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { AuthProvider, useAuth } from "@/app/context/AuthContext";
 import { DianaProvider } from "@/app/context/DianaContext";
+import { inter } from "@/app/fonts";
 import "../globals.css";
-
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
 function SimpleHeader() {
   const { isAuthenticated, logout } = useAuth();

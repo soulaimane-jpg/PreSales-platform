@@ -257,3 +257,76 @@ def test_validation_markdown_ok_and_failure_paths():
     bad = validate_architecture(parse_actions(_svc("fake_service_xyz"))[0])
     md_bad = validation_markdown(bad)
     assert "Design Validation" in md_bad and "fake_service_xyz" in md_bad
+
+
+# ---------------------------------------------------------------------------
+# Convention-based breadth: GCP/AWS/Azure have hundreds of services, so a
+# real-but-uncatalogued key must be accepted (non-blocking), not rejected as a
+# hallucination — while malformed keys and impossible variants stay hard errors.
+# ---------------------------------------------------------------------------
+
+
+def test_uncatalogued_real_service_is_accepted_non_blocking():
+    text = (
+        _svc("cloud_run")
+        + _svc("cloud_healthcare_api", "Compute")
+        + _conn("cloud_run", "cloud_healthcare_api")
+    )
+    actions, _ = parse_actions(text)
+    report = validate_architecture(actions, provider="gcp")
+    assert report.ok, report.issues  # uncatalogued != failure
+    assert "cloud_healthcare_api" not in report.unknown_services
+    assert "cloud_healthcare_api" in report.unverified_services
+
+
+def test_breadth_long_tail_services_are_not_hallucinations():
+    # An uncatalogued-but-real service for each provider must not be flagged as
+    # an unknown/hallucinated key.
+    for prov, anchor, tail in [
+        ("gcp", "cloud_run", "cloud_healthcare_api"),
+        ("aws", "lambda", "elastic_disaster_recovery"),
+        ("azure", "azure_functions", "azure_digital_twins"),
+    ]:
+        text = _svc(anchor) + _svc(tail, "Compute") + _conn(anchor, tail)
+        actions, _ = parse_actions(text)
+        report = validate_architecture(actions, provider=prov)
+        assert report.unknown_services == [], (prov, report.unknown_services)
+        assert tail in report.unverified_services, (prov, tail)
+        assert report.ok, (prov, report.issues)
+
+
+def test_unverified_services_surface_as_info_note():
+    text = (
+        _svc("cloud_run")
+        + _svc("cloud_quantum_xyz", "Compute")
+        + _conn("cloud_run", "cloud_quantum_xyz")
+    )
+    actions, _ = parse_actions(text)
+    report = validate_architecture(actions, provider="gcp")
+    assert report.ok
+    md = validation_markdown(report)
+    assert "cloud_quantum_xyz" in md and "not in the built-in catalog" in md
+
+
+def test_malformed_service_key_is_still_a_hard_error():
+    # Garbage keys (leading digit / symbols) are not plausible services.
+    text = _svc("123_not::valid", "Compute")
+    actions, _ = parse_actions(text)
+    report = validate_architecture(actions, provider="gcp")
+    assert any("123_not" in k for k in report.unknown_services)
+    assert "123_not::valid" not in report.unverified_services
+
+
+def test_impossible_variant_still_flagged_even_with_breadth():
+    # cloud_sql_for_oracle resolves to a real base (cloud_sql) but is impossible;
+    # it must remain a hard error, never silently "unverified".
+    text = (
+        _svc("cloud_run")
+        + _svc("cloud_sql_for_oracle", "Database")
+        + _conn("cloud_run", "cloud_sql_for_oracle")
+    )
+    actions, _ = parse_actions(text)
+    report = validate_architecture(actions, provider="gcp")
+    assert not report.ok
+    assert "cloud_sql_for_oracle" in report.unknown_services
+    assert "cloud_sql_for_oracle" not in report.unverified_services

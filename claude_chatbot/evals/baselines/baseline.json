@@ -10,7 +10,15 @@
     "skill_discovery.precision": 0.972222,
     "skill_discovery.recall": 1.0,
     "skill_discovery.f1": 0.983333,
-    "skill_discovery.n": 12.0
+    "skill_discovery.n": 12.0,
+    "retrieval.recall_at_k": 1.0,
+    "retrieval.failure_rate": 0.0,
+    "retrieval.n": 8.0,
+    "terraform.valid_rate": 1.0,
+    "terraform.resource_coverage": 1.0,
+    "terraform.pass_rate": 1.0,
+    "terraform.failure_rate": 0.0,
+    "terraform.n": 8.0
   },
   "suites": [
     {
@@ -322,8 +330,270 @@
     },
     {
       "name": "retrieval",
+      "skipped": false,
+      "skip_reason": "",
+      "metrics": {
+        "recall_at_k": 1.0,
+        "failure_rate": 0.0,
+        "n": 8.0
+      },
+      "cases": [
+        {
+          "id": "q-gcs",
+          "query": "What are the Cloud Storage classes Nearline Coldline Archive?",
+          "expected": [
+            "gcs-storage-classes"
+          ],
+          "predicted": [
+            "gcs-storage-classes",
+            "cdn-cache-modes",
+            "armor-waf",
+            "vpc-peering",
+            "spanner-ttl"
+          ],
+          "passed": true,
+          "detail": "recall@5=1.00"
+        },
+        {
+          "id": "q-bq",
+          "query": "BigQuery partitioned tables by ingestion time or date column",
+          "expected": [
+            "bq-partitioning"
+          ],
+          "predicted": [
+            "bq-partitioning"
+          ],
+          "passed": true,
+          "detail": "recall@5=1.00"
+        },
+        {
+          "id": "q-vpc",
+          "query": "VPC Network Peering internal IP addresses between two networks",
+          "expected": [
+            "vpc-peering"
+          ],
+          "predicted": [
+            "vpc-peering"
+          ],
+          "passed": true,
+          "detail": "recall@5=1.00"
+        },
+        {
+          "id": "q-iam",
+          "query": "IAM predefined and custom roles bind members to permissions",
+          "expected": [
+            "iam-roles"
+          ],
+          "predicted": [
+            "iam-roles",
+            "gke-autopilot",
+            "cdn-cache-modes",
+            "armor-waf",
+            "bq-partitioning"
+          ],
+          "passed": true,
+          "detail": "recall@5=1.00"
+        },
+        {
+          "id": "q-run",
+          "query": "Cloud Run concurrency requests per container instance default 80",
+          "expected": [
+            "cloud-run-concurrency"
+          ],
+          "predicted": [
+            "cloud-run-concurrency",
+            "cloudsql-ha",
+            "gke-autopilot",
+            "spanner-ttl",
+            "cdn-cache-modes"
+          ],
+          "passed": true,
+          "detail": "recall@5=1.00"
+        },
+        {
+          "id": "q-pubsub",
+          "query": "Pub/Sub exactly-once delivery ordering keys pull subscriptions",
+          "expected": [
+            "pubsub-delivery"
+          ],
+          "predicted": [
+            "pubsub-delivery",
+            "kms-rotation"
+          ],
+          "passed": true,
+          "detail": "recall@5=1.00"
+        },
+        {
+          "id": "q-kms",
+          "query": "Cloud KMS automatic key rotation schedule symmetric keys",
+          "expected": [
+            "kms-rotation"
+          ],
+          "predicted": [
+            "kms-rotation",
+            "cloudsql-ha",
+            "pubsub-delivery",
+            "spanner-ttl",
+            "cdn-cache-modes"
+          ],
+          "passed": true,
+          "detail": "recall@5=1.00"
+        },
+        {
+          "id": "q-armor",
+          "query": "Cloud Armor WAF rules DDoS security policies backend services",
+          "expected": [
+            "armor-waf"
+          ],
+          "predicted": [
+            "armor-waf",
+            "spanner-ttl",
+            "cdn-cache-modes",
+            "gcs-storage-classes",
+            "cloudsql-ha"
+          ],
+          "passed": true,
+          "detail": "recall@5=1.00"
+        }
+      ]
+    },
+    {
+      "name": "terraform",
+      "skipped": false,
+      "skip_reason": "",
+      "metrics": {
+        "valid_rate": 1.0,
+        "resource_coverage": 1.0,
+        "pass_rate": 1.0,
+        "failure_rate": 0.0,
+        "n": 8.0
+      },
+      "cases": [
+        {
+          "id": "gcp-three-tier",
+          "query": "gcp-three-tier",
+          "expected": [
+            "google_compute_instance",
+            "google_sql_database_instance",
+            "google_storage_bucket"
+          ],
+          "predicted": [
+            "google_compute_instance",
+            "google_sql_database_instance",
+            "google_storage_bucket"
+          ],
+          "passed": true,
+          "detail": "valid=True coverage=1.00"
+        },
+        {
+          "id": "gcp-gke-pubsub",
+          "query": "gcp-gke-pubsub",
+          "expected": [
+            "google_container_cluster",
+            "google_pubsub_topic"
+          ],
+          "predicted": [
+            "google_container_cluster",
+            "google_pubsub_topic"
+          ],
+          "passed": true,
+          "detail": "valid=True coverage=1.00"
+        },
+        {
+          "id": "gcp-serverless",
+          "query": "gcp-serverless",
+          "expected": [
+            "google_bigquery_dataset",
+            "google_cloud_run_v2_service"
+          ],
+          "predicted": [
+            "google_bigquery_dataset",
+            "google_cloud_run_v2_service"
+          ],
+          "passed": true,
+          "detail": "valid=True coverage=1.00"
+        },
+        {
+          "id": "aws-three-tier",
+          "query": "aws-three-tier",
+          "expected": [
+            "aws_db_instance",
+            "aws_instance",
+            "aws_s3_bucket"
+          ],
+          "predicted": [
+            "aws_db_instance",
+            "aws_instance",
+            "aws_s3_bucket"
+          ],
+          "passed": true,
+          "detail": "valid=True coverage=1.00"
+        },
+        {
+          "id": "aws-serverless",
+          "query": "aws-serverless",
+          "expected": [
+            "aws_dynamodb_table",
+            "aws_lambda_function",
+            "aws_s3_bucket"
+          ],
+          "predicted": [
+            "aws_dynamodb_table",
+            "aws_lambda_function",
+            "aws_s3_bucket"
+          ],
+          "passed": true,
+          "detail": "valid=True coverage=1.00"
+        },
+        {
+          "id": "azure-web",
+          "query": "azure-web",
+          "expected": [
+            "azurerm_linux_virtual_machine",
+            "azurerm_mssql_database",
+            "azurerm_storage_account"
+          ],
+          "predicted": [
+            "azurerm_linux_virtual_machine",
+            "azurerm_mssql_database",
+            "azurerm_storage_account"
+          ],
+          "passed": true,
+          "detail": "valid=True coverage=1.00"
+        },
+        {
+          "id": "gcp-discovery-suffix",
+          "query": "gcp-discovery-suffix",
+          "expected": [
+            "google_compute_instance",
+            "google_sql_database_instance"
+          ],
+          "predicted": [
+            "google_compute_instance",
+            "google_sql_database_instance"
+          ],
+          "passed": true,
+          "detail": "valid=True coverage=1.00"
+        },
+        {
+          "id": "gcp-unmapped-stub",
+          "query": "gcp-unmapped-stub",
+          "expected": [
+            "google_storage_bucket"
+          ],
+          "predicted": [
+            "google_compute_instance",
+            "google_storage_bucket"
+          ],
+          "passed": true,
+          "detail": "valid=True coverage=1.00"
+        }
+      ]
+    },
+    {
+      "name": "judge",
       "skipped": true,
-      "skip_reason": "no retrieval golden cases",
+      "skip_reason": "judge is opt-in \u2014 set EVAL_RUN_JUDGE=1 (with ANTHROPIC_API_KEY) to score recorded answers",
       "metrics": {},
       "cases": []
     }

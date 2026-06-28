@@ -101,6 +101,7 @@ class BM25Index:
                         "source": d.get("source") or md.get("source"),
                         "chunk_id": d.get("id") or md.get("chunk_id"),
                         "page": d.get("page") or md.get("page"),
+                        "namespace": d.get("namespace") or md.get("namespace"),
                     },
                 }
             )

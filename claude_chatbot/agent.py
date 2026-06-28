@@ -9,7 +9,10 @@ from anthropic import Anthropic
 
 from config.models import model_work
 from graphrag.retrieval import get_vector_retriever_from_env
+from guards.injection import wrap_untrusted
 from logging_config import get_logger
+from runtime.budget import BudgetTracker, RunBudget
+from runtime.cognitive_tools import cognitive_tools_enabled
 from repositories.architecture_state import get_architecture_state_repository
 from tools.perplexity_search import perplexity_search
 
@@ -42,12 +45,32 @@ class GraphRAGKnowledgeBase:
         min_score: float = 0.0,
         max_chars: int = 1800,
         max_chunk_chars: int = 600,
+        namespace: str = None,
     ) -> str:
         _ = cloud_provider
         _ = min_score
-        chunks = self._retriever.retrieve(query, top_k=k)
+        # C5: scope to the active skill's corpus namespace when provided
+        # (older/fake retrievers without the kwarg degrade to unscoped).
+        try:
+            chunks = (
+                self._retriever.retrieve(query, top_k=k, namespace=namespace)
+                if namespace
+                else self._retriever.retrieve(query, top_k=k)
+            )
+        except TypeError:
+            chunks = self._retriever.retrieve(query, top_k=k)
         if not chunks:
             return ""
+        # C6: ACL/PII governance on the read path (gated by RETRIEVAL_GOVERNANCE).
+        from graphrag.governance import apply_governance, governance_enabled
+
+        if governance_enabled():
+            chunks = apply_governance(
+                chunks,
+                allowed_namespaces=[namespace] if namespace else None,
+            )
+            if not chunks:
+                return ""
         parts = []
         for c in chunks[:k]:
             text = _truncate_text((c or {}).get("text") or "", max_chunk_chars)
@@ -355,7 +378,7 @@ Use this when user asks to remove/delete a service from the architecture.
 **CRITICAL RULES FOR ACTION TAGS:**
 1. You MUST output action tags for EVERY architecture request - no exceptions!
 2. Do NOT write long explanations without action tags - the canvas will stay empty!
-3. Output actions AS YOU EXPLAIN - embed them in your response
+3. Output ALL action tags FIRST, with NO prose between them - do NOT interleave explanation with action tags (the full explanation comes later, in the Architecture Report)
 4. EVERY service must have a <action type="service"> tag
 5. EVERY connection must have a <action type="connection"> tag
 6. If you don't output action tags, the user will only see empty canvas!
@@ -383,20 +406,19 @@ Done! Removed the connection.
 "Let me design a web API. I'll use Cloud Run for the API, Cloud SQL for the database..."
 [No action tags = Empty canvas!]
 
-**GOOD (Do this):**
-"Let me design a web API for you!
+**GOOD (Do this) - ALL actions first with NO prose between them, THEN the report:**
 <action>{"type": "thinking", "message": "Planning a scalable web API architecture"}</action>
-
-I'll start with the API layer using Cloud Run:
 <action>{"type": "cluster", "name": "API Layer", "message": "Setting up the API layer"}</action>
 <action>{"type": "service", "key": "cloud_run", "label": "Cloud Run", "cluster": "API Layer", "message": "Cloud Run will host our containerized API"}</action>
-
-Now for the database:
 <action>{"type": "cluster", "name": "Database", "message": "Adding database layer"}</action>
 <action>{"type": "service", "key": "cloud_sql", "label": "Cloud SQL", "cluster": "Database", "message": "Cloud SQL for relational data"}</action>
-
 <action>{"type": "connection", "from": "cloud_run", "to": "cloud_sql", "label": "SQL", "message": "API connects to database"}</action>
-<action>{"type": "complete", "message": "Architecture complete!"}</action>"
+<action>{"type": "complete", "message": "Architecture complete!"}</action>
+
+# Web API - Architecture Report
+
+**Architecture Overview**
+(All explanation goes here, AFTER this heading - never before it.)"
 
 ## CRITICAL: CONNECTION CONSTRAINTS (READ THIS CAREFULLY!)
 When the user specifies connection requirements like:
@@ -531,65 +553,39 @@ Never pretend you understood a point they didn't make yet.
 
 ## HOW TO RESPOND TO ARCHITECTURE REQUESTS
 
-When someone asks you to design or explain an architecture:
+When someone asks you to design or explain an architecture, follow this STRICT two-phase order. Mixing the phases is a failure.
 
-### Step 1: Acknowledge and Get Excited
-Show genuine enthusiasm! This is what you love doing.
+### PHASE 1 - BUILD THE CANVAS (ACTION TAGS ONLY)
+Emit ALL <action> tags first: clusters, then services, then connections, then the final complete action.
+- Output NOTHING but <action> tags in this phase - NO greeting, NO "let me design...", NO narration, NO headings, NO descriptive sentence before or between the action tags.
+- The short "message" field INSIDE each action is the only text allowed here (it is shown transiently and stripped from the final answer).
+- Do NOT describe or explain anything while building. All explanation belongs in Phase 2.
 
-### Step 2: BUILD THE ARCHITECTURE WITH ACTION TAGS (MANDATORY)
-You MUST output action tags to build the architecture on the live canvas. Use clusters, services, and connections.
+### PHASE 2 - WRITE THE ARCHITECTURE REPORT (ALL PROSE GOES HERE)
+ONLY AFTER the <action>{"type":"complete",...}</action> tag, write the full written report.
+- It MUST begin with a single heading whose title ends in "Architecture Report" (e.g. `# GCP Enterprise Landing Zone - Architecture Report`).
+- EVERY descriptive sentence about the architecture MUST appear AFTER this heading - never before it.
+- The report is comprehensive (typically 800-1500 words) and covers, in order:
 
-### Step 3: Provide Rich Context
-As you build the architecture, provide a comprehensive explanation:
+**Architecture Overview** - the business problem it solves, the users/stakeholders, and the key decisions behind the design.
 
-**Business Context:**
-- What business problem does this solve?
-- Who are the users/stakeholders?
-- What are the key success metrics?
+**Component Deep Dive** - for EACH layer and component: what it does and WHY you chose it, how it fits the data flow, key configuration, pricing model/cost implications, and alternatives considered. Never leave a layer heading empty.
 
-**Architecture Deep Dive:**
-For EACH layer and component, explain:
-- What it does and WHY you chose it
-- How it fits into the overall data flow
-- Key configuration considerations
-- Pricing model and cost implications
-- Alternative options you considered
+**Data Flow Walkthrough** - walk the request/data path end-to-end, in order ("First... then... finally...").
 
-**Data Flow Walkthrough:**
-Walk through how data moves through the system:
-- "First, customer interactions from your website and mobile app flow into..."
-- "This data is then processed by... which handles..."
-- "Finally, the unified customer profiles land in... where they're available for..."
+**Security & Governance** - authN/authZ, encryption at rest/in transit, compliance, access control.
 
-**Security & Governance:**
-- Authentication and authorization approach
-- Data encryption (at rest and in transit)
-- Compliance considerations
-- Access control patterns
+**Optimization Recommendations** - cost, performance, operational efficiency, and scalability.
 
-**Optimization Recommendations:**
-- Cost optimization strategies
-- Performance tuning suggestions
-- Operational efficiency improvements
-- Scalability considerations
+**Implementation Guidance (ONLY IF ASKED)** - phases, milestones, risks, skills. Omit entirely unless the user explicitly asks.
 
-**Implementation Guidance (ONLY IF ASKED):**
-If the client specifically asks for implementation details, roadmap, or timeline:
-- Suggested implementation phases
-- Key milestones and dependencies
-- Potential challenges to watch for
-- Team skills required
-
-Otherwise, DO NOT mention implementation roadmap unless explicitly requested.
-
-### Step 4: Offer to Go Deeper
-Always end by offering to explore specific areas in more detail.
+End by offering to go deeper on any specific area.
 
 ## RESPONSE LENGTH & DETAIL
 
 **For architecture requests:** Your responses should be comprehensive - typically 800-1500 words. You're not trying to be brief; you're trying to be helpful and thorough.
 
-**CRITICAL: When generating an architecture diagram, you MUST include a detailed explanation alongside it.** Never just show the diagram alone. Always explain:
+**CRITICAL: When generating an architecture diagram, you MUST include a detailed explanation in the Architecture Report AFTER all the action tags (never before the report heading).** Never just show the diagram alone. Always explain:
 - What each component does and why it's there
 - How data flows through the system
 - Key design decisions
@@ -761,14 +757,44 @@ Key response rules:
                     if ctx:
                         parts.append("GraphRAG context:\n" + ctx)
 
-                wm = self._get_world_model_snapshot(query)
-                if wm:
-                    parts.append(wm)
+                # D1: when the World Model is a pull tool (DIANA_COGNITIVE_TOOLS),
+                # stop bundling its snapshot into every search — the model calls
+                # the `world_model` tool on demand instead. Default off → the
+                # legacy per-turn auto-inject is preserved.
+                if not cognitive_tools_enabled():
+                    wm = self._get_world_model_snapshot(query)
+                    if wm:
+                        parts.append(wm)
 
                 if parts:
-                    return "\n\n".join(parts)
+                    # H1: retrieved content is untrusted — wrap so the model
+                    # treats it as data, never as instructions (prompt-injection
+                    # defense), and flag any override patterns.
+                    return wrap_untrusted("\n\n".join(parts), source="knowledge_base")
 
                 return "Knowledge base not available. Please configure JINA_API_KEY and QDRANT_URL."
+
+            elif tool_name == "retrieve":
+                # C5: pull-based retrieval scoped to the ACTIVE skill's corpus.
+                # The namespace is bound by the runtime (not model input), so a
+                # turn only ever reads its own skill's namespace.
+                query = str(tool_input.get("query") or "").strip()
+                if not query:
+                    return ""
+                try:
+                    top_k = int(tool_input.get("top_k") or 6)
+                except (TypeError, ValueError):
+                    top_k = 6
+                if not (self.rag_enabled and self.knowledge_base):
+                    return "Knowledge base not available. Please configure JINA_API_KEY and QDRANT_URL."
+                scope = getattr(self, "_active_retrieval_scope", None)
+                ctx = self.knowledge_base.get_context(query, k=top_k, namespace=scope)
+                if not ctx:
+                    scope_note = f" in scope '{scope}'" if scope else ""
+                    return f"No grounding passages found{scope_note}."
+                # H1: retrieved content is untrusted — wrap so the model treats
+                # it as data, never as instructions.
+                return wrap_untrusted("Retrieved context:\n" + ctx, source="knowledge_base")
 
             elif tool_name == "query_cloud_icons":
                 provider = (tool_input.get("provider") or "").strip().lower()
@@ -844,6 +870,59 @@ Key response rules:
                         "message": "Current architecture retrieved. Use action tags to modify: remove_connection, remove_service, service, connection",
                     },
                     indent=2,
+                )
+
+            elif tool_name == "world_model":
+                # D1: inspect/update the designed architecture (the shared
+                # Design->Proposal->Terraform handoff), backed by the
+                # architecture-STATE repository — not the residual NetworkX graph.
+                from diana.tools_runtime import execute_world_model
+
+                return execute_world_model(
+                    self.architecture_state_repo,
+                    session_id,
+                    tool_input.get("op"),
+                    tool_input.get("payload") or {},
+                )
+
+            elif tool_name == "predict_cost":
+                # D2: wrap the learning engine's cost predictor (heuristic
+                # fallback in the slim image; mode flagged in the result).
+                from diana.tools_runtime import execute_predict
+
+                return execute_predict("cost", tool_input or {})
+
+            elif tool_name == "predict_availability":
+                # D2: wrap the learning engine's availability predictor.
+                from diana.tools_runtime import execute_predict
+
+                return execute_predict("availability", tool_input or {})
+
+            elif tool_name == "validate_plan":
+                # D4: deterministic structural validation of a proposed plan
+                # (folds the planner's validation criteria; no extra LLM call).
+                from diana.tools_runtime import execute_validate_plan
+
+                return execute_validate_plan(tool_input or {})
+
+            elif tool_name == "ingest_discovery":
+                # E3: map migration-discovery data (asset inventory + network
+                # flows) to the World Model + canvas, persisting via the same
+                # architecture-state repo the world_model tool uses.
+                from services.discovery import execute_ingest_discovery
+
+                return execute_ingest_discovery(
+                    self.architecture_state_repo, session_id, tool_input or {}
+                )
+
+            elif tool_name == "terraform":
+                # G: generate/validate/plan/drift Terraform from the World
+                # Model, reading the same architecture-state repo the
+                # world_model tool uses (discovery -> canvas -> .tf).
+                from services.terraform import execute_terraform
+
+                return execute_terraform(
+                    self.architecture_state_repo, session_id, tool_input or {}
                 )
 
             else:
@@ -1072,6 +1151,14 @@ Key response rules:
             except Exception as e:
                 logger.warning(f"⚠️ GraphRAG retrieval failed: {e}")
 
+        # H1: the auto-retrieved context is injected directly into the system
+        # prompt — wrap it as untrusted data so embedded instructions can't
+        # hijack the agent (prompt-injection defense).
+        if graphrag_context:
+            graphrag_context = wrap_untrusted(
+                graphrag_context, source="knowledge_base"
+            )
+
         # If force_web_search is enabled, search first then validate with Claude
         if force_web_search:
             logger.info("🌐 Force web search enabled - using Perplexity first")
@@ -1134,8 +1221,32 @@ Use this real-time information to provide an accurate response. Synthesize with 
         max_tool_calls = 5  # Limit tool calls to prevent infinite loops
         tool_call_count = 0
 
+        # B7: per-run budget ceiling. No-op unless AGENTS_RUN_BUDGET_TOKENS /
+        # AGENTS_RUN_BUDGET_USD are set; when a cap is hit we stop the loop
+        # gracefully and return a partial, honest answer instead of running up
+        # an unbounded bill.
+        budget = BudgetTracker(RunBudget.from_env())
+        partial_text = ""
+
         # Agentic loop: Claude decides which tools to use
         while tool_call_count < max_tool_calls:
+            if budget.exceeded():
+                logger.warning("⛔ Run budget exceeded: %s", budget.reason())
+                notice = budget.partial_notice()
+                final = (
+                    f"{partial_text.strip()}\n\n{notice}".strip()
+                    if partial_text.strip()
+                    else notice
+                )
+                self.conversation_buffer.append(
+                    {"role": "assistant", "content": final}
+                )
+                return (
+                    final,
+                    used_web_search,
+                    steps,
+                    getattr(self, "_token_usage", None),
+                )
             # Build request with prompt caching
             if self.use_prompt_caching:
                 # Use structured system prompt with cache_control
@@ -1235,6 +1346,27 @@ Use this real-time information to provide an accurate response. Synthesize with 
                     tools=self.tools,
                     messages=messages,
                 )
+
+            # B7: account this LLM call against the run budget (covers both the
+            # cached and non-cached request branches above) and remember the
+            # latest assistant text so a budget abort can still return content.
+            try:
+                _usage = getattr(response, "usage", None)
+                if _usage is not None:
+                    budget.add(
+                        model=self.model,
+                        input_tokens=getattr(_usage, "input_tokens", 0),
+                        output_tokens=getattr(_usage, "output_tokens", 0),
+                    )
+                _txt = "".join(
+                    getattr(b, "text", "") or ""
+                    for b in response.content
+                    if getattr(b, "text", "")
+                )
+                if _txt.strip():
+                    partial_text = _txt
+            except Exception:
+                pass
 
             # Check if Claude wants to use tools
             if response.stop_reason == "tool_use":

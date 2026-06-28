@@ -183,7 +183,11 @@ def _get_service_key_index(services: Dict) -> Dict[str, str]:
 
 
 def _canonicalize_service_key(
-    raw_key: str, services: Optional[Dict] = None, provider: Optional[str] = None
+    raw_key: str,
+    services: Optional[Dict] = None,
+    provider: Optional[str] = None,
+    *,
+    keep_unknown: bool = False,
 ) -> Optional[str]:
     if not raw_key:
         return None
@@ -230,6 +234,13 @@ def _canonicalize_service_key(
         cand_norm = _normalize_key(cand)
         if cand_norm in index:
             return index[cand_norm]
+
+    if keep_unknown and re.fullmatch(r"[a-z][a-z0-9_]{1,63}", key or ""):
+        # Convention-based breadth: a well-formed but uncatalogued key is a real
+        # (if unlisted) service, not a hallucination — GCP/AWS/Azure expose far
+        # more services than the static catalog enumerates. Keep it (rendered
+        # with a generic icon) instead of silently dropping it.
+        return key
 
     return None
 
@@ -341,95 +352,153 @@ def _score_architecture(service_keys: set) -> Dict:
     cost = 50
     performance = 50
 
+    # Track the concrete signals that moved each category score (so the UI can
+    # show *why* — feature importance) and how many of the capabilities we look
+    # for were actually assessable (coverage -> an honest confidence, instead of
+    # a hardcoded constant).
+    drivers: List[Dict[str, Any]] = []
+    capability_checks = 0  # beneficial capabilities the heuristic looks for
+    capabilities_present = 0  # how many of those were actually found
+
+    def signal(category: str, label: str, delta: int) -> None:
+        drivers.append({"category": category, "label": label, "delta": int(delta)})
+
+    def capability(present: bool) -> bool:
+        nonlocal capability_checks, capabilities_present
+        capability_checks += 1
+        if present:
+            capabilities_present += 1
+        return present
+
     # Secrets management (GCP / AWS / Azure equivalents)
-    if has(
-        "secret_manager",
-        "secrets_manager",
-        "aws_secrets_manager",
-        "key_vault",
-        "azure_key_vault",
+    if capability(
+        has(
+            "secret_manager",
+            "secrets_manager",
+            "aws_secrets_manager",
+            "key_vault",
+            "azure_key_vault",
+        )
     ):
         security += 12
+        signal("security", "Secrets manager present", +12)
     else:
         security -= 12
+        signal("security", "No secrets manager", -12)
 
     # Encryption key management
-    if has("cloud_kms", "kms", "aws_kms", "key_vault", "azure_key_vault"):
+    if capability(has("cloud_kms", "kms", "aws_kms", "key_vault", "azure_key_vault")):
         security += 10
+        signal("security", "Encryption key management (KMS)", +10)
     else:
         security -= 8
+        signal("security", "No managed encryption keys (KMS)", -8)
 
     # Edge protection / WAF
-    if has(
-        "cloud_armor", "waf", "aws_waf", "azure_waf", "front_door", "azure_front_door"
+    if capability(
+        has(
+            "cloud_armor",
+            "waf",
+            "aws_waf",
+            "azure_waf",
+            "front_door",
+            "azure_front_door",
+        )
     ):
         security += 8
+        signal("security", "Edge protection / WAF present", +8)
 
     # Centralized logging
-    if has(
-        "cloud_logging",
-        "cloudwatch",
-        "amazon_cloudwatch",
-        "azure_monitor",
-        "log_analytics",
-        "stackdriver",
+    if capability(
+        has(
+            "cloud_logging",
+            "cloudwatch",
+            "amazon_cloudwatch",
+            "azure_monitor",
+            "log_analytics",
+            "stackdriver",
+        )
     ):
         reliability += 8
+        signal("reliability", "Centralized logging present", +8)
     else:
         reliability -= 10
+        signal("reliability", "No centralized logging", -10)
 
     # Monitoring / alerting
-    if has(
-        "cloud_monitoring",
-        "cloudwatch",
-        "amazon_cloudwatch",
-        "azure_monitor",
-        "application_insights",
+    if capability(
+        has(
+            "cloud_monitoring",
+            "cloudwatch",
+            "amazon_cloudwatch",
+            "azure_monitor",
+            "application_insights",
+        )
     ):
         reliability += 8
+        signal("reliability", "Monitoring / alerting present", +8)
     else:
         reliability -= 10
+        signal("reliability", "No monitoring / alerting", -10)
 
     # Load balancing for failover
-    if has(
-        "cloud_load_balancing",
-        "load_balancer",
-        "elb",
-        "elastic_load_balancing",
-        "azure_lb",
-        "application_gateway",
+    if capability(
+        has(
+            "cloud_load_balancing",
+            "load_balancer",
+            "elb",
+            "elastic_load_balancing",
+            "azure_lb",
+            "application_gateway",
+        )
     ):
         reliability += 6
+        signal("reliability", "Load balancing for failover", +6)
 
     # Caching layer
-    if has(
-        "memorystore", "elasticache", "azure_cache", "redis", "azure_cache_for_redis"
+    if capability(
+        has(
+            "memorystore",
+            "elasticache",
+            "azure_cache",
+            "redis",
+            "azure_cache_for_redis",
+        )
     ):
         performance += 6
         cost += 4  # offloads repeated reads from paid database capacity
+        signal("performance", "Caching layer present", +6)
+        signal("cost", "Caching offloads paid DB reads", +4)
 
     # CDN
-    if has("cloud_cdn", "cloudfront", "amazon_cloudfront", "azure_cdn"):
+    if capability(has("cloud_cdn", "cloudfront", "amazon_cloudfront", "azure_cdn")):
         performance += 6
         cost += 4  # cached egress is cheaper than origin egress
+        signal("performance", "CDN present", +6)
+        signal("cost", "CDN reduces origin egress cost", +4)
 
     # Scale-to-zero compute avoids paying for idle capacity
-    if has(
-        "cloud_run",
-        "cloud_functions",
-        "lambda",
-        "aws_lambda",
-        "azure_functions",
-        "azure_container_apps",
-        "fargate",
+    if capability(
+        has(
+            "cloud_run",
+            "cloud_functions",
+            "lambda",
+            "aws_lambda",
+            "azure_functions",
+            "azure_container_apps",
+            "fargate",
+        )
     ):
         cost += 8
+        signal("cost", "Scale-to-zero compute (no idle spend)", +8)
 
-    # Always-on VM fleets without autoscaling signal cost less efficient
+    # Always-on VM fleets without autoscaling signal cost less efficient.
+    # This is an anti-pattern signal, not a capability we score coverage on.
     if has("compute_engine", "ec2", "azure_vm") and not has(
         "instance_group", "auto_scaling", "autoscaler", "vm_scale_sets"
     ):
         cost -= 6
+        signal("cost", "Always-on VMs without autoscaling", -6)
 
     def clamp(v: int) -> int:
         return max(0, min(100, v))
@@ -440,6 +509,15 @@ def _score_architecture(service_keys: set) -> Dict:
     performance = clamp(performance)
     overall = clamp(round((security + reliability + cost + performance) / 4))
 
+    # Confidence reflects how much evidence the heuristic had: an almost-empty
+    # canvas exercises few capability checks (mostly default penalties) -> low
+    # confidence; a canvas that lets us assess most capabilities -> high.
+    coverage = (capabilities_present / capability_checks) if capability_checks else 0.0
+    confidence = round(0.4 + 0.5 * coverage, 2)  # 0.40 (no evidence) .. 0.90 (full)
+
+    # Surface the highest-impact signals first (feature importance).
+    drivers.sort(key=lambda d: abs(d["delta"]), reverse=True)
+
     return {
         "overall": overall,
         "categories": {
@@ -448,7 +526,8 @@ def _score_architecture(service_keys: set) -> Dict:
             "cost": cost,
             "performance": performance,
         },
-        "confidence": 0.55,
+        "confidence": confidence,
+        "drivers": drivers,
     }
 
 

@@ -1,11 +1,11 @@
 -- ============================================================================
--- 007_architecture_state.sql — shared per-session architecture state (WS0.1)
+-- 10-architecture-state.sql — shared per-session architecture state (consolidated)
 --
--- Backs PostgresArchitectureStateRepository so per-session architecture state
--- is shared across backend replicas instead of living on a single container's
--- filesystem (the #1 horizontal-scaling blocker).
---
--- Enabled via ARCHITECTURE_STATE_BACKEND=postgres. Idempotent.
+-- Runs once at DB bootstrap via docker-entrypoint-initdb.d against POSTGRES_DB
+-- (platform_db). Previously claude_chatbot/migrations/007_architecture_state.sql.
+-- Backs PostgresArchitectureStateRepository (ARCHITECTURE_STATE_BACKEND=postgres)
+-- so per-session architecture state is shared across backend replicas.
+-- Idempotent.
 -- ============================================================================
 
 CREATE TABLE IF NOT EXISTS architecture_session_state (

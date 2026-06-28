@@ -118,6 +118,69 @@ def test_validate_mode_score_describes_current_canvas(auth_client):
     assert not any(f.get("id", "").startswith("structure-orphan") for f in findings)
 
 
+def test_score_confidence_and_drivers_sparse_canvas(auth_client):
+    # A bare 2-service canvas exercises few capability checks, so the heuristic
+    # has little evidence -> LOW confidence, and the drivers must explain *why*
+    # the score is low (the missing-capability penalties).
+    resp = auth_client.post(
+        "/api/agent-ui/diana/run",
+        json={
+            "message": "Validate.",
+            "session_id": "test_conf_sparse",
+            "mode": "validate",
+            "current_architecture": {
+                "shapes": [
+                    _shape("s1", "compute_engine"),
+                    _shape("s2", "cloud_sql", "Database"),
+                ],
+                "connections": [{"from": "s1", "to": "s2"}],
+            },
+        },
+    )
+    events = _events(resp.text)
+    score = next(e["score"] for e in events if e.get("type") == "score.report")
+
+    assert 0.0 <= score["confidence"] <= 0.5, score
+    drivers = score["drivers"]
+    assert drivers and isinstance(drivers, list), score
+    # Drivers are sorted by absolute impact; each carries category/label/delta.
+    assert all({"category", "label", "delta"} <= set(d) for d in drivers)
+    # A sparse canvas must surface at least one missing-capability penalty.
+    assert any(d["delta"] < 0 for d in drivers), score
+
+
+def test_score_confidence_rises_with_evidence(auth_client):
+    # A canvas covering most assessable capabilities gives the heuristic more
+    # evidence -> HIGHER confidence and positive drivers.
+    resp = auth_client.post(
+        "/api/agent-ui/diana/run",
+        json={
+            "message": "Validate.",
+            "session_id": "test_conf_rich",
+            "mode": "validate",
+            "current_architecture": {
+                "shapes": [
+                    _shape("s1", "cloud_run"),
+                    _shape("s2", "secret_manager", "Security"),
+                    _shape("s3", "cloud_kms", "Security"),
+                    _shape("s4", "cloud_armor", "Security"),
+                    _shape("s5", "cloud_logging", "Operations"),
+                    _shape("s6", "cloud_monitoring", "Operations"),
+                    _shape("s7", "cloud_load_balancing", "Networking"),
+                    _shape("s8", "memorystore", "Database"),
+                    _shape("s9", "cloud_cdn", "Networking"),
+                ],
+                "connections": [],
+            },
+        },
+    )
+    events = _events(resp.text)
+    score = next(e["score"] for e in events if e.get("type") == "score.report")
+
+    assert score["confidence"] >= 0.8, score
+    assert any(d["delta"] > 0 for d in score["drivers"]), score
+
+
 def test_validate_mode_reports_orphan_finding(auth_client):
     resp = auth_client.post(
         "/api/agent-ui/diana/run",

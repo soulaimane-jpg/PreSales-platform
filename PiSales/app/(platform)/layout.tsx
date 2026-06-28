@@ -43,28 +43,11 @@ import {
   FileSearch,
   Home,
   ClipboardCheck,
-  UserCheck,
-  Cloud
+  UserCheck
 } from "lucide-react";
 
-import { Inter, Poppins, Space_Grotesk } from "next/font/google";
+import { inter, poppins, spaceGrotesk } from "@/app/fonts";
 import "../globals.css";
-
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-inter",
-});
-
-const poppins = Poppins({
-  weight: ["400", "500", "600", "700"],
-  subsets: ["latin"],
-  variable: "--font-poppins",
-});
-
-const spaceGrotesk = Space_Grotesk({
-  subsets: ["latin"],
-  variable: "--font-space-grotesk",
-});
 
 // Sidebar sections with grouped navigation items
 const sidebarSections = [
@@ -87,14 +70,6 @@ const sidebarSections = [
       { title: "Presales Cycle", icon: FileText, path: "/platform/presales-cycle", requiresProject: true },
       { title: "Project Mapping", icon: Map, path: "/platform/project-mapping", requiresProject: true },
       { title: "Project Q&A", icon: MessageSquare, path: "/platform/qa", requiresProject: true },
-    ],
-  },
-  {
-    id: 'cloud-ops',
-    title: 'Cloud Operations',
-    icon: Cloud,
-    items: [
-      { title: "Cloud Operations", icon: Cloud, path: "/platform/cloud-ops", requiresProject: false },
     ],
   },
   {

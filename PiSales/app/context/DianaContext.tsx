@@ -8,6 +8,9 @@ interface Message {
   content: string;
   timestamp?: string;
   isStreaming?: boolean;
+  // Data-URL thumbnails of any images the user attached to this message, so the
+  // image stays visible in the chat bubble after sending.
+  images?: string[];
   used_web_search?: boolean;
   steps?: Array<{ step: string; description: string; status: string }>;
   token_usage?: {

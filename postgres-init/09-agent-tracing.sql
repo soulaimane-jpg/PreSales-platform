@@ -1,12 +1,10 @@
 -- ============================================================================
--- 006_agent_tracing.sql — per-tool-call audit (WS0.4 tracing)
+-- 09-agent-tracing.sql — per-tool-call audit (consolidated)
 --
--- Extends the multi-agent audit trail so every individual tool call is
--- queryable across runs (cost is now persisted per specialist via the
--- existing specialist_invocations.cost_usd column; this adds the per-tool
--- granularity the eval/observability gate needs).
---
--- Idempotent: safe to run on every startup.
+-- Runs once at DB bootstrap via docker-entrypoint-initdb.d against POSTGRES_DB
+-- (platform_db). Previously claude_chatbot/migrations/006_agent_tracing.sql.
+-- Must run AFTER 08-agents.sql (FKs reference agent_runs + specialist_invocations).
+-- Idempotent.
 -- ============================================================================
 
 CREATE TABLE IF NOT EXISTS tool_invocations (
