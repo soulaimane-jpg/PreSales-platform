@@ -79,6 +79,7 @@ const sidebarSections = [
     items: [
       { title: "Documentation", icon: BookOpen, path: "/platform/documentation", requiresProject: true },
       { title: "Proposal Preparation", icon: ClipboardList, path: "/platform/rfp", requiresProject: true },
+      { title: "Proposal Fill", icon: FileText, path: "/platform/proposal-fill", requiresProject: false },
       { title: "RFP Analysis", icon: FileSearch, path: "/platform/rfp-analysis", requiresProject: true },
       { title: "Document Creator", icon: FilePlus, path: "/platform/document-creator", requiresProject: true },
       { title: "Meeting Notes", icon: Video, path: "/platform/meeting-notes", requiresProject: true },

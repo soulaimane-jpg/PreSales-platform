@@ -87,3 +87,6 @@ logs/
 .cache/
 temp/
 tmp/
+
+# Generated proposal-fill output documents (tracked-changes .docx)
+proposal-filled-*.docx
