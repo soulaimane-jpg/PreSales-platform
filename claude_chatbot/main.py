@@ -165,6 +165,16 @@ try:
 except Exception as _agents_err:  # pragma: no cover - never break startup
     logger.warning("Multi-Agent router not loaded: %s", _agents_err)
 
+# Isolated proposal template-fill router. Imported lazily so a missing optional
+# dep (python-docx / lxml) can never take down the rest of the backend.
+try:
+    from proposal_fill.router import router as proposal_fill_router  # noqa: E402
+
+    app.include_router(proposal_fill_router)
+    logger.info("Proposal template-fill router mounted at /api/proposal-fill")
+except Exception as _pf_err:  # pragma: no cover - never break startup
+    logger.warning("Proposal template-fill router not loaded: %s", _pf_err)
+
 # Initialize Mental Model Extractor
 mental_model_extractor = None
 if db is not None:

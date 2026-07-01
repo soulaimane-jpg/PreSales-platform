@@ -134,8 +134,8 @@ COPY --chown=app:app catalog/    ./catalog/
 COPY --chown=app:app services/   ./services/
 COPY --chown=app:app agents/     ./agents/
 COPY --chown=app:app api/        ./api/
-# DB schema is bootstrapped by postgres-init (docker-entrypoint-initdb.d); the
-# backend no longer ships/applies SQL migrations at app startup.
+COPY --chown=app:app proposal_fill/ ./proposal_fill/
+COPY --chown=app:app migrations/ ./migrations/
 
 # Runtime mutable directories
 RUN mkdir -p /app/architecture_states /app/static /app/RAG/data /app/RAG/backups /app/uploads \

@@ -1,0 +1,4 @@
+# Normalize shell scripts + Dockerfiles to LF so Linux containers can exec them.
+*.sh text eol=lf
+docker-entrypoint.sh text eol=lf
+Dockerfile text eol=lf
