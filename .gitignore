@@ -93,3 +93,6 @@ proposal-filled-*.docx
 
 # Exceeds GitHub 100MB file limit — kept locally for RAG ingestion only
 claude_chatbot/RAG/data/1674847118550-1147 - AWS Essentials.pdf
+
+# Accidental nested clone of this same repo — not a submodule; keep local only
+Presales-Platform/
