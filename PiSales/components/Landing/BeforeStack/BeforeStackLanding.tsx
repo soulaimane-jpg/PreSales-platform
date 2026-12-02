@@ -11,6 +11,11 @@ import Brand from "./Brand";
 import LandingNavigation from "./LandingNavigation";
 import ProductTour from "./ProductTour";
 import LandingMotion from "./LandingMotion";
+import {
+  EstimateVisual,
+  HeroWorkflow,
+  ProposalVisual,
+} from "./WorkflowVisuals";
 
 export default function BeforeStackLanding() {
   return (
@@ -22,33 +27,35 @@ export default function BeforeStackLanding() {
       <main id="landing-content" tabIndex={-1}>
         <section className="bs-hero" aria-labelledby="bs-hero-title">
           <div className="bs-container">
-            <div className="bs-hero-copy">
-              <span className="bs-eyebrow bs-eyebrow-light">
-                THE AI WORKSPACE FOR CLOUD PRESALES
-              </span>
-              <h1 id="bs-hero-title">
-                Design the solution.
-                <br />
-                <span>Make the case.</span>
-              </h1>
-              <p>
-                BeforeStack helps presales teams turn customer requirements into
-                editable cloud designs, cost estimates, and proposals they can
-                explain.
-              </p>
-              <div className="bs-hero-actions">
-                <Link
-                  href="/diana/designer"
-                  className="bs-button bs-button-primary"
-                >
-                  Start designing <ArrowRight size={17} />
-                </Link>
-                <a href="#product-tour" className="bs-button bs-button-dark">
-                  Explore the workflow <ArrowDown size={16} />
-                </a>
+            <div className="bs-hero-grid">
+              <div className="bs-hero-copy">
+                <span className="bs-eyebrow bs-eyebrow-light">
+                  THE AI WORKSPACE FOR CLOUD PRESALES
+                </span>
+                <h1 id="bs-hero-title">
+                  Design the solution.
+                  <br />
+                  <span>Make the case.</span>
+                </h1>
+                <p>
+                  BeforeStack helps presales teams turn customer requirements
+                  into editable cloud designs, cost estimates, and proposals
+                  they can explain.
+                </p>
+                <div className="bs-hero-actions">
+                  <Link
+                    href="/diana/designer"
+                    className="bs-button bs-button-primary"
+                  >
+                    Start designing <ArrowRight size={17} />
+                  </Link>
+                  <a href="#product-tour" className="bs-button bs-button-dark">
+                    Explore the workflow <ArrowDown size={16} />
+                  </a>
+                </div>
               </div>
+              <HeroWorkflow />
             </div>
-            <ProductTour />
             <div className="bs-clouds">
               <p>Design across the clouds your customers use</p>
               <div className="bs-cloud-list">
@@ -84,33 +91,23 @@ export default function BeforeStackLanding() {
         </section>
 
         <section
-          className="bs-problem bs-section"
+          className="bs-workbench bs-section"
           id="how-it-works"
-          aria-labelledby="bs-problem-title"
+          aria-labelledby="bs-workbench-title"
         >
-          <div className="bs-container bs-split">
-            <div>
-              <span className="bs-eyebrow">THE WORK BETWEEN THE MEETINGS</span>
-              <h2 id="bs-problem-title">
-                A proposal is only as clear
-                <br className="bs-wide-break" /> as the work behind it.
-              </h2>
-            </div>
-            <div className="bs-problem-story" data-bs-reveal>
-              <p className="bs-lead">
-                Requirements in one document. An architecture in another. Costs
-                in a spreadsheet.
-              </p>
+          <div className="bs-container">
+            <div className="bs-workbench-heading">
+              <div>
+                <span className="bs-eyebrow">THE PRODUCT</span>
+                <h2 id="bs-workbench-title">See how the work connects.</h2>
+              </div>
               <p>
-                Every handoff is another place for the solution story to drift.
-                BeforeStack brings the technical work into a shared presales
-                workflow, so your next conversation can focus on the decisions
-                that matter.
+                Take an example opportunity from discovery to a proposal.
+                Explore the editable design, compare illustrative estimates, and
+                see what goes into the handoff.
               </p>
-              <a href="#why-beforestack" className="bs-text-link">
-                See what connects the work <ArrowRight size={16} />
-              </a>
             </div>
+            <ProductTour />
           </div>
         </section>
 
@@ -133,18 +130,7 @@ export default function BeforeStackLanding() {
                   and the response. Here’s how BeforeStack supports that work.
                 </p>
               </div>
-              <figure
-                className="bs-editorial-image bs-editorial-workflow"
-                data-bs-reveal
-              >
-                <Image
-                  src="/brand/presales-workflow.webp"
-                  alt="An illustration connecting a customer brief, architecture diagram, and cost sheet"
-                  width={1200}
-                  height={800}
-                  sizes="(max-width: 730px) 100vw, (max-width: 990px) 50vw, 550px"
-                />
-              </figure>
+              <EstimateVisual />
             </div>
             <div className="bs-differentiators" id="features" data-bs-reveal>
               {differentiators.map((item) => (
@@ -181,22 +167,7 @@ export default function BeforeStackLanding() {
                 Explore RFP and export questions <ArrowRight size={16} />
               </a>
             </div>
-            <figure
-              className="bs-editorial-image bs-editorial-rfp"
-              data-bs-reveal
-            >
-              <Image
-                src="/brand/rfp-to-proposal.webp"
-                alt="An orange line connects a highlighted passage in a customer RFP to the corresponding part of a proposal"
-                width={1200}
-                height={800}
-                sizes="(max-width: 730px) 100vw, (max-width: 990px) 50vw, 550px"
-              />
-              <figcaption>
-                Source references help reviewers trace the proposal back to the
-                customer’s brief.
-              </figcaption>
-            </figure>
+            <ProposalVisual />
           </div>
         </section>
 

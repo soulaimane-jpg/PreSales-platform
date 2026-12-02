@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type KeyboardEvent,
-} from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import dynamic from "next/dynamic";
 import {
   ArrowDownToLine,
@@ -15,12 +9,10 @@ import {
   FileText,
   Layers,
   MessageSquare,
-  Pause,
-  Play,
   ShieldCheck,
 } from "lucide-react";
 import Link from "next/link";
-import { useLandingMotion } from "./LandingMotion";
+import { useLandingReducedMotion } from "./LandingMotion";
 import { billOfMaterials, money, scenarios } from "./demo-data";
 
 const Canvas = dynamic(() => import("./ArchitectureCanvas"), {
@@ -78,35 +70,23 @@ const tabs = [
     ],
   },
 ] as const;
-const subscribeVisibility = (callback: () => void) => {
-  document.addEventListener("visibilitychange", callback);
-  return () => document.removeEventListener("visibilitychange", callback);
-};
-
 export default function ProductTour() {
   const [active, setActive] = useState(1);
-  const { manualPause, reduced, toggle } = useLandingMotion();
-  const hidden = useSyncExternalStore(
-    subscribeVisibility,
-    () => document.hidden,
-    () => false,
-  );
+  const reduced = useLandingReducedMotion();
   const frame = useRef<HTMLDivElement>(null);
-  const [inView, setInView] = useState(false);
   const [entered, setEntered] = useState(false);
   useEffect(() => {
     if (!frame.current) return;
     const observer = new IntersectionObserver(([entry]) => {
-      const visible = Boolean(entry?.isIntersecting);
-      setInView(visible);
-      if (visible) setEntered(true);
+      if (!entry?.isIntersecting) return;
+      setEntered(true);
+      observer.disconnect();
     });
     observer.observe(frame.current);
     return () => observer.disconnect();
   }, []);
   const [scenarioId, setScenarioId] = useState("b");
   const scenario = scenarios.find((item) => item.id === scenarioId)!;
-  const paused = manualPause || reduced || hidden || !inView;
 
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const onTabKey = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -144,28 +124,11 @@ export default function ProductTour() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   return (
-    <div
-      ref={frame}
-      id="product-tour"
-      className={`bs-tour${paused ? " bs-tour-paused" : ""}`}
-    >
+    <div ref={frame} id="product-tour" className="bs-tour">
       <div className="bs-tour-top">
         <span>
           <span className="bs-tour-dot" /> Sample presales workflow
         </span>
-        <button
-          className="bs-motion-control"
-          onClick={toggle}
-          disabled={reduced}
-          aria-pressed={manualPause}
-        >
-          {paused ? <Play size={13} /> : <Pause size={13} />}
-          {reduced
-            ? "Reduced motion"
-            : manualPause
-              ? "Resume motion"
-              : "Pause motion"}
-        </button>
       </div>
       <div
         className="bs-tour-tabs"
@@ -242,7 +205,7 @@ export default function ProductTour() {
                       <span>Editable example</span>
                     </div>
                     {entered ? (
-                      <Canvas paused={paused} />
+                      <Canvas paused={reduced} />
                     ) : (
                       <div className="bs-tour-loading">
                         <Layers size={30} />

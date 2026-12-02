@@ -5,7 +5,6 @@ import {
   useContext,
   useEffect,
   useRef,
-  useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
@@ -17,16 +16,11 @@ const subscribe = (notify: () => void) => {
   return () => query.removeEventListener("change", notify);
 };
 
-const LandingMotionContext = createContext({
-  manualPause: false,
-  reduced: false,
-  toggle: () => {},
-});
+const ReducedMotionContext = createContext(false);
 
-export const useLandingMotion = () => useContext(LandingMotionContext);
+export const useLandingReducedMotion = () => useContext(ReducedMotionContext);
 
 export default function LandingMotion({ children }: { children: ReactNode }) {
-  const [manualPause, setManualPause] = useState(false);
   const reduced = useSyncExternalStore(
     subscribe,
     () => window.matchMedia(motionQuery).matches,
@@ -35,7 +29,7 @@ export default function LandingMotion({ children }: { children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (reduced || manualPause || !root.current) return;
+    if (reduced || !root.current) return;
     const activeAnimations = new Set<Animation>();
     const observer = new IntersectionObserver(
       (entries) => {
@@ -65,23 +59,13 @@ export default function LandingMotion({ children }: { children: ReactNode }) {
       observer.disconnect();
       activeAnimations.forEach((animation) => animation.cancel());
     };
-  }, [manualPause, reduced]);
+  }, [reduced]);
 
   return (
-    <LandingMotionContext.Provider
-      value={{
-        manualPause,
-        reduced,
-        toggle: () => setManualPause((paused) => !paused),
-      }}
-    >
-      <div
-        ref={root}
-        className="bs-site"
-        data-motion={manualPause || reduced ? "off" : "on"}
-      >
+    <ReducedMotionContext.Provider value={reduced}>
+      <div ref={root} className="bs-site">
         {children}
       </div>
-    </LandingMotionContext.Provider>
+    </ReducedMotionContext.Provider>
   );
 }
