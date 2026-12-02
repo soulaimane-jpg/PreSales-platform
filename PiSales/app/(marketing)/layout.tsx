@@ -4,7 +4,7 @@ import Link from "next/link";
 import Brand from "@/components/Landing/BeforeStack/Brand";
 import { AuthProvider, useAuth } from "@/app/context/AuthContext";
 import { DianaProvider } from "@/app/context/DianaContext";
-import { inter, poppins } from "@/app/fonts";
+import { inter } from "@/app/fonts";
 import "@/components/Landing/BeforeStack/beforestack.css";
 import "../globals.css";
 
@@ -29,7 +29,7 @@ function SimpleHeader() {
               href="/#pricing"
               className="text-sm text-gray-400 hover:text-white transition-colors font-medium"
             >
-              Pricing
+              Get started
             </Link>
             <Link
               href="/#use-cases"
@@ -109,63 +109,21 @@ export default function MarketingLayout({
   const isAuthPage = pathname === "/login" || pathname === "/signup";
   // Hide header on all Diana pages (chat and designer)
   const isDianaPage = pathname?.startsWith("/diana");
+  const showHeader = !isLandingPage && !isAuthPage && !isDianaPage;
 
   return (
     <html lang="en" suppressHydrationWarning>
-      <head>
-        <title>BeforeStack - AI-Powered Solution Architecture Platform</title>
-        <meta
-          name="description"
-          content="Meet Diana, your AI architect. Design multi-cloud architectures across GCP, AWS, Azure in minutes. Automated diagrams, BOM estimation, and instant proposals."
-        />
-        <meta
-          name="keywords"
-          content="cloud architecture, solution architect, diagramming tool, AI architect, GCP, AWS, Azure, BOM estimation, proposal generation"
-        />
-        <link rel="icon" href="/brand/beforestack-mark.png" type="image/png" />
-
-        {/* Open Graph */}
-        <meta property="og:type" content="website" />
-        <meta
-          property="og:title"
-          content="BeforeStack - AI-Powered Solution Architecture Platform"
-        />
-        <meta
-          property="og:description"
-          content="Meet Diana, your AI architect. Design multi-cloud solutions across GCP, AWS, Azure. Automated diagrams, BOM estimation, and instant proposals."
-        />
-        <meta property="og:site_name" content="BeforeStack" />
-        <meta property="og:locale" content="en_US" />
-
-        {/* Twitter Card */}
-        <meta name="twitter:card" content="summary_large_image" />
-        <meta
-          name="twitter:title"
-          content="BeforeStack - AI-Powered Cloud Presales Platform"
-        />
-        <meta
-          name="twitter:description"
-          content="Meet Diana, your AI architect. Design multi-cloud architectures in minutes with real-time pricing."
-        />
-
-        {/* Additional SEO */}
-        <meta name="robots" content="index, follow" />
-        <meta name="author" content="BeforeStack" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-      </head>
       <body
-        className={`${inter.variable} ${poppins.variable} font-sans bg-white text-slate-900 antialiased`}
+        className={`${inter.variable} font-sans bg-white text-slate-900 antialiased`}
       >
         <AuthProvider>
           <DianaProvider>
-            {!isLandingPage && !isAuthPage && !isDianaPage && <SimpleHeader />}
-            <main
-              className={
-                !isLandingPage && !isAuthPage && !isDianaPage ? "pt-16" : ""
-              }
-            >
-              {children}
-            </main>
+            {showHeader && <SimpleHeader />}
+            {isLandingPage ? (
+              children
+            ) : (
+              <main className={showHeader ? "pt-16" : ""}>{children}</main>
+            )}
           </DianaProvider>
         </AuthProvider>
       </body>
